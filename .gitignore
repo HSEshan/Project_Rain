@@ -102,3 +102,6 @@ backups/
 *.sql.gz.partial
 media-*.tar
 media-*.tar.partial
+
+# Old long-form devnotes, kept for reference
+devnotes.archive.md

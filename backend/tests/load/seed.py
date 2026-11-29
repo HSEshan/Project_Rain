@@ -1,0 +1,155 @@
+"""Load-test accounts on a running rest_api, created straight in the database.
+
+Runs **inside the rest_api container** (it uses the app's settings, models and
+token signer), reading this file on stdin:
+
+    docker exec -i <rest_api> python - seed 2000 20   < seed.py   # users, room size
+    docker exec -i <rest_api> python - tokens 2000    < seed.py   # JSON on stdout
+    docker exec -i <rest_api> python - cleanup        < seed.py
+
+Why not register through the API: registration is rate limited per address,
+which is the point of it, and a load test from one machine would spend the
+whole run being refused. These accounts hold an unusable password hash, so
+nothing can sign in as them; they exist only behind the tokens minted here.
+
+Everything is named `loadtest_*`, and `cleanup` removes exactly that: the users,
+their guilds, channels, memberships, messages and any refresh tokens.
+"""
+
+import asyncio
+import json
+import sys
+from datetime import timedelta
+
+from sqlalchemy import delete, select
+
+from libs.db import (
+    Channel,
+    ChannelMember,
+    ChannelType,
+    Guild,
+    GuildMember,
+    GuildMemberRole,
+    GuildMemberStatus,
+    Message,
+    User,
+)
+from libs.db.models.session import RefreshToken
+from libs.db.session import create_engine, create_session_factory
+from src.auth.utils import create_access_token
+from src.core.config import settings
+from src.utils.hashing import DUMMY_PASSWORD_HASH
+
+PREFIX = "loadtest_"
+DOMAIN = "loadtest.invalid"
+
+
+def username(i: int) -> str:
+    return f"{PREFIX}{i:05d}"
+
+
+async def seed(factory, count: int, room: int) -> None:
+    async with factory() as db, db.begin():
+        existing = set(
+            (
+                await db.execute(select(User.username).where(User.username.like(f"{PREFIX}%")))
+            ).scalars()
+        )
+        users = []
+        for i in range(count):
+            name = username(i)
+            if name in existing:
+                continue
+            users.append(User(username=name, email=f"{name}@{DOMAIN}", password_hash=DUMMY_PASSWORD_HASH))
+        db.add_all(users)
+        await db.flush()
+
+        rows = (
+            await db.execute(
+                select(User.id, User.username)
+                .where(User.username.like(f"{PREFIX}%"))
+                .order_by(User.username)
+            )
+        ).all()
+        have_rooms = (
+            await db.execute(select(Guild.name).where(Guild.name.like(f"{PREFIX}%")))
+        ).scalars()
+        have_rooms = set(have_rooms)
+
+        for start in range(0, len(rows), room):
+            name = f"{PREFIX}room_{start // room:04d}"
+            if name in have_rooms:
+                continue
+            members = rows[start : start + room]
+            guild = Guild(name=name, description="load test", owner_id=members[0].id)
+            db.add(guild)
+            await db.flush()
+            channel = Channel(name="general-text", type=ChannelType.GUILD_TEXT, guild_id=guild.id)
+            db.add(channel)
+            await db.flush()
+            for m in members:
+                db.add(
+                    GuildMember(
+                        guild_id=guild.id,
+                        user_id=m.id,
+                        status=GuildMemberStatus.ACTIVE,
+                        role=GuildMemberRole.MEMBER,
+                    )
+                )
+                db.add(ChannelMember(channel_id=channel.id, user_id=m.id))
+    print(f"seeded: {len(rows)} users, rooms of {room}", file=sys.stderr)
+
+
+async def tokens(factory, count: int) -> None:
+    async with factory() as db:
+        rows = (
+            await db.execute(
+                select(User.id, User.username, User.email, ChannelMember.channel_id)
+                .join(ChannelMember, ChannelMember.user_id == User.id)
+                .where(User.username.like(f"{PREFIX}%"))
+                .order_by(User.username)
+                .limit(count)
+            )
+        ).all()
+    out = []
+    for r in rows:
+        token = await create_access_token(
+            str(r.id), r.email, r.username, expires_delta=timedelta(minutes=55)
+        )
+        out.append({"id": str(r.id), "channel": str(r.channel_id), "token": token.access_token})
+    json.dump(out, sys.stdout)
+
+
+async def cleanup(factory) -> None:
+    async with factory() as db, db.begin():
+        user_ids = select(User.id).where(User.username.like(f"{PREFIX}%"))
+        guild_ids = select(Guild.id).where(Guild.name.like(f"{PREFIX}%"))
+        channel_ids = select(Channel.id).where(Channel.guild_id.in_(guild_ids))
+        n_msg = (await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))).rowcount
+        await db.execute(delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids)))
+        await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
+        await db.execute(delete(GuildMember).where(GuildMember.guild_id.in_(guild_ids)))
+        n_guild = (await db.execute(delete(Guild).where(Guild.name.like(f"{PREFIX}%")))).rowcount
+        await db.execute(delete(RefreshToken).where(RefreshToken.user_id.in_(user_ids)))
+        n_user = (await db.execute(delete(User).where(User.username.like(f"{PREFIX}%")))).rowcount
+    print(f"removed: {n_user} users, {n_guild} rooms, {n_msg} messages", file=sys.stderr)
+
+
+async def main() -> None:
+    engine = create_engine(settings.ASYNC_DB_URL)
+    factory = create_session_factory(engine)
+    cmd = sys.argv[1]
+    try:
+        if cmd == "seed":
+            await seed(factory, int(sys.argv[2]), int(sys.argv[3]))
+        elif cmd == "tokens":
+            await tokens(factory, int(sys.argv[2]))
+        elif cmd == "cleanup":
+            await cleanup(factory)
+        else:
+            raise SystemExit(f"unknown command {cmd}")
+    finally:
+        await engine.dispose()
+
+
+asyncio.run(main())
