@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 
 import structlog
 from fastapi import WebSocket
+from libs.rate_limit import RateLimit, hit
 from src.auth.models import CurrentUser
+from src.core.config import settings
 from src.redis.redis_manager import RedisManager
 from src.websocket.mapping import UserMapping
 
@@ -26,6 +28,13 @@ USER_ROUTE_TTL_SECONDS = 90
 # reconnect need a handful; without a ceiling one signed-in script could open
 # sockets without limit, and every event for that user fans out to each one.
 MAX_SOCKETS_PER_USER = 10
+
+# Connects one user may make per minute, across every gateway (the counter is
+# in Redis). The socket cap bounds what a user holds at once; this bounds the
+# churn of opening and dropping sockets, each of which walks the user's channels
+# in Redis and Postgres. A person reloading, or the client's own reconnect
+# backoff, stays far below it. Counted before the cap, so refused attempts count.
+CONNECT_RATE = RateLimit("ws:connect", 30, 60)
 
 # "Try again later". Not 1008: the client answers 1008 by renewing its token
 # and reconnecting at once, while any other code gets its backoff.
@@ -81,12 +90,19 @@ class WebsocketManager:
         """
         Add a client to the service - set the user's gRPC endpoint, then add this endpoint to the user's channels
 
-        Returns False, having closed the socket with 1013, when the user already
-        holds `max_sockets_per_user` sockets here. The socket is registered
+        Returns False, having closed the socket with 1013, when the user has
+        connected more than `CONNECT_RATE` allows, or already holds
+        `max_sockets_per_user` sockets here. The socket is registered
         before any Redis call, so if one of those raises the caller's
         `remove_client` still finds it and unregisters it.
         """
         await websocket.accept()
+
+        if not await self._connect_allowed(current_user.id):
+            await websocket.close(
+                code=WS_1013_TRY_AGAIN_LATER, reason="Too many connection attempts"
+            )
+            return False
 
         async with self._lock(current_user.id):
             held = len(self.clients.get(current_user.id, ()))
@@ -102,6 +118,21 @@ class WebsocketManager:
                 return False
             await self._register(current_user, websocket)
         return True
+
+    async def _connect_allowed(self, user_id: str) -> bool:
+        """Count this connect against `CONNECT_RATE`. Fails open: no Redis, or a
+        Redis error (`libs.rate_limit.hit`), lets the connect through."""
+        if not settings.RATE_LIMIT_ENABLED:
+            return True
+        redis = getattr(self.redis_manager, "redis", None)
+        decision = await hit(redis, CONNECT_RATE, user_id)
+        if not decision.allowed:
+            logger.warning(
+                "Connect rate limit reached, refusing connection",
+                user=user_id,
+                retry_after=decision.retry_after,
+            )
+        return decision.allowed
 
     async def _register(self, current_user: CurrentUser, websocket: WebSocket):
         sockets = self.clients.setdefault(current_user.id, set())
