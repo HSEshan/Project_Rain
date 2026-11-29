@@ -361,7 +361,11 @@ class ChannelService(BaseService):
     async def _require_group_dm(self, user: CurrentUser, channel_id: str) -> Channel:
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         channel = await self._get_channel(channel_id)
-        if channel.type != ChannelType.GROUP_DM:
+        # A group DM never belongs to a guild. Checked as well as the type so
+        # that a guild channel which somehow carries the type (one created
+        # before GuildChannelCreate refused it) cannot be managed through these
+        # routes, which have no notion of guild permissions.
+        if channel.type != ChannelType.GROUP_DM or channel.guild_id is not None:
             raise ForbiddenException("This channel is not a group DM")
         return channel
 
