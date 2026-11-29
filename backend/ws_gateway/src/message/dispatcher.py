@@ -112,7 +112,7 @@ class MessageEventDispatcher:
         # un-claims them along with it.
         for event in inserted:
             await self._claim_attachments(session, event)
-        logger.debug(f"Message events dispatched: {inserted}")
+        logger.debug("Message events dispatched", count=len(inserted))
         return inserted
 
     async def _claim_attachments(self, session: AsyncSession, event: Event):

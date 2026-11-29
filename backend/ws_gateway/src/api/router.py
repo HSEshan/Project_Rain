@@ -85,7 +85,7 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
                 event = build_client_event(orjson.loads(data), current_user.id)
                 if event is None:
                     continue
-                logger.debug(f"Received event: {event}")
+                logger.debug("Received event", event_id=event.event_id)
                 await event_queue.enqueue_event(event)
             except Exception as e:
                 logger.error(f"Error processing event: {e}")

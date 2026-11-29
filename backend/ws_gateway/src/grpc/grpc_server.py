@@ -13,13 +13,15 @@ class EventService(event_pb2_grpc.EventServiceServicer):
     async def SendEvent(self, request, context):
         # `rpc SendEvent(Event)` — the request *is* the event. Reading
         # `request.event` raised on every call, which is why nothing used it.
-        logger.debug(f"Received event: {request}")
+        logger.debug("Received event", event_id=request.event_id)
         await event_dispatcher.send_events_to_clients([EventCodec.to_pydantic(request)])
         return event_pb2.Ack(success=True, message="Delivered")
 
     async def SendEvents(self, request, context):
         events = request.events
-        logger.debug(f"Received events: {events}")
+        # Not the events themselves: formatting a protobuf batch to a string
+        # cost more than delivering it, and ran even with debug logging off.
+        logger.debug("Received events", count=len(events))
         events = [EventCodec.to_pydantic(event) for event in events]
         await event_dispatcher.send_events_to_clients(events)
         return event_pb2.Ack(success=True, message="Delivered")

@@ -79,6 +79,13 @@ services:
       dockerfile: ws_gateway/Dockerfile.prod
     env_file:
       - ./ws_gateway.env
+    # Every websocket is a file descriptor. At the image default of 1024 the
+    # accept loop spun on EMFILE at ~970 sockets and latency collapsed for
+    # everyone already connected (load test, 2026-11-28).
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     environment:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO

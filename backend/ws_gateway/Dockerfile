@@ -18,4 +18,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # --ws-max-size: the largest honest frame is a 4000 character message, escaped.
 # uvicorn's default is 16 MB, read and parsed before anything can look at it.
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--ws-max-size", "65536"]
+# Compression off to match Dockerfile.prod, which says why.
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--ws-max-size", "65536", "--ws-per-message-deflate", "false"]

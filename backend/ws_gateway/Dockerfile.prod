@@ -30,4 +30,7 @@ EXPOSE 8000
 # Run without --reload in prod; tune workers if needed
 # --ws-max-size: the largest honest frame is a 4000 character message, escaped.
 # uvicorn's default is 16 MB, read and parsed before anything can look at it.
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws-max-size", "65536"]
+# --ws-per-message-deflate false: compressing every outbound frame for every
+# recipient cost ~11% of the gateway's CPU in the 2026-11-28 load test, to
+# shrink chat frames of a few hundred bytes. backend/tests/load/README.md.
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws-max-size", "65536", "--ws-per-message-deflate", "false"]

@@ -2,6 +2,7 @@ import asyncio
 from collections import defaultdict
 from typing import List
 
+import orjson
 import structlog
 from libs.event.schema import CHANNELS_CHANGED_FLAG, Event, EventType, TargetType
 from libs.logging import bind_event_context
@@ -116,11 +117,14 @@ class EventDispatcher:
         for event in events:
             user_ids = self._resolve_recipients(event)
             if not user_ids:
-                logger.debug(f"No user ids found for event: {event}")
+                logger.debug("No recipients on this gateway", event_id=event.event_id)
                 continue
-            event_json = event.model_dump(mode="json")
+            # Serialised once per event, not once per recipient socket:
+            # `send_json` would re-encode the same dict for every member of
+            # the channel.
+            event_text = orjson.dumps(event.model_dump(mode="json")).decode()
             for user_id in user_ids:
-                groups[user_id].append(event_json)
+                groups[user_id].append(event_text)
 
         await self._apply_side_effects(events)
 
@@ -130,20 +134,20 @@ class EventDispatcher:
             # disconnected in the meantime — skip them, do not fail the batch
             client_sockets = self.websocket_manager.get_client_sockets(user_id)
             if not client_sockets:
-                logger.debug(f"Client {user_id} is not on this instance, skipping")
+                logger.debug("Recipient not on this instance", user_id=user_id)
                 continue
-            for event_json in groups[user_id]:
+            for event_text in groups[user_id]:
                 # One user can hold several sockets (multiple tabs); each gets
                 # its own copy
                 for client_socket in client_sockets:
-                    tasks.append(client_socket.send_json(event_json))
+                    tasks.append(client_socket.send_text(event_text))
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         failures = [result for result in results if isinstance(result, Exception)]
         if failures:
             logger.warning(f"{len(failures)} / {len(tasks)} sends failed")
-        logger.debug(f"Sends {len(tasks) - len(failures)} / {len(tasks)} successful")
+        logger.debug("Delivered", sent=len(tasks) - len(failures), total=len(tasks))
 
     def _resolve_recipients(self, event: Event) -> List[str]:
         """User-addressed events name their recipient directly; channel-addressed

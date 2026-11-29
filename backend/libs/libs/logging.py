@@ -24,6 +24,12 @@ def setup_logging(
     )
 
     shared_processors = [
+        # First, so that a call below the configured level costs a level check
+        # and nothing else. Without it every debug line ran the whole chain
+        # (frame inspection for the call site, JSON rendering) and was only
+        # discarded by stdlib at the very end: ~12us a call, several calls per
+        # message on the hot path.
+        structlog.stdlib.filter_by_level,
         structlog.contextvars.merge_contextvars,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.CallsiteParameterAdder(

@@ -21,6 +21,7 @@ module takes a few seconds.
 """
 
 import asyncio
+import json
 import sys
 import time
 import unittest
@@ -79,6 +80,10 @@ class RecordingSocket:
 
     async def send_json(self, data):
         self.sent.append(data)
+
+    async def send_text(self, data):
+        # Delivery serialises once per event and sends text
+        self.sent.append(json.loads(data))
 
     async def receive(self):
         # A tab left open: the client never sends anything
