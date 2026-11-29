@@ -40,8 +40,9 @@ async def startup_event():
     await asyncio.to_thread(check_media_writable)
 
     # Best effort: a missing Redis degrades realtime updates, it does not stop
-    # the API from serving
-    await realtime_publisher.connect()
+    # the API from serving. If it is not up yet, the publisher keeps retrying in
+    # the background rather than staying disconnected until the next restart.
+    await realtime_publisher.start()
 
     # After migrations, so the tables exist, and after Redis, so the reset can
     # invalidate the gateway's cached membership. Failing to seed the demo must

@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 from typing import Iterable
 
 import structlog
@@ -9,6 +11,11 @@ from redis.asyncio import Redis
 from src.core.config import settings
 
 logger = structlog.get_logger()
+
+# Backoff for reaching Redis when it was not there at boot. Doubles from the
+# first to the last, then stays there until Redis answers.
+RECONNECT_INITIAL_DELAY_SECONDS = 1.0
+RECONNECT_MAX_DELAY_SECONDS = 30.0
 
 
 class RealtimePublisher:
@@ -27,24 +34,67 @@ class RealtimePublisher:
     def __init__(self):
         self.redis: Redis | None = None
         self.publisher: EventPublisher | None = None
+        self._reconnect_task: asyncio.Task | None = None
 
-    async def connect(self):
+    @property
+    def available(self) -> bool:
+        """Whether Redis was reached. False means events are being dropped and
+        rate limits are open (`libs.rate_limit` allows when it has no client)."""
+        return self.publisher is not None
+
+    async def start(self):
+        """Connect, and if Redis is not there yet keep trying in the background.
+
+        A failed connect at boot used to be final: `redis` stayed None until the
+        next restart, so every rate limit failed open and every REST event was
+        dropped without another word. Once a client exists redis-py reconnects
+        by itself, so only this first connection needs retrying. Startup does
+        not wait for it: a missing Redis degrades realtime, it does not stop the
+        API from serving, and `/health` reports the degraded state meanwhile.
+        """
+        if await self.connect():
+            return
+        self._reconnect_task = asyncio.create_task(self._reconnect_until_up())
+
+    async def connect(self) -> bool:
+        """One attempt. True if Redis answered and the publisher is ready."""
+        redis = Redis(
+            host=settings.REDIS_HOST,
+            port=settings.REDIS_PORT,
+            db=settings.REDIS_DB,
+        )
         try:
-            self.redis = Redis(
-                host=settings.REDIS_HOST,
-                port=settings.REDIS_PORT,
-                db=settings.REDIS_DB,
-            )
-            await self.redis.ping()
-            self.publisher = EventPublisher(self.redis, settings.NUM_SHARDS)
-            logger.info("Realtime publisher connected to Redis")
-            await register_shard_count(self.redis, "rest_api", settings.NUM_SHARDS)
-        except Exception:
-            logger.exception("Realtime publisher could not reach Redis")
-            self.redis = None
-            self.publisher = None
+            await redis.ping()
+        except Exception as e:
+            logger.warning("Realtime publisher could not reach Redis", error=str(e))
+            with contextlib.suppress(Exception):
+                await redis.aclose()
+            return False
+
+        self.redis = redis
+        self.publisher = EventPublisher(redis, settings.NUM_SHARDS)
+        logger.info("Realtime publisher connected to Redis")
+        # Diagnostics only, and it swallows its own Redis errors
+        await register_shard_count(redis, "rest_api", settings.NUM_SHARDS)
+        return True
+
+    async def _reconnect_until_up(self):
+        delay = RECONNECT_INITIAL_DELAY_SECONDS
+        attempts = 1
+        while True:
+            await asyncio.sleep(delay)
+            attempts += 1
+            if await self.connect():
+                logger.info("Realtime publisher reached Redis", attempts=attempts)
+                return
+            delay = min(delay * 2, RECONNECT_MAX_DELAY_SECONDS)
 
     async def disconnect(self):
+        if self._reconnect_task:
+            self._reconnect_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._reconnect_task
+            self._reconnect_task = None
         if self.redis:
             await self.redis.aclose()
             self.redis = None
