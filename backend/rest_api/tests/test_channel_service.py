@@ -6,6 +6,7 @@ its members, and a bulk read leaves out what is not yours rather than refusing.
 """
 
 import pytest
+from pydantic import ValidationError
 from libs.db import (
     MAX_GROUP_DM_MEMBERS,
     Channel,
@@ -348,5 +349,42 @@ def test_deleting_a_guild_channel_is_for_admins_and_never_a_dm(side_effects):
             dm = await w.channel(ChannelType.DM, p["mem"], p["out"])
             with pytest.raises(ForbiddenException):
                 await w.call(ChannelService, "delete_guild_channel", p["mem"], dm)
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("kind", [ChannelType.DM, ChannelType.GROUP_DM, "dm", "group_dm"])
+def test_a_guild_channel_cannot_have_a_dm_type(kind):
+    """Review finding L2: a guild channel typed group_dm was manageable through
+    the group-DM routes, which know nothing about guild permissions."""
+    with pytest.raises(ValidationError):
+        GuildChannelCreate(type=kind, name="sneaky")
+
+
+@pytest.mark.parametrize("kind", ["guild_text", "guild_voice"])
+def test_guild_text_and_voice_are_accepted(kind):
+    assert GuildChannelCreate(type=kind, name="fine").type == ChannelType(kind)
+
+
+def test_a_guild_channel_typed_group_dm_is_not_a_group_dm(side_effects):
+    """A row created before the schema refused the type stays out of reach of
+    the group-DM routes: no adding outsiders, no renaming, no leaving."""
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            (friend,) = await friends_of(w, p["mem"], "friend")
+            legacy = await w.channel(
+                ChannelType.GROUP_DM, p["owner"], p["admin"], p["mem"], guild_id=guild_id
+            )
+            with pytest.raises(ForbiddenException):
+                await w.call(
+                    ChannelService, "add_group_dm_member", p["mem"], legacy, GroupDMMemberAdd(user_id=friend.id)
+                )
+            with pytest.raises(ForbiddenException):
+                await w.call(ChannelService, "update_group_dm", p["mem"], legacy, GroupDMUpdate(name="mine"))
+            with pytest.raises(ForbiddenException):
+                await w.call(ChannelService, "leave_group_dm", p["mem"], legacy)
+            assert await members_of(w, legacy) == {p["owner"].id, p["admin"].id, p["mem"].id}
 
     run(scenario())

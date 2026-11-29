@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from libs.db import MAX_GROUP_DM_MEMBERS, ChannelType
+from libs.db import DIRECT_CHANNEL_TYPES, MAX_GROUP_DM_MEMBERS, ChannelType
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -14,6 +14,19 @@ class GuildChannelCreate(BaseModel):
     type: ChannelType
     name: str
     description: Optional[str] = None
+
+    @field_validator("type")
+    @classmethod
+    def guild_types_only(cls, type: ChannelType) -> ChannelType:
+        """A guild channel is text or voice, never a DM type.
+
+        The group-DM routes authorise by channel type, so a guild channel
+        created as `group_dm` let any member add a friend from outside the
+        guild to it, and rename it (review finding L2, 2026-11-28).
+        """
+        if type in DIRECT_CHANNEL_TYPES:
+            raise ValueError("A guild channel must be a text or voice channel")
+        return type
 
 
 class GroupDMCreate(BaseModel):
