@@ -18,9 +18,21 @@ router = APIRouter(tags=["websocket", "gateway"])
 @router.websocket("/")
 async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
     current_user = await get_current_user_ws(token)
-    await websocket_manager.add_client(current_user=current_user, websocket=websocket)
 
+    # Everything after authentication sits inside one try/finally, so however
+    # the handler ends (a disconnect, a junk frame, an exception in
+    # `add_client` after the socket was accepted and registered, a Redis error)
+    # this socket is unregistered. Before, only `WebSocketDisconnect` reached
+    # `remove_client`: a single binary frame raised `KeyError` out of
+    # `receive_text()` and left a dead socket in `clients` whose routes
+    # `reassert_routes` kept alive for good. `remove_client` is a no-op for a
+    # socket that was never registered (the socket cap below).
     try:
+        if not await websocket_manager.add_client(
+            current_user=current_user, websocket=websocket
+        ):
+            return
+
         while True:
             # The token is only checked on connect, so its `exp` is enforced
             # here: a socket may not outlive the token that opened it. That is
@@ -28,8 +40,8 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
             # client already answers 1008 by renewing and reconnecting
             # (`frontend/src/utils/WebsocketProvider.tsx`).
             try:
-                data = await asyncio.wait_for(
-                    websocket.receive_text(),
+                message = await asyncio.wait_for(
+                    websocket.receive(),
                     timeout=max(seconds_until(current_user.exp), 0),
                 )
             except TimeoutError:
@@ -40,6 +52,21 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
                     code=status.WS_1008_POLICY_VIOLATION, reason="Token expired"
                 )
                 return
+
+            if message["type"] == "websocket.disconnect":
+                return
+
+            data = message.get("text")
+            if data is None:
+                # The protocol is JSON text frames only. A binary frame is not
+                # something the client sends, so the socket is closed rather
+                # than the frame silently skipped.
+                logger.info("Non-text frame, closing socket", user=current_user.id)
+                await websocket.close(
+                    code=status.WS_1003_UNSUPPORTED_DATA, reason="Text frames only"
+                )
+                return
+
             try:
                 # Before parsing, so that junk is counted too: anything a client
                 # sends is meant to be a message. Keyed on the account, not the

@@ -80,9 +80,10 @@ class RecordingSocket:
     async def send_json(self, data):
         self.sent.append(data)
 
-    async def receive_text(self):
+    async def receive(self):
         # A tab left open: the client never sends anything
         await self._closed.wait()
+        return {"type": "websocket.disconnect", "code": self.closed_with}
 
     async def close(self, code=1000, reason=None):
         self.closed_with = code

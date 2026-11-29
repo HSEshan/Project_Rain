@@ -22,6 +22,15 @@ logger = structlog.get_logger()
 # lives exactly as long as some socket for the user does.
 USER_ROUTE_TTL_SECONDS = 90
 
+# Sockets one user may hold on this gateway at once. Tabs and the overlap of a
+# reconnect need a handful; without a ceiling one signed-in script could open
+# sockets without limit, and every event for that user fans out to each one.
+MAX_SOCKETS_PER_USER = 10
+
+# "Try again later". Not 1008: the client answers 1008 by renewing its token
+# and reconnecting at once, while any other code gets its backoff.
+WS_1013_TRY_AGAIN_LATER = 1013
+
 
 class WebsocketManager:
     """Sockets held by this gateway instance.
@@ -47,6 +56,7 @@ class WebsocketManager:
         self.grpc_endpoint: str | None = None
         self.redis_manager: RedisManager | None = None
         self.user_mapping: UserMapping = UserMapping()
+        self.max_sockets_per_user: int = MAX_SOCKETS_PER_USER
 
     def _lock(self, user_id: str) -> asyncio.Lock:
         return self._locks.setdefault(user_id, asyncio.Lock())
@@ -65,14 +75,33 @@ class WebsocketManager:
         self.redis_manager = redis_manager
         logger.info("Redis manager set")
 
-    async def add_client(self, current_user: CurrentUser, websocket: WebSocket):
+    async def add_client(
+        self, current_user: CurrentUser, websocket: WebSocket
+    ) -> bool:
         """
         Add a client to the service - set the user's gRPC endpoint, then add this endpoint to the user's channels
+
+        Returns False, having closed the socket with 1013, when the user already
+        holds `max_sockets_per_user` sockets here. The socket is registered
+        before any Redis call, so if one of those raises the caller's
+        `remove_client` still finds it and unregisters it.
         """
         await websocket.accept()
 
         async with self._lock(current_user.id):
+            held = len(self.clients.get(current_user.id, ()))
+            if held >= self.max_sockets_per_user:
+                logger.warning(
+                    "Socket cap reached, refusing connection",
+                    user=current_user.id,
+                    sockets=held,
+                )
+                await websocket.close(
+                    code=WS_1013_TRY_AGAIN_LATER, reason="Too many connections"
+                )
+                return False
             await self._register(current_user, websocket)
+        return True
 
     async def _register(self, current_user: CurrentUser, websocket: WebSocket):
         sockets = self.clients.setdefault(current_user.id, set())
