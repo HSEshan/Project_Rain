@@ -142,3 +142,114 @@ def test_direct_conversations_can_be_called_by_their_members(side_effects, voice
                 await w.call(VoiceService, "join", c, channel)
 
     run(scenario())
+
+
+# --------------------------------------------------------------------------
+# Voice joins reported by LiveKit
+# --------------------------------------------------------------------------
+
+
+class RecordingRoster:
+    def __init__(self):
+        self.rooms: dict[str, set[str]] = {}
+
+    async def add(self, room, user_id):
+        self.rooms.setdefault(room, set()).add(user_id)
+
+    async def remove(self, room, user_id):
+        self.rooms.get(room, set()).discard(user_id)
+
+    async def members(self, room):
+        return sorted(self.rooms.get(room, set()))
+
+
+@pytest.fixture()
+def livekit(monkeypatch, side_effects):
+    """The roster, and LiveKit's RemoveParticipant, recorded."""
+    roster = RecordingRoster()
+    monkeypatch.setattr(voice_service, "voice_roster", roster)
+    monkeypatch.setattr(voice_service, "remove_from_rooms", side_effects.remove_from_rooms)
+    return roster
+
+
+def voice_events(side_effects):
+    return [e for e in side_effects.events if e.event_type.name == "VOICE_STATE"]
+
+
+async def guild_voice_channel(w, guild_id):
+    return next(
+        str(c.id) for c in await w.guild_channels(guild_id) if c.type == ChannelType.GUILD_VOICE
+    )
+
+
+def test_a_member_joining_voice_is_rostered_and_announced(side_effects, livekit):
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=owner.id, joined=True
+            )
+
+            assert await livekit.members(room) == [owner.id]
+            assert side_effects.removed_from_rooms == []
+            assert len(voice_events(side_effects)) == 1
+
+    run(scenario())
+
+
+def test_a_removed_member_rejoining_with_an_old_token_is_removed_again(side_effects, livekit):
+    """Review finding M2: kicked, then back in the room with the token they held."""
+
+    async def scenario():
+        async with world() as w:
+            owner, mallory = await w.user("owner"), await w.user("mallory")
+            guild_id = await w.guild(owner)
+            room = await guild_voice_channel(w, guild_id)
+            # Not a member of the guild, so not of its voice channel: the state a
+            # kick or a ban leaves behind
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=mallory.id, joined=True
+            )
+
+            assert side_effects.removed_from_rooms == [([room], mallory.id)]
+            assert await livekit.members(room) == []
+            assert voice_events(side_effects) == []
+
+    run(scenario())
+
+
+def test_someone_who_left_a_group_dm_cannot_rejoin_its_call(side_effects, livekit):
+    async def scenario():
+        async with world() as w:
+            a, b, gone = [await w.user(n) for n in ("a", "b", "gone")]
+            room = await w.channel(ChannelType.GROUP_DM, a, b)
+
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=gone.id, joined=True
+            )
+
+            assert side_effects.removed_from_rooms == [([room], gone.id)]
+            assert await livekit.members(room) == []
+
+    run(scenario())
+
+
+def test_leaving_needs_no_membership(side_effects, livekit):
+    """A leave is always honoured: it can only shrink the roster."""
+
+    async def scenario():
+        async with world() as w:
+            owner, stranger = await w.user("owner"), await w.user("stranger")
+            room = await guild_voice_channel(w, await w.guild(owner))
+            await livekit.add(room, stranger.id)
+
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=stranger.id, joined=False
+            )
+
+            assert await livekit.members(room) == []
+            assert side_effects.removed_from_rooms == []
+
+    run(scenario())

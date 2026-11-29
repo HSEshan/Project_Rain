@@ -1,6 +1,6 @@
 import structlog
 from fastapi import Depends
-from libs.db import CALLABLE_CHANNEL_TYPES, Channel, User
+from libs.db import CALLABLE_CHANNEL_TYPES, Channel, ChannelMember, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
@@ -15,6 +15,7 @@ from src.utils.exceptions import (
     NotFoundException,
     ServiceUnavailableException,
 )
+from src.voice.room_service import remove_from_rooms
 from src.voice.roster import voice_roster
 from src.voice.schemas import VoiceJoinResponse, VoiceParticipants
 from src.voice.tokens import create_join_token
@@ -81,7 +82,23 @@ class VoiceService(BaseService):
         The room name is the channel id and the participant identity is the
         user id, both set when the token was minted, so nothing has to be
         looked up to route this — only the username, for the event text.
+
+        A join is checked against `ChannelMember` before it reaches the roster.
+        LiveKit cannot revoke a join token, so someone kicked, banned or gone
+        from a group DM can connect again with the token they already hold
+        (`room_service.py`). That connection is the only thing that tells us,
+        so it is where they are removed: they are disconnected again, and
+        neither the roster nor anyone else hears that they joined.
         """
+        if joined and not await self._is_member(room, user_id):
+            logger.warning(
+                "Non-member joined a voice room, removing them",
+                room=room,
+                user_id=user_id,
+            )
+            await remove_from_rooms([room], user_id)
+            return
+
         if joined:
             await voice_roster.add(room, user_id)
         else:
@@ -133,6 +150,17 @@ class VoiceService(BaseService):
                     joined=False,
                 )
             )
+
+    async def _is_member(self, channel_id: str, user_id: str) -> bool:
+        result = await self.db.execute(
+            select(ChannelMember.id)
+            .where(
+                ChannelMember.channel_id == channel_id,
+                ChannelMember.user_id == user_id,
+            )
+            .limit(1)
+        )
+        return result.first() is not None
 
     async def _username(self, user_id: str) -> str:
         result = await self.db.execute(select(User.username).where(User.id == user_id))

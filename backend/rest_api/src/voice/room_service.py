@@ -10,8 +10,13 @@ into a 500. It is logged, and the client's own departure still covers everyone w
 has not gone out of their way to avoid it.
 
 A removed participant's join token stays valid until it expires (`LIVEKIT_TOKEN_TTL_SECONDS`).
-LiveKit does not revoke tokens, so a hostile client could connect again with the
-one it holds. It cannot get a new one: `join` checks membership.
+LiveKit does not revoke tokens, so a hostile client can connect again with the
+one it holds. It cannot get a new one: `join` checks membership. And it does not
+get to stay: the `participant_joined` webhook checks membership too
+(`VoiceService.handle_participant_change`), removes a non-member again and never
+puts them on the roster. What is left is the moment between their connect and
+that webhook. A shorter token lifetime would narrow when this can happen at all;
+the 6 h default is unchanged for now (review finding M2, 2026-11-28).
 """
 
 import asyncio
