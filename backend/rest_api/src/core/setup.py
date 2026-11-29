@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from src.api.routes import master_router
 from src.core.config import settings
 from src.core.utils import shutdown_event, startup_event
+from src.realtime.publisher import realtime_publisher
 
 
 @asynccontextmanager
@@ -24,6 +25,11 @@ health_router = APIRouter(tags=["Health Check"])
 
 @health_router.get("/health", status_code=status.HTTP_200_OK)
 def read_root():
+    # Still 200 when Redis is missing: the API serves without it, and the
+    # compose healthchecks (which only look at the status code) gate other
+    # services on this. The body says what is degraded.
+    if not realtime_publisher.available:
+        return {"status": "degraded", "redis": "unavailable"}
     return {"status": "OK"}
 
 
