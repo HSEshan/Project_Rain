@@ -215,8 +215,29 @@ class VoiceService(BaseService):
         return result.first() is not None
 
     async def _username(self, user_id: str) -> str:
-        result = await self.db.execute(select(User.username).where(User.id == user_id))
-        return result.scalar_one_or_none() or "Someone"
+        """The name for the event text, never a reason to drop the event.
+
+        It runs after the roster has already changed, so raising here would
+        leave the user on (or off) the roster with no VOICE_STATE for anyone
+        else. The name is cosmetic (clients route on `user_id` and render
+        names from their own user cache), so a failed lookup falls back.
+        """
+        try:
+            result = await self.db.execute(
+                select(User.username).where(User.id == user_id)
+            )
+            return result.scalar_one_or_none() or "Someone"
+        except SQLAlchemyError as exc:
+            try:
+                await self.db.rollback()
+            except SQLAlchemyError:
+                pass
+            logger.warning(
+                "Voice username lookup failed, announcing without it",
+                user_id=user_id,
+                error=type(exc).__name__,
+            )
+            return "Someone"
 
     async def _get_voice_channel(self, user: CurrentUser, channel_id: str) -> Channel:
         # 404 rather than 403 when they are not a member: whether the channel

@@ -8,6 +8,22 @@ from src.config import config
 
 logger = structlog.get_logger(__name__)
 
+# A Redis that hangs (rather than refusing) must not hang the consumer: without
+# these a connect or command blocks forever (review R-L3, 2026-11-30).
+REDIS_CONNECT_TIMEOUT_SECONDS = 2
+REDIS_SOCKET_TIMEOUT_SECONDS = 5
+
+
+def socket_timeout_seconds(xread_block_ms: int) -> float:
+    """The read timeout, kept clear of XREADGROUP's own BLOCK.
+
+    An idle stream legitimately holds the socket silent for the whole BLOCK, so
+    a socket timeout shorter than that would turn every quiet poll into a
+    TimeoutError. BLOCK 0 means "forever", which no finite timeout can honour;
+    nothing sets it today, and a hung Redis is the worse failure.
+    """
+    return max(REDIS_SOCKET_TIMEOUT_SECONDS, xread_block_ms / 1000 + REDIS_SOCKET_TIMEOUT_SECONDS)
+
 # Compare-and-delete in one round trip, so a GET then DEL cannot remove a value
 # another gateway wrote in between.
 _DELETE_IF_EQUAL = """
@@ -26,7 +42,13 @@ class RedisManager:
         retries = 5
         while retries > 0:
             try:
-                self.redis = Redis(host=host, port=port, db=db)
+                self.redis = Redis(
+                    host=host,
+                    port=port,
+                    db=db,
+                    socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+                    socket_timeout=socket_timeout_seconds(config.redis_xread_block),
+                )
                 await self.redis.ping()
                 logger.info("Connected to Redis")
                 break

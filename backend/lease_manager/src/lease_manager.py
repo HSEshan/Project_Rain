@@ -12,6 +12,13 @@ from src.config import config
 
 logger = structlog.get_logger(__name__)
 
+# A Redis that hangs (rather than refusing) must not hang us: without these a
+# connect or command blocks forever, before any fail-open path can run
+# (review R-L3, 2026-11-30). TimeoutError is a RedisError, which the callers
+# already handle as "Redis is unavailable".
+REDIS_CONNECT_TIMEOUT_SECONDS = 2
+REDIS_SOCKET_TIMEOUT_SECONDS = 5
+
 
 class LeaseManager:
     def __init__(self):
@@ -24,7 +31,13 @@ class LeaseManager:
         retries = 5
         for i in range(retries):
             try:
-                self.redis = Redis(host=host, port=port, db=db)
+                self.redis = Redis(
+                    host=host,
+                    port=port,
+                    db=db,
+                    socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+                    socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+                )
                 await self.redis.ping()
                 logger.info("Connected to Redis")
                 await register_shard_count(

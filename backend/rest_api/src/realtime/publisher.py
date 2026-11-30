@@ -17,6 +17,13 @@ logger = structlog.get_logger()
 RECONNECT_INITIAL_DELAY_SECONDS = 1.0
 RECONNECT_MAX_DELAY_SECONDS = 30.0
 
+# A Redis that hangs (rather than refusing) must not hang a request: without
+# these a connect or command blocks forever, before the rate limiter's or the
+# publisher's fail-open path can run (review R-L3, 2026-11-30). TimeoutError is
+# a RedisError, which those paths already treat as "Redis is unavailable".
+REDIS_CONNECT_TIMEOUT_SECONDS = 2
+REDIS_SOCKET_TIMEOUT_SECONDS = 5
+
 
 class RealtimePublisher:
     """How rest_api tells connected clients that something changed.
@@ -62,6 +69,8 @@ class RealtimePublisher:
             host=settings.REDIS_HOST,
             port=settings.REDIS_PORT,
             db=settings.REDIS_DB,
+            socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+            socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
         )
         try:
             await redis.ping()

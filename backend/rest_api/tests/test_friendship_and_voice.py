@@ -329,6 +329,43 @@ def test_a_persistent_db_error_on_join_fails_closed(side_effects, livekit, monke
     run(scenario())
 
 
+def test_a_failed_username_lookup_still_announces_the_join(side_effects, livekit, monkeypatch):
+    """The roster changes before the username is read; a DB error there must
+    not leave the user rostered with no VOICE_STATE for anyone else."""
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    real_execute = AsyncSession.execute
+    lookups = {"n": 0}
+
+    async def execute(self, statement, *args, **kwargs):
+        # Only `SELECT users.username FROM users ...`; the membership check
+        # still works
+        if str(statement).startswith("SELECT users.username"):
+            lookups["n"] += 1
+            raise OperationalError("SELECT", {}, ConnectionError("connection reset"))
+        return await real_execute(self, statement, *args, **kwargs)
+
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+            monkeypatch.setattr(AsyncSession, "execute", execute)
+
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=owner.id, joined=True
+            )
+
+            assert await livekit.members(room) == [owner.id]
+            events = voice_events(side_effects)
+            assert len(events) == 1
+            assert events[0].metadata["user_id"] == owner.id
+            assert events[0].metadata["username"] == "Someone"
+            assert lookups["n"] == 1
+
+    run(scenario())
+
+
 def test_a_non_member_is_not_rostered_after_a_retry(side_effects, livekit, monkeypatch):
     flaky_membership(monkeypatch, failures=1)
 

@@ -13,6 +13,13 @@ from src.database.config import AsyncSessionLocal
 
 logger = structlog.get_logger()
 
+# A Redis that hangs (rather than refusing) must not hang us: without these a
+# connect or command blocks forever, before any fail-open path can run
+# (review R-L3, 2026-11-30). TimeoutError is a RedisError, which the callers
+# already handle as "Redis is unavailable".
+REDIS_CONNECT_TIMEOUT_SECONDS = 2
+REDIS_SOCKET_TIMEOUT_SECONDS = 5
+
 
 class RedisManager:
     def __init__(self):
@@ -23,7 +30,13 @@ class RedisManager:
         retries = 5
         while retries > 0:
             try:
-                self.redis = Redis(host=host, port=port, db=db)
+                self.redis = Redis(
+                    host=host,
+                    port=port,
+                    db=db,
+                    socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+                    socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+                )
                 await self.redis.ping()
                 self.publisher = EventPublisher(self.redis, settings.NUM_SHARDS)
                 logger.info("Connected to Redis")
