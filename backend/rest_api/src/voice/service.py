@@ -1,7 +1,10 @@
+import asyncio
+
 import structlog
 from fastapi import Depends
 from libs.db import CALLABLE_CHANNEL_TYPES, Channel, ChannelMember, User
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
@@ -21,6 +24,13 @@ from src.voice.schemas import VoiceJoinResponse, VoiceParticipants
 from src.voice.tokens import create_join_token
 
 logger = structlog.get_logger()
+
+# One retry for the membership check on a `participant_joined` webhook. A
+# Postgres blip (a connection dropped by a restart, a pool timeout) there would
+# otherwise leave a real member in the SFU room but off the roster, with no
+# VOICE_STATE for anyone else. Short, because LiveKit's notifier is a single
+# serialized queue and every later event waits behind this one.
+MEMBERSHIP_RETRY_DELAY_SECONDS = 0.2
 
 
 class VoiceService(BaseService):
@@ -90,7 +100,21 @@ class VoiceService(BaseService):
         so it is where they are removed: they are disconnected again, and
         neither the roster nor anyone else hears that they joined.
         """
-        if joined and not await self._is_member(room, user_id):
+        if joined:
+            is_member = await self._is_member_with_retry(room, user_id)
+            if is_member is None:
+                # Fail closed: an unverified join never reaches the roster, so a
+                # kicked or banned user cannot ride a database outage onto it.
+                # Nor are they removed from the room, since they may well be a
+                # member; their next join (or a reconnect) is checked again.
+                logger.error(
+                    "Could not verify voice membership, not adding to roster",
+                    room=room,
+                    user_id=user_id,
+                )
+                return
+
+        if joined and not is_member:
             logger.warning(
                 "Non-member joined a voice room, removing them",
                 room=room,
@@ -150,6 +174,34 @@ class VoiceService(BaseService):
                     joined=False,
                 )
             )
+
+    async def _is_member_with_retry(
+        self, channel_id: str, user_id: str
+    ) -> bool | None:
+        """`_is_member`, tried twice. None when the database never answered.
+
+        The session is rolled back between attempts: after a failed statement it
+        is unusable until then, and the rollback also hands a dead connection
+        back so the retry checks out a fresh one.
+        """
+        for attempt in (1, 2):
+            try:
+                return await self._is_member(channel_id, user_id)
+            except SQLAlchemyError as exc:
+                try:
+                    await self.db.rollback()
+                except SQLAlchemyError:
+                    pass
+                logger.warning(
+                    "Voice membership check failed",
+                    room=channel_id,
+                    user_id=user_id,
+                    attempt=attempt,
+                    error=type(exc).__name__,
+                )
+                if attempt == 1:
+                    await asyncio.sleep(MEMBERSHIP_RETRY_DELAY_SECONDS)
+        return None
 
     async def _is_member(self, channel_id: str, user_id: str) -> bool:
         result = await self.db.execute(

@@ -253,3 +253,96 @@ def test_leaving_needs_no_membership(side_effects, livekit):
             assert side_effects.removed_from_rooms == []
 
     run(scenario())
+
+
+# --------------------------------------------------------------------------
+# The membership check on a join, when the database blips
+# --------------------------------------------------------------------------
+
+
+def flaky_membership(monkeypatch, failures):
+    """`_is_member` that raises a connection error `failures` times first."""
+    from sqlalchemy.exc import OperationalError
+
+    real = VoiceService._is_member
+    calls = {"n": 0}
+
+    async def is_member(self, channel_id, user_id):
+        calls["n"] += 1
+        if calls["n"] <= failures:
+            raise OperationalError("SELECT", {}, ConnectionError("connection reset"))
+        return await real(self, channel_id, user_id)
+
+    monkeypatch.setattr(VoiceService, "_is_member", is_member)
+    monkeypatch.setattr(voice_service, "MEMBERSHIP_RETRY_DELAY_SECONDS", 0)
+    return calls
+
+
+def test_a_transient_db_error_on_join_is_retried(side_effects, livekit, monkeypatch):
+    calls = flaky_membership(monkeypatch, failures=1)
+
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=owner.id, joined=True
+            )
+
+            assert calls["n"] == 2
+            assert await livekit.members(room) == [owner.id]
+            assert side_effects.removed_from_rooms == []
+            assert len(voice_events(side_effects)) == 1
+
+    run(scenario())
+
+
+def test_a_persistent_db_error_on_join_fails_closed(side_effects, livekit, monkeypatch):
+    from structlog.testing import capture_logs
+
+    calls = flaky_membership(monkeypatch, failures=99)
+
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+
+            with capture_logs() as logs:
+                await w.call(
+                    VoiceService, "handle_participant_change", room=room, user_id=owner.id, joined=True
+                )
+
+            assert calls["n"] == 2
+            # Unverified, so not on the roster and not announced; but not thrown
+            # out of the room either, since they may well be a member
+            assert await livekit.members(room) == []
+            assert voice_events(side_effects) == []
+            assert side_effects.removed_from_rooms == []
+
+            errors = [e for e in logs if e["log_level"] == "error"]
+            assert len(errors) == 1
+            assert errors[0]["room"] == room and errors[0]["user_id"] == owner.id
+            # Ids only: nothing else about the user goes in the log
+            assert all("example.test" not in str(e) for e in logs)
+
+    run(scenario())
+
+
+def test_a_non_member_is_not_rostered_after_a_retry(side_effects, livekit, monkeypatch):
+    flaky_membership(monkeypatch, failures=1)
+
+    async def scenario():
+        async with world() as w:
+            owner, mallory = await w.user("owner"), await w.user("mallory")
+            room = await guild_voice_channel(w, await w.guild(owner))
+
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=mallory.id, joined=True
+            )
+
+            assert await livekit.members(room) == []
+            assert voice_events(side_effects) == []
+            assert side_effects.removed_from_rooms == [([room], mallory.id)]
+
+    run(scenario())
