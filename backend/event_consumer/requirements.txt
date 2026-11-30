@@ -2,7 +2,7 @@
 # This service deliberately has no Postgres dependency - libs is installed
 # without the `db` extra.
 annotated-types==0.7.0
-python-dotenv==1.1.1
+python-dotenv==1.2.2
 redis==6.2.0
 typing-inspection==0.4.1
 typing_extensions==4.14.1

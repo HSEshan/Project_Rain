@@ -46,7 +46,7 @@ jobs:
       - name: Install backend packages
         run: |
           pip install "./backend/libs[db]"
-          pip install -r backend/rest_api/requirements.txt
+          pip install -r backend/rest_api/requirements-dev.txt
           pip install -r backend/event_consumer/requirements.txt
           pip install -r backend/ws_gateway/requirements.txt
           # The rest_api service tests run the real services on in-memory SQLite.

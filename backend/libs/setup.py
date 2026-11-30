@@ -5,14 +5,14 @@ setup(
     version="0.2.0",
     packages=find_packages(),
     install_requires=[
-        "protobuf==6.31.1",
+        "protobuf==6.33.5",
         "grpcio==1.74.0",
         "pydantic==2.11.7",
         "pydantic-settings==2.9.1",
         "pydantic_core==2.33.2",
         "structlog==25.4.0",
         "grpcio-tools==1.74.0",
-        "orjson==3.11.1",
+        "orjson==3.11.6",
     ],
     extras_require={
         # `libs.db` only. event_consumer and lease_manager install libs without

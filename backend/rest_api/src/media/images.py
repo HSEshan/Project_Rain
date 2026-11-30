@@ -30,7 +30,8 @@ from src.utils.exceptions import UnsupportedMediaTypeException
 # What Pillow is allowed to have decoded. Anything else, including formats
 # Pillow could open (TIFF, BMP, ICO, PSD...), is refused rather than converted:
 # each extra decoder is more attack surface for no feature anyone asked for.
-ACCEPTED_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
+# A tuple, not a set: `Image.open(formats=...)` accepts only a list or tuple.
+ACCEPTED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 
 # A decompression bomb is a small file that decodes to an enormous bitmap. The
 # header is read before any pixels are, so this is checked before the cost is
@@ -71,7 +72,12 @@ class ProcessedImage:
 def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
     """Decode, validate, normalise and re-encode. CPU-bound: run it in a thread."""
     try:
-        with Image.open(io.BytesIO(raw)) as image:
+        # `formats=` limits which plugins may even probe the header. Without it
+        # every installed decoder (XBM, MIC, SPIDER...) gets a look at the bytes
+        # before the allowlist below runs, so their open-time bugs would be
+        # reachable for formats we refuse. A file in any other format fails
+        # here as UnidentifiedImageError. The check below stays as a backstop.
+        with Image.open(io.BytesIO(raw), formats=ACCEPTED_FORMATS) as image:
             if image.format not in ACCEPTED_FORMATS:
                 raise UnsupportedMediaTypeException(
                     "Images must be PNG, JPEG, WebP or GIF"

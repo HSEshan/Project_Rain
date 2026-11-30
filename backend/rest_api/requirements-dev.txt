@@ -1,0 +1,7 @@
+# Test tooling only. Not installed by Dockerfile.prod, so it never ships in the
+# production image; the dev Dockerfile and CI install it on top of
+# requirements.txt.
+-r requirements.txt
+iniconfig==2.1.0
+pluggy==1.6.0
+pytest==9.0.3
