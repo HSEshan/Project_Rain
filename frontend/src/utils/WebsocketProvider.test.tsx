@@ -314,11 +314,10 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     expect(mocks.refreshSession).toHaveBeenCalledTimes(2);
   });
 
-  // BUG (current code and overseer/ws-fresh-token): the 1008 branch sets
-  // `shouldReconnectRef` back to true when the renewal settles, without asking
-  // whether `disconnect()` or an unmount cleared it meanwhile, so a socket is
-  // opened for a provider that was told to stop.
-  it.fails("does not reconnect when disconnect() is called during the renewal", async () => {
+  // The 1008 branch used to set `shouldReconnectRef` back to true when the
+  // renewal settled, without asking whether `disconnect()` or an unmount had
+  // cleared it meanwhile, so a socket was opened for a provider told to stop.
+  it("does not reconnect when disconnect() is called during the renewal", async () => {
     const renewal = deferred<string | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     mount();
@@ -328,9 +327,10 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(await delayUntilNextSocket()).toBeNull();
   });
 
-  it.fails("does not reconnect when unmounted during the renewal", async () => {
+  it("does not reconnect when unmounted during the renewal", async () => {
     const renewal = deferred<string | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     const view = mount();
@@ -340,6 +340,22 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(await delayUntilNextSocket()).toBeNull();
+  });
+
+  it("disconnect() then reconnect() during the renewal opens exactly one socket", async () => {
+    const renewal = deferred<string | null>();
+    mocks.refreshSession.mockReturnValue(renewal.promise);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await fire(() => ctx!.disconnect());
+    await fire(() => ctx!.reconnect());
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    renewal.resolve(T1);
+    await flush();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(ctx!.getWs()).toBe(FakeWebSocket.last());
   });
 });
 
@@ -530,6 +546,31 @@ describe("WebSocketProvider: disconnect and unmount", () => {
     await flush();
     await fire(() => ctx!.reconnect());
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("disconnect() then reconnect() before the old close lands leaves exactly one live socket", async () => {
+    mount();
+    const old = await establish();
+    // Both before the old socket's close event, which arrives on a microtask.
+    await fire(() => {
+      ctx!.disconnect();
+      ctx!.reconnect();
+    });
+    await flush();
+    expect(old.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const replacement = FakeWebSocket.last();
+    expect(ctx!.getWs()).toBe(replacement);
+
+    // The stale close neither orphaned the replacement nor queued a third.
+    expect(await delayUntilNextSocket()).toBeNull();
+    await fire(() => replacement.serverOpen());
+    expect(ctx!.isConnected).toBe(true);
+    await advance(5000);
+    // The replacement's establish timer survived, and the gap left by the
+    // disconnect is resynced.
+    expect(mocks.emitResync).toHaveBeenCalledTimes(1);
+    expect(ctx!.getWs()).toBe(replacement);
   });
 
   it("unmount clears the establish timer and detaches the socket", async () => {
