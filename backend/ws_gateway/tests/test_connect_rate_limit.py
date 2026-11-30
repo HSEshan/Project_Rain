@@ -14,10 +14,12 @@ import asyncio
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from redis.exceptions import ConnectionError as RedisConnectionError  # noqa: E402
+from src.websocket import manager as manager_module  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.websocket.manager import (  # noqa: E402
     CONNECT_RATE,
@@ -88,6 +90,28 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(refused.closed_with, WS_1013_TRY_AGAIN_LATER)
         self.assertNotIn(USER, websocket_manager.clients)
         self.assertNotIn(USER, routing.user_endpoints)
+
+    async def test_refusal_is_logged_once_per_window(self):
+        # 2026-11-30 review (R-L2): every refused attempt logged a warning, and
+        # a client stuck in a reconnect loop made that ~100 lines a minute.
+        websocket_manager.set_redis_manager(
+            RoutingWithLimiter(CHANNELS, CountingRedis())
+        )
+
+        with mock.patch.object(manager_module, "logger") as logger:
+            for _ in range(CONNECT_RATE.limit):
+                await self.connect_and_leave()
+            refusals = [await self.connect_and_leave() for _ in range(5)]
+
+        for refused in refusals:
+            self.assertEqual(refused.closed_with, WS_1013_TRY_AGAIN_LATER)
+        warned = [
+            call
+            for call in logger.warning.call_args_list
+            if call.args and "Connect rate limit" in call.args[0]
+        ]
+        self.assertEqual(len(warned), 1)
+        self.assertGreater(warned[0].kwargs["retry_after"], 0)
 
     async def test_refusal_does_not_unroute_a_held_socket(self):
         limiter = CountingRedis()

@@ -50,6 +50,10 @@ class Decision:
     allowed: bool
     # Seconds until the window ends. Only meaningful when refused.
     retry_after: int = 0
+    # Hits counted in this window, this one included. 0 when nothing was
+    # counted (no Redis, or a Redis error). Lets a caller log the first refusal
+    # of a window (`count == limit + 1`) rather than every one.
+    count: int = 0
 
 
 ALLOWED = Decision(allowed=True)
@@ -66,5 +70,5 @@ async def hit(redis: Redis | None, rule: RateLimit, identity: str) -> Decision:
         logger.warning("Rate limiter unavailable, allowing request", rule=rule.name)
         return ALLOWED
     if count > rule.limit:
-        return Decision(allowed=False, retry_after=max(int(ttl), 1))
-    return ALLOWED
+        return Decision(allowed=False, retry_after=max(int(ttl), 1), count=int(count))
+    return Decision(allowed=True, count=int(count))

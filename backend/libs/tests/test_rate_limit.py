@@ -51,6 +51,12 @@ class HitTest(unittest.IsolatedAsyncioTestCase):
         await hit(redis, RULE, "a")
         self.assertEqual((await hit(redis, RULE, "a")).retry_after, 1)
 
+    async def test_a_decision_carries_the_window_count(self):
+        # Callers log only the first refusal of a window (`count == limit + 1`)
+        redis = FakeRedis()
+        counts = [(await hit(redis, RULE, "a")).count for _ in range(4)]
+        self.assertEqual(counts, [1, 2, 3, 4])
+
     async def test_identities_do_not_share_a_counter(self):
         redis = FakeRedis()
         await hit(redis, RULE, "a")
