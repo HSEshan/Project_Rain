@@ -87,9 +87,15 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   const retryTimeoutRef = useRef<number | null>(null);
   const retryCountRef = useRef(0);
   const shouldReconnectRef = useRef(true);
-  // Distinguishes a reconnect from the first connect: AppInitializer has
-  // already fetched everything for the latter, so resyncing then is wasted work
-  const hasConnectedRef = useRef(false);
+  // Whether the stores may be behind the server, so the next established
+  // connection must resync. False on page load: AppInitializer has just fetched
+  // everything, so resyncing on the first connect would be wasted work. Set by
+  // *any* close, established or not. It used to be "has a connection been
+  // established", which a page whose first socket opened and was then refused
+  // (1013/1011, or a gateway restart inside `ESTABLISHED_AFTER_MS`) never
+  // reached, so the connection that finally established skipped the resync and
+  // everything published since the initial fetch was lost (review R2-M1).
+  const needsResyncRef = useRef(false);
   // Whether this run of disconnections has already spent a forced renewal. A
   // gateway that refuses a freshly minted token is not refusing it for being
   // stale, so trying again would burn a refresh token per reconnect.
@@ -138,11 +144,11 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Anything published while the socket was down was delivered to nobody
       // and is not retried anywhere, so the client has to assume it is behind.
-      if (hasConnectedRef.current) {
+      if (needsResyncRef.current) {
+        needsResyncRef.current = false;
         console.log("🔁 Reconnected, resyncing stores");
         emitResync();
       }
-      hasConnectedRef.current = true;
     };
 
     newWs.onopen = () => {
@@ -183,6 +189,11 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsConnected(false);
       setIsConnecting(false);
       wsRef.current = null;
+      // Whatever closed it, events may now be published that this tab never
+      // receives, and a failed attempt leaves the same gap as a dropped
+      // connection. (The unmount cleanup detaches this handler first, so
+      // StrictMode's double mount does not count.)
+      needsResyncRef.current = true;
 
       // A refused token is not an outage, and no amount of waiting fixes it —
       // but a *renewed* token might be accepted.

@@ -2,6 +2,7 @@ import asyncio
 import time
 
 import structlog
+from redis.exceptions import RedisError
 from src.config import config
 from src.grpc_connection_pool import GrpcConnectionPool
 from src.grpc_endpoint_cache import GrpcEndpointCache
@@ -70,8 +71,18 @@ class RedisStreamConsumer:
     async def heartbeat_loop(self):
         next_heartbeat = time.monotonic()
         while self.running:
-            # Send heartbeat
-            await self.redis_manager.send_heartbeat(self.consumer_id, ttl=15)
+            # Send heartbeat. A Redis error here must not end the loop: it is
+            # gathered with `consume_loop`, so an uncaught one exits the whole
+            # process and stops every shard worker mid-batch. The 5 s socket
+            # timeout makes a slow-but-alive Redis (a BGSAVE fork, CPU steal)
+            # raise `TimeoutError` (a `RedisError`) where it used to hang. A
+            # missed beat only costs freshness: the TTL is 15 s, three beats.
+            try:
+                await self.redis_manager.send_heartbeat(self.consumer_id, ttl=15)
+            except RedisError as e:
+                logger.warning(
+                    "Heartbeat failed, retrying", consumer_id=self.consumer_id, error=e
+                )
             # Avoid drift
             next_heartbeat += 5
             sleep_duration = max(0, next_heartbeat - time.monotonic())
