@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -10,5 +11,12 @@ export default defineConfig({
     watch: {
       usePolling: true,
     },
+  },
+  // Unit tests (`npm test`, Vitest in jsdom). Only `*.test.ts(x)` under src.
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
+    restoreMocks: true,
   },
 });

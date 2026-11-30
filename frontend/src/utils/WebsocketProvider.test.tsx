@@ -1,0 +1,419 @@
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeWebSocket, fakeJwt } from "../test/fakeWebSocket";
+import { useWebSocket, WebSocketProvider } from "./WebsocketProvider";
+
+// What the provider can see of the session. `authToken` is React state as
+// `useAuth().getToken` hands it out (a snapshot per render, like the real
+// `AuthContext`); `cookieToken` is the `token` cookie `tokenStore` reads.
+const mocks = vi.hoisted(() => ({
+  authToken: null as string | null,
+  cookieToken: null as string | null,
+  refreshSession: vi.fn(),
+  sessionIsOver: vi.fn(),
+  emitResync: vi.fn(),
+  emitSessionExpired: vi.fn(),
+}));
+
+vi.mock("../auth/AuthContext", () => ({
+  useAuth: () => {
+    const token = mocks.authToken;
+    return { getToken: () => token };
+  },
+}));
+
+vi.mock("../auth/refresh", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../auth/refresh")>()),
+  refreshSession: mocks.refreshSession,
+  sessionIsOver: mocks.sessionIsOver,
+}));
+
+vi.mock("../auth/tokenStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../auth/tokenStore")>()),
+  readToken: () => mocks.cookieToken,
+}));
+
+vi.mock("../shared/resync", () => ({ emitResync: mocks.emitResync }));
+
+vi.mock("../shared/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/session")>()),
+  emitSessionExpired: mocks.emitSessionExpired,
+}));
+
+const WS_POLICY_VIOLATION = 1008;
+const WS_TRY_AGAIN_LATER = 1013;
+const WS_ABNORMAL = 1006;
+const WS_INTERNAL_ERROR = 1011;
+
+let ctx: ReturnType<typeof useWebSocket> | null = null;
+function Probe() {
+  ctx = useWebSocket();
+  return null;
+}
+
+const tree = () => (
+  <WebSocketProvider>
+    <Probe />
+  </WebSocketProvider>
+);
+
+/** The session as both React state and the cookie see it, after a sign-in or renewal. */
+function setSession(token: string | null) {
+  mocks.authToken = token;
+  mocks.cookieToken = token;
+}
+
+function mount() {
+  return render(tree());
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+/** Let pending promises (a renewal's `.then`) run. */
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+async function fire(fn: () => void) {
+  await act(async () => {
+    fn();
+  });
+}
+
+/** Milliseconds until the provider opens its next socket, or null within `limit`. */
+async function delayUntilNextSocket(limit = 120_000): Promise<number | null> {
+  const before = FakeWebSocket.instances.length;
+  let elapsed = 0;
+  while (FakeWebSocket.instances.length === before) {
+    if (elapsed >= limit) return null;
+    await advance(50);
+    elapsed += 50;
+  }
+  return elapsed;
+}
+
+/** Open the latest socket and keep it open long enough to count. */
+async function establish() {
+  const socket = FakeWebSocket.last();
+  await fire(() => socket.serverOpen());
+  await advance(5000);
+  return socket;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+let T0: string;
+let T1: string;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+  FakeWebSocket.reset();
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  // Jitter at its floor: backoff is exactly half the base delay (500, 1000,
+  // 2000 ms ...) and a 1013's floor is exactly its 15 s minimum.
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+
+  T0 = fakeJwt("first", 3600);
+  T1 = fakeJwt("renewed", 3600);
+  setSession(T0);
+  ctx = null;
+
+  mocks.refreshSession.mockReset();
+  mocks.sessionIsOver.mockReset().mockReturnValue(false);
+  mocks.emitResync.mockReset();
+  mocks.emitSessionExpired.mockReset();
+});
+
+afterEach(async () => {
+  await act(async () => {
+    // Unmount under fake timers, so the provider's cleanup clears the timers
+    // it actually set.
+    cleanup();
+  });
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("WebSocketProvider: connecting and backoff", () => {
+  it("opens one socket on mount with the session token", () => {
+    mount();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.last().url).toBe(`ws://${window.location.host}/ws?token=${T0}`);
+  });
+
+  it("does not resync on the first connection", async () => {
+    mount();
+    const socket = await establish();
+    await fire(() => socket.serverMessage({ event_type: "noop" }));
+    expect(mocks.emitResync).not.toHaveBeenCalled();
+  });
+
+  it("treats a close within 5 s as a failed attempt: backoff keeps growing, no resync", async () => {
+    mount();
+    const delays: (number | null)[] = [];
+    for (let i = 0; i < 5; i++) {
+      const socket = FakeWebSocket.last();
+      await fire(() => socket.serverOpen());
+      await advance(1000);
+      await fire(() => socket.serverClose(WS_INTERNAL_ERROR));
+      delays.push(await delayUntilNextSocket());
+    }
+    expect(delays).toEqual([500, 1000, 2000, 4000, 8000]);
+    expect(mocks.emitResync).not.toHaveBeenCalled();
+  });
+
+  it("caps the delay at 30 s and keeps retrying", async () => {
+    mount();
+    let delay: number | null = null;
+    for (let i = 0; i < 9; i++) {
+      // Refused before it ever opened.
+      await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+      delay = await delayUntilNextSocket();
+    }
+    // Full jitter at its floor: half of the 30 s cap.
+    expect(delay).toBe(15000);
+  });
+
+  it("a socket open for 5 s is established: resyncs after a prior close and resets backoff", async () => {
+    mount();
+    for (let i = 0; i < 2; i++) {
+      const socket = FakeWebSocket.last();
+      await fire(() => socket.serverOpen());
+      await fire(() => socket.serverClose(WS_ABNORMAL));
+      await delayUntilNextSocket();
+    }
+
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    await advance(4999);
+    expect(mocks.emitResync).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mocks.emitResync).toHaveBeenCalledTimes(1);
+
+    await fire(() => socket.serverClose(WS_ABNORMAL));
+    expect(await delayUntilNextSocket()).toBe(500);
+
+    // The close after an established connection needs a resync too.
+    await establish();
+    expect(mocks.emitResync).toHaveBeenCalledTimes(2);
+  });
+
+  it("a server frame establishes the socket at once", async () => {
+    mount();
+    const first = FakeWebSocket.last();
+    await fire(() => first.serverOpen());
+    await fire(() => first.serverClose(WS_ABNORMAL));
+    await delayUntilNextSocket();
+    await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+    expect(await delayUntilNextSocket()).toBe(1000);
+
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    await fire(() => socket.serverMessage({ event_type: "noop" }));
+    expect(mocks.emitResync).toHaveBeenCalledTimes(1);
+
+    await fire(() => socket.serverClose(WS_ABNORMAL));
+    expect(await delayUntilNextSocket()).toBe(500);
+  });
+
+  it("waits at least 15 s after a 1013", async () => {
+    mount();
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    await fire(() => socket.serverClose(WS_TRY_AGAIN_LATER));
+    const delay = await delayUntilNextSocket();
+    expect(delay).not.toBeNull();
+    expect(delay!).toBeGreaterThanOrEqual(15000);
+  });
+
+  it("jitters a 1013 up to twice the minimum", async () => {
+    vi.mocked(Math.random).mockReturnValue(0.999);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_TRY_AGAIN_LATER));
+    const delay = await delayUntilNextSocket();
+    expect(delay!).toBeGreaterThanOrEqual(29950);
+    expect(delay!).toBeLessThanOrEqual(30000);
+  });
+});
+
+describe("WebSocketProvider: a refused token (1008)", () => {
+  it("forces one renewal and reconnects at once with the renewed token", async () => {
+    mocks.refreshSession.mockResolvedValue(T1);
+    mount();
+    const first = await establish();
+
+    await fire(() => first.serverClose(WS_POLICY_VIOLATION));
+    await flush();
+
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
+    expect(mocks.refreshSession).toHaveBeenCalledWith({ force: true });
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.last().token).toBe(T1);
+  });
+
+  it("renews only once per outage: a second 1008 backs off instead", async () => {
+    mocks.refreshSession.mockResolvedValue(T1);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await flush();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    // The renewed token is refused as well.
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await flush();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(await delayUntilNextSocket()).toBe(500);
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    expect(await delayUntilNextSocket()).toBe(1000);
+
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-arms the renewal once a connection establishes", async () => {
+    mocks.refreshSession.mockResolvedValue(T1);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await flush();
+    const renewed = await establish();
+
+    await fire(() => renewed.serverClose(WS_POLICY_VIOLATION));
+    await flush();
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends the session when the renewal is refused, and stops reconnecting", async () => {
+    mocks.refreshSession.mockResolvedValue(null);
+    mocks.sessionIsOver.mockReturnValue(true);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await flush();
+
+    expect(mocks.emitSessionExpired).toHaveBeenCalledTimes(1);
+    expect(await delayUntilNextSocket()).toBeNull();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("backs off when the renewal fails for an outage, and may renew again", async () => {
+    mocks.refreshSession.mockResolvedValue(null);
+    mocks.sessionIsOver.mockReturnValue(false);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await flush();
+    expect(mocks.emitSessionExpired).not.toHaveBeenCalled();
+    expect(await delayUntilNextSocket()).toBe(500);
+
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await flush();
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(2);
+  });
+
+  // BUG (current code and overseer/ws-fresh-token): the 1008 branch sets
+  // `shouldReconnectRef` back to true when the renewal settles, without asking
+  // whether `disconnect()` or an unmount cleared it meanwhile, so a socket is
+  // opened for a provider that was told to stop.
+  it.fails("does not reconnect when disconnect() is called during the renewal", async () => {
+    const renewal = deferred<string | null>();
+    mocks.refreshSession.mockReturnValue(renewal.promise);
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    await fire(() => ctx!.disconnect());
+
+    renewal.resolve(T1);
+    await flush();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it.fails("does not reconnect when unmounted during the renewal", async () => {
+    const renewal = deferred<string | null>();
+    mocks.refreshSession.mockReturnValue(renewal.promise);
+    const view = mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
+    view.unmount();
+
+    renewal.resolve(T1);
+    await flush();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+});
+
+describe("WebSocketProvider: which token a reconnect uses", () => {
+  // BUG (review R2-H1, fixed on overseer/ws-fresh-token): every later socket is
+  // opened by the first render's `connect`, whose `getToken` returns the token
+  // the page loaded with, so after a renewal a plain reconnect still offers the
+  // old token.
+  it.fails("reconnects after a non-1008 close with the current token", async () => {
+    const view = mount();
+    const first = await establish();
+
+    // `SessionWatch` renews in the background: the cookie and AuthContext
+    // both move on, and the provider re-renders with the new state.
+    setSession(T1);
+    view.rerender(tree());
+
+    await fire(() => first.serverClose(WS_ABNORMAL));
+    await delayUntilNextSocket();
+    expect(FakeWebSocket.last().token).toBe(T1);
+  });
+});
+
+describe("WebSocketProvider: disconnect and unmount", () => {
+  it("disconnect() closes the socket and stops reconnecting", async () => {
+    mount();
+    const socket = await establish();
+    await fire(() => ctx!.disconnect());
+    await flush();
+
+    expect(socket.closeCalls).toBe(1);
+    expect(ctx!.isConnected).toBe(false);
+    expect(await delayUntilNextSocket()).toBeNull();
+  });
+
+  it("reconnect() after disconnect() opens a new socket", async () => {
+    mount();
+    await establish();
+    await fire(() => ctx!.disconnect());
+    await flush();
+    await fire(() => ctx!.reconnect());
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("unmount clears the establish timer and detaches the socket", async () => {
+    const view = mount();
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    expect(vi.getTimerCount()).toBe(1);
+
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(socket.closeCalls).toBe(1);
+    expect(socket.onclose).toBeNull();
+    await flush();
+    expect(await delayUntilNextSocket()).toBeNull();
+    expect(mocks.emitResync).not.toHaveBeenCalled();
+  });
+
+  it("unmount clears a pending reconnect", async () => {
+    const view = mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+    expect(vi.getTimerCount()).toBe(1);
+
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await delayUntilNextSocket()).toBeNull();
+  });
+});
