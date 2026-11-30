@@ -150,10 +150,13 @@ class WebsocketManager:
                 channel_id, self.grpc_endpoint
             )
 
+        # The id only: the whole user carried the email into log retention
         logger.info(
-            f"Client {current_user.model_dump()} connected", sockets=len(sockets)
+            "Client connected",
+            user=current_user.id,
+            sockets=len(sockets),
+            channels=len(channel_ids),
         )
-        logger.info(f"Client channel IDs: {channel_ids}")
 
     async def refresh_user_channels(self, user_id: str):
         """
