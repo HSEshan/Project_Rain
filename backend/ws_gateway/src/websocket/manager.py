@@ -126,7 +126,10 @@ class WebsocketManager:
             return True
         redis = getattr(self.redis_manager, "redis", None)
         decision = await hit(redis, CONNECT_RATE, user_id)
-        if not decision.allowed:
+        # Once per window, on the first refusal. Every refused attempt used to
+        # log, and a looping client made that ~100 lines a minute per tab. The
+        # window's later refusals still close 1013; they just stay quiet.
+        if not decision.allowed and decision.count == CONNECT_RATE.limit + 1:
             logger.warning(
                 "Connect rate limit reached, refusing connection",
                 user=user_id,
