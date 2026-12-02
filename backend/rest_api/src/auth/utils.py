@@ -65,7 +65,12 @@ async def get_current_user(
     token: Annotated[str, Depends(oauth2_bearer)],
 ) -> CurrentUser:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        # Every access token create_access_token mints carries exp and sub, so
+        # a signed token missing either was not minted by us: refuse it rather
+        # than let a token without exp stay valid forever.
+        payload = jwt.decode(
+            token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}
+        )
         email = payload.get("sub")
         name = payload.get("name")
         id = payload.get("id")

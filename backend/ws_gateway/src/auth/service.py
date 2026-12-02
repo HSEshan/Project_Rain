@@ -13,7 +13,12 @@ logger = structlog.get_logger()
 
 async def get_current_user_ws(token: str) -> CurrentUser:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        # rest_api's create_access_token always sets exp and sub; a token
+        # without exp would otherwise never expire (and never get the
+        # expiry-close timer), so refuse it like any other bad token.
+        payload = jwt.decode(
+            token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}
+        )
         email = payload.get("sub")
         name = payload.get("name")
         id = payload.get("id")

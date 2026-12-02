@@ -235,6 +235,11 @@ def test_a_route_refuses_a_token_without_an_id(test_client):
     assert test_client.get("/channels/me", headers=bearer(token)).status_code == 401
 
 
+def test_a_route_refuses_a_signed_token_without_exp(test_client):
+    token = jwt.encode({"sub": "a@example.test", "id": "x", "name": "a"}, SECRET_KEY, algorithm=ALGORITHM)
+    assert test_client.get("/channels/me", headers=bearer(token)).status_code == 401
+
+
 def test_a_route_without_a_token_is_401(test_client):
     response = test_client.get("/channels/me")
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
