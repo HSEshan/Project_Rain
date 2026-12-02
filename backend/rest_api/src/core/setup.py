@@ -48,7 +48,7 @@ async def validation_error_handler(
     what went wrong and about which field.
     """
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
             "detail": [
                 {"type": error["type"], "loc": error["loc"], "msg": error["msg"]}
