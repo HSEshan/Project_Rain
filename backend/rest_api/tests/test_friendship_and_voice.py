@@ -6,7 +6,7 @@ token is the whole of the SFU's authorization, so `join` is the check.
 """
 
 import pytest
-from jose import jwt
+import jwt
 from libs.db import ChannelMember, ChannelType, FriendRequest, Friendship
 from sqlalchemy import select
 from src.core.config import settings

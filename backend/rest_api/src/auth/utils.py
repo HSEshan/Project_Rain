@@ -6,7 +6,8 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from pydantic import BaseModel
 from src.auth.schemas import Token
 from src.core.config import settings
@@ -50,7 +51,7 @@ async def create_access_token(
     expire_time = datetime.now(timezone.utc) + lifetime
     encode.update({"exp": expire_time})
 
-    token = jwt.encode(claims=encode, key=SECRET_KEY, algorithm=ALGORITHM)
+    token = jwt.encode(payload=encode, key=SECRET_KEY, algorithm=ALGORITHM)
     return Token(access_token=token, token_type="bearer")
 
 
@@ -74,7 +75,7 @@ async def get_current_user(
             )
 
         return CurrentUser(email=email, name=name, id=id)
-    except JWTError as e:
+    except PyJWTError as e:
         print(e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not verify user"

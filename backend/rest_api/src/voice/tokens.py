@@ -2,7 +2,7 @@
 
 A LiveKit access token is an HS256 JWT signed with the API secret, carrying a
 `video` grant that says which room the bearer may join and what they may do
-there. We already sign our own JWTs with `python-jose`, so minting one here
+there. We already sign our own JWTs with PyJWT, so minting one here
 costs nothing and keeps the LiveKit SDK (and its dependency tree) out of the
 image. The claim shape is LiveKit's, not ours — do not "tidy" the camelCase
 keys, the server matches them literally.
@@ -15,7 +15,7 @@ along in `name` so other participants can render it without a lookup.
 import json
 from datetime import datetime, timedelta, timezone
 
-from jose import jwt
+import jwt
 from src.core.config import settings
 
 
@@ -55,4 +55,4 @@ def create_join_token(
             "canPublishSources": ["microphone", "camera"],
         },
     }
-    return jwt.encode(claims=claims, key=api_secret, algorithm="HS256")
+    return jwt.encode(payload=claims, key=api_secret, algorithm="HS256")

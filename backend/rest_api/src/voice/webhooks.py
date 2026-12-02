@@ -11,7 +11,8 @@ import base64
 import hashlib
 
 import structlog
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 
 logger = structlog.get_logger()
 
@@ -29,7 +30,7 @@ def verify(*, api_key: str, api_secret: str, authorization: str | None, body: by
 
     try:
         claims = jwt.decode(token, api_secret, algorithms=["HS256"])
-    except JWTError as e:
+    except PyJWTError as e:
         raise WebhookVerificationError(f"Bad webhook token: {e}") from e
 
     if claims.get("iss") != api_key:
