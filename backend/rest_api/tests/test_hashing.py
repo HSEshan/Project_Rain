@@ -73,3 +73,14 @@ def test_dummy_hash_is_real_bcrypt_at_configured_cost() -> None:
     assert hashing.DUMMY_PASSWORD_HASH.startswith("$2b$")
     assert int(hashing.DUMMY_PASSWORD_HASH.split("$")[2]) == hashing.settings.BCRYPT_ROUNDS
     assert not run(hashing.verify_password("anything", hashing.DUMMY_PASSWORD_HASH))
+
+
+def test_registration_rejects_nul_with_validation_error() -> None:
+    # A 422 at the schema, not a ValueError (500) when the hash is made.
+    import pydantic
+    from src.auth.schemas import UserCreate
+
+    fields = {name: None for name in UserCreate.model_fields}
+    with pytest.raises(pydantic.ValidationError) as err:
+        UserCreate.model_validate({**fields, "password": "Abc1!x\x00yz"})
+    assert "NUL" in str(err.value)

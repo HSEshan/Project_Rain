@@ -62,6 +62,10 @@ class UserCreate(BaseModel):
             clauses.append(
                 f"be between {PASSWORD_MIN_LENGTH} and {PASSWORD_MAX_LENGTH} characters"
             )
+        if "\x00" in password:
+            # bcrypt can't hash it (hashing.py refuses it); a 422 here instead
+            # of a ValueError (500) at hash time.
+            clauses.append("not contain a NUL character")
 
         missing = []
         if not re.search(r"[A-Z]", password):
