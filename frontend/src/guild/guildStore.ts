@@ -16,6 +16,8 @@ export interface GuildStore {
   guilds: Guild[];
   /** True once `guilds` is an answer, so empty can mean empty. */
   guildsLoaded: boolean;
+  /** The first load failed. Not set by a failed refetch of a list on screen. */
+  guildsError: boolean;
   guildChannelIds: Record<string, string[]>;
   members: Record<string, GuildMember[]>; // guildId -> members
   invites: GuildInvite[]; // guild invites waiting for this user
@@ -53,6 +55,7 @@ export interface GuildStore {
 export const useGuildStore = create<GuildStore>((set, get) => ({
   guilds: [],
   guildsLoaded: false,
+  guildsError: false,
   guildChannelIds: {},
   members: {},
   invites: [],
@@ -106,9 +109,10 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   fetchUserGuilds: async () => {
     try {
       const guilds = await getUserGuilds();
-      set({ guilds, guildsLoaded: true });
+      set({ guilds, guildsLoaded: true, guildsError: false });
     } catch (error) {
       console.error("Failed to fetch guilds:", error);
+      if (!get().guildsLoaded) set({ guildsError: true });
     }
   },
   fetchGuildMembers: async (guildId) => {
@@ -151,6 +155,7 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
     set({
       guilds: [],
       guildsLoaded: false,
+  guildsError: false,
       guildChannelIds: {},
       members: {},
       invites: [],

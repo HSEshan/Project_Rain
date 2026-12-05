@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -15,7 +15,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { label, hint, error, icon, className = "", id, ...props },
   ref
 ) {
-  const inputId = id ?? props.name;
+  // useId last: a label with neither an id nor a name to point at is a
+  // label for nothing, which is how two fields here lost theirs.
+  const fallbackId = useId();
+  const inputId = id ?? props.name ?? fallbackId;
   return (
     <div className="space-y-1.5">
       {label && (
@@ -54,7 +57,8 @@ export const Textarea = forwardRef<
   HTMLTextAreaElement,
   React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string }
 >(function Textarea({ label, className = "", id, ...props }, ref) {
-  const areaId = id ?? props.name;
+  const fallbackId = useId();
+  const areaId = id ?? props.name ?? fallbackId;
   return (
     <div className="space-y-1.5">
       {label && (

@@ -1492,6 +1492,57 @@ check("in a DM, the other person cannot delete it (403)", status == 403, f"{stat
 status, body = call("PATCH", f"/messages/{dm_message}", {"content": "x"}, token=bob["token"])
 check("or edit it (403)", status == 403, f"{status} {body}")
 
+print("== read state ==")
+
+
+def read_state(person, channel):
+    _, rows = call("GET", "/channels/me/read-states", token=person["token"])
+    return next((r for r in rows or [] if r["channel_id"] == channel), None)
+
+
+rs_reader = register("rs_reader")
+join(rs_reader, mg, me_owner)
+state = read_state(rs_reader, mc)
+check(
+    "a new member starts with nothing unread",
+    state is not None and state["unread_count"] == 0,
+    str(state),
+)
+seed_message(me_member, "one")
+seed_message(me_member, "two")
+seed_message(rs_reader, "mine")
+state = read_state(rs_reader, mc)
+check(
+    "other people's messages are unread, your own are not",
+    (state or {}).get("unread_count") == 2,
+    str(state),
+)
+check(
+    "last activity includes your own message",
+    bool((state or {}).get("last_message_at")),
+    str(state),
+)
+status, body = call(
+    "POST", f"/channels/{mc}/read", {"up_to": "2000-01-01T00:00:00Z"},
+    token=rs_reader["token"],
+)
+check(
+    "reading up to an old time moves nothing back and counts honestly",
+    status == 200 and (body or {}).get("unread_count") == 2,
+    f"{status} {body}",
+)
+status, body = call("POST", f"/channels/{mc}/read", token=rs_reader["token"])
+check(
+    "reading now clears the count",
+    status == 200 and (body or {}).get("unread_count") == 0
+    and (read_state(rs_reader, mc) or {}).get("unread_count") == 0,
+    f"{status} {body}",
+)
+status, _ = call("POST", f"/channels/{mc}/read", token=register("rs_out")["token"])
+check("a non-member cannot mark a channel read", status == 404, str(status))
+status, _ = call("POST", "/channels/not-a-uuid/read", token=rs_reader["token"])
+check("a malformed channel id is a 422", status == 422, str(status))
+
 print("== leave and transfer ==")
 lt_owner, lt_heir, lt_member, lt_out = (
     register("lt_owner"), register("lt_heir"), register("lt_member"), register("lt_out"),

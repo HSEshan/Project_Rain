@@ -59,7 +59,7 @@ function ParticipantTile({
         )}
       </div>
       {isSelf && (
-        <span className="-mt-1.5 text-[10px] uppercase tracking-wide text-ink-500">
+        <span className="-mt-1.5 text-[10px] uppercase tracking-wide text-ink-400">
           You
         </span>
       )}
@@ -89,7 +89,7 @@ function ControlBar({
   onLeave: () => void;
 }) {
   const circle =
-    "flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200";
+    "flex h-12 w-12 items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200";
 
   return (
     <div className="glass flex items-center gap-2.5 rounded-full p-2 shadow-lift">
@@ -258,7 +258,7 @@ export default function VoiceChannelView({
         </div>
 
         {connected && currentUserId && !participants.includes(currentUserId) && (
-          <p className="relative text-xs text-ink-500">
+          <p className="relative text-xs text-ink-400">
             Connected. Waiting for the roster to catch up…
           </p>
         )}

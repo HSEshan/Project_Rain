@@ -214,6 +214,27 @@ def user_updated(
     )
 
 
+def read_state_updated(
+    *, user_id: str, channel_id: str, last_read_at: str
+) -> Event:
+    """The user read a channel. To themselves, for their other tabs.
+
+    The actor exclusion every other publish applies would defeat the point
+    here: the only audience is the actor's own other connections.
+    """
+    return Event(
+        event_type=EventType.NOTIFICATION,
+        sender_id=str(user_id),
+        receiver_id=str(user_id),
+        text="",
+        metadata={
+            "action": EventAction.READ_STATE_UPDATED.value,
+            "channel_id": str(channel_id),
+            "last_read_at": last_read_at,
+        },
+    )
+
+
 def message_edited(
     *, actor_id: str, channel_id: str, message_id: str, text: str, edited_at: str
 ) -> Event:

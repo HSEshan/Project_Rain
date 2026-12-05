@@ -89,3 +89,28 @@ export const renameGroupDM = async (
 export const leaveGroupDM = async (channelId: string): Promise<void> => {
   await apiClient.delete(`/channels/${channelId}/members/me`);
 };
+
+export interface ReadState {
+  channel_id: string;
+  last_read_at: string;
+  last_message_at: string | null;
+  unread_count: number;
+}
+
+/** Unread counts and last activity for every channel you are in. Throws. */
+export const getReadStates = async (): Promise<ReadState[]> => {
+  const response = await apiClient.get("/channels/me/read-states");
+  return response.data;
+};
+
+/** Read up to `upTo` (the newest message shown), or up to now. */
+export const markChannelRead = async (
+  channelId: string,
+  upTo?: string
+): Promise<ReadState> => {
+  const response = await apiClient.post(
+    `/channels/${channelId}/read`,
+    upTo ? { up_to: upTo } : {}
+  );
+  return response.data;
+};

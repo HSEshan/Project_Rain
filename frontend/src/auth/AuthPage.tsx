@@ -48,7 +48,7 @@ export default function AuthPage() {
           </ul>
         </div>
 
-        <p className="relative font-mono text-xs text-ink-500">
+        <p className="relative font-mono text-xs text-ink-400">
           9 services · WebRTC/UDP media · self-hosted
         </p>
       </aside>

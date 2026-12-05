@@ -88,7 +88,7 @@ export default function CallDock() {
   const subtitle = isGuildVoice ? guild?.name : "Call";
 
   const circle =
-    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200";
+    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200";
   const toggle = (on: boolean) =>
     on
       ? "bg-red-500/90 text-white hover:bg-red-500"

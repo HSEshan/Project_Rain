@@ -79,11 +79,11 @@ export default function Architecture() {
                 {i < PIPELINE.length - 1 && (
                   <>
                     <FiArrowRight
-                      className="absolute -right-3 top-1/2 hidden -translate-y-1/2 text-ink-500 lg:block"
+                      className="absolute -right-3 top-1/2 hidden -translate-y-1/2 text-ink-400 lg:block"
                       size={14}
                     />
                     <FiCornerDownRight
-                      className="absolute -bottom-3 left-6 text-ink-500 lg:hidden"
+                      className="absolute -bottom-3 left-6 text-ink-400 lg:hidden"
                       size={14}
                     />
                   </>

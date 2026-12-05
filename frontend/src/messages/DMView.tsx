@@ -24,6 +24,7 @@ export function DMView() {
   const participants = dmId ? getParticipants(dmId) : [];
   const channel = dmId ? getChannel(dmId) : undefined;
   const isGroup = channel?.type === ChannelType.GROUP_DM;
+  const channelsStatus = useChannelStore((state) => state.channelsStatus);
 
   // A group's participants may include people no view has loaded yet.
   useEffect(() => {
@@ -46,7 +47,11 @@ export function DMView() {
 
   // A group can be named or unnamed; an unnamed one is titled by who is in it,
   // the way Discord does it.
-  const title = (isGroup ? channel?.name || names : names) || "Loading…";
+  // "Loading…" only while something is actually loading: after a failed
+  // channel fetch it would never resolve.
+  const title =
+    (isGroup ? channel?.name || names : names) ||
+    (channelsStatus === "loading" ? "Loading…" : "Conversation");
 
   return (
     <>

@@ -78,7 +78,7 @@ export default function FriendRequestList() {
               <span className="block truncate font-medium text-ink-100">
                 {name}
               </span>
-              <span className="text-xs text-ink-500">
+              <span className="text-xs text-ink-400">
                 Sent you a friend request
               </span>
             </span>

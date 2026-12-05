@@ -15,7 +15,9 @@ export default {
           700: "#1C2639",
           600: "#26334B",
           500: "#374764",
-          400: "#56688A",
+          // Lowest text tier. 4.9:1 on ink-800, the lightest common surface, so
+          // 10-12px secondary text still reads. Anything dimmer is not for text.
+          400: "#7487A8",
           300: "#8496B6",
           200: "#B6C2D8",
           100: "#DDE4F0",

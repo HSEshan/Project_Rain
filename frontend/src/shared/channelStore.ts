@@ -13,6 +13,11 @@ import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 interface ChannelStore {
   channels: Record<string, Channel>; // store metadata only
   participants: Record<string, string[]>; // channelId -> userIds
+  /**
+   * Whether the channel list has been read. Until it is `ready`, an empty list
+   * means "not known yet", and a view must not say "no conversations".
+   */
+  channelsStatus: "loading" | "ready" | "error";
 
   setChannels: (channels: Channel[]) => void;
   addChannel: (channel: Channel) => void;
@@ -37,6 +42,7 @@ interface ChannelStore {
 export const useChannelStore = create<ChannelStore>((set, get) => ({
   channels: {},
   participants: {},
+  channelsStatus: "loading",
 
   setChannels: (channels) =>
     set((state) => {
@@ -91,25 +97,21 @@ export const useChannelStore = create<ChannelStore>((set, get) => ({
           acc[channel.id] = channel;
           return acc;
         }, {} as Record<string, Channel>),
+        channelsStatus: "ready",
       });
-      console.log("Channels fetched and set:", channels);
     } catch (error) {
-      console.error(" Failed to initialize channels", error);
+      console.error("Failed to fetch channels", error);
+      // A list already on screen stays; only a first load becomes an error.
+      if (get().channelsStatus !== "ready") set({ channelsStatus: "error" });
     }
   },
   fetchDMChannelParticipants: async () => {
     const DMChannels = get().getDMChannels();
-    console.log("DM Channels found:", DMChannels);
-
-    if (DMChannels.length === 0) {
-      console.log("No DM channels found, skipping participant fetch");
-      return;
-    }
+    if (DMChannels.length === 0) return;
 
     const participants = await getChannelParticipants(
       DMChannels.map((ch) => ch.id)
     );
-    console.log("Participants fetched:", participants);
 
     set({
       participants: {
@@ -120,7 +122,6 @@ export const useChannelStore = create<ChannelStore>((set, get) => ({
         }, {} as Record<string, string[]>),
       },
     });
-    console.log("Participants set in store");
   },
 
   refreshChannel: async (channelId) => {
@@ -134,7 +135,8 @@ export const useChannelStore = create<ChannelStore>((set, get) => ({
     }
   },
 
-  reset: () => set({ channels: {}, participants: {} }),
+  reset: () =>
+    set({ channels: {}, participants: {}, channelsStatus: "loading" }),
 }));
 
 /**

@@ -137,7 +137,7 @@ export default function AppPreview() {
                     <span className="text-[13px] font-semibold text-white">
                       {m.author}
                     </span>
-                    <span className="font-mono text-[10px] text-ink-500">
+                    <span className="font-mono text-[10px] text-ink-400">
                       {m.time}
                     </span>
                   </p>
@@ -156,10 +156,10 @@ export default function AppPreview() {
 
           <div className="p-3">
             <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-ink-850/70 px-3 py-2.5">
-              <span className="flex-1 truncate text-[13px] text-ink-500">
+              <span className="flex-1 truncate text-[13px] text-ink-400">
                 Message #general-text
               </span>
-              <FiMic size={14} className="text-ink-500" />
+              <FiMic size={14} className="text-ink-400" />
             </div>
           </div>
         </div>

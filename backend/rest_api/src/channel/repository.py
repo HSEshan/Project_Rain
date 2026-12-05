@@ -1,6 +1,8 @@
 from collections import defaultdict
 
-from sqlalchemy import delete, select
+from datetime import datetime
+
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from libs.db import Channel, ChannelMember, ChannelType, Message, User
 from src.channel.schemas import DMChannelCreate
@@ -136,6 +138,98 @@ class ChannelRepository:
         channel_ids = channel_members.scalars().all()
         channels = await db.execute(select(Channel).where(Channel.id.in_(channel_ids)))
         return channels.scalars().all()
+
+    @staticmethod
+    async def get_read_states(db: AsyncSession, user_id: str) -> list[dict]:
+        """Read position, last activity and unread count for each of the
+        user's channels. Two grouped queries over `messages.channel_id`, which
+        is indexed, rather than one per channel.
+        """
+        read_from = func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at)
+        members = (
+            await db.execute(
+                select(ChannelMember.channel_id, read_from).where(
+                    ChannelMember.user_id == user_id
+                )
+            )
+        ).all()
+        if not members:
+            return []
+        channel_ids = [row[0] for row in members]
+
+        last_message = dict(
+            (
+                await db.execute(
+                    select(Message.channel_id, func.max(Message.created_at))
+                    .where(Message.channel_id.in_(channel_ids))
+                    .group_by(Message.channel_id)
+                )
+            ).all()
+        )
+        unread = dict(
+            (
+                await db.execute(
+                    select(Message.channel_id, func.count())
+                    .join(
+                        ChannelMember,
+                        and_(
+                            ChannelMember.channel_id == Message.channel_id,
+                            ChannelMember.user_id == user_id,
+                        ),
+                    )
+                    .where(
+                        Message.sender_id != user_id,
+                        Message.created_at > read_from,
+                    )
+                    .group_by(Message.channel_id)
+                )
+            ).all()
+        )
+        return [
+            {
+                "channel_id": str(channel_id),
+                "last_read_at": read_at,
+                "last_message_at": last_message.get(channel_id),
+                "unread_count": unread.get(channel_id, 0),
+            }
+            for channel_id, read_at in members
+        ]
+
+    @staticmethod
+    async def mark_read(
+        db: AsyncSession, user_id: str, channel_id: str, up_to: datetime
+    ) -> datetime | None:
+        """Move the read position forward to `up_to`, never back.
+
+        One conditional UPDATE, so two tabs marking at once cannot move it
+        backwards between a read and a write. None when the caller is not a
+        member.
+        """
+        current = func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at)
+        result = await db.execute(
+            update(ChannelMember)
+            .where(
+                ChannelMember.user_id == user_id,
+                ChannelMember.channel_id == channel_id,
+            )
+            .values(last_read_at=func.greatest(current, up_to))
+            .returning(ChannelMember.last_read_at)
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    async def count_unread(
+        db: AsyncSession, user_id: str, channel_id: str, after: datetime
+    ) -> int:
+        """Other people's messages in one channel after `after`."""
+        result = await db.execute(
+            select(func.count()).where(
+                Message.channel_id == channel_id,
+                Message.sender_id != user_id,
+                Message.created_at > after,
+            )
+        )
+        return result.scalar_one()
 
     @staticmethod
     async def get_channel_participants(

@@ -30,6 +30,11 @@ export enum EventAction {
    * `user_id` and `avatar_url` (null when cleared), applied as-is.
    */
   USER_UPDATED = "user_updated",
+  /**
+   * You read a channel in another tab or device. Carries `channel_id` and
+   * `last_read_at`, so every tab clears the same unread mark.
+   */
+  READ_STATE_UPDATED = "read_state_updated",
   /** This socket is sending too fast. `metadata.retry_after` is in seconds. */
   RATE_LIMITED = "rate_limited",
   MESSAGE_EDITED = "message_edited",

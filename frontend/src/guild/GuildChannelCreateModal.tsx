@@ -76,7 +76,7 @@ export default function GuildChannelCreateModal() {
               type="button"
               onClick={() => setType(option.type)}
               disabled={isLoading}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-all ${
+              className={`flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-colors ${
                 type === option.type
                   ? "border-rain-400/40 bg-rain-400/[0.08] text-white"
                   : "border-white/[0.07] bg-white/[0.02] text-ink-300 hover:border-white/15"

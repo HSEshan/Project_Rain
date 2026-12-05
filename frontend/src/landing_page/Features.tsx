@@ -57,7 +57,7 @@ export default function Features() {
       <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {FEATURES.map((feature, i) => (
           <Reveal key={feature.title} delay={([0, 70, 140] as const)[i % 3]}>
-            <article className="group h-full rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 transition-all duration-300 hover:-translate-y-1 hover:border-rain-400/30 hover:bg-white/[0.04]">
+            <article className="group h-full rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 transition-colors duration-300 hover:border-rain-400/30 hover:bg-white/[0.04]">
               <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-br from-rain-400/20 to-iris-400/10 text-rain-300 transition-colors group-hover:text-rain-200">
                 <feature.icon size={19} />
               </div>

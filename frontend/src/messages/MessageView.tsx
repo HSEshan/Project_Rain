@@ -3,6 +3,7 @@ import { FiEdit2, FiImage, FiSend, FiTrash2, FiX } from "react-icons/fi";
 import { type Attachment, type Message } from "../shared/types";
 import { useWebSocket } from "../utils/WebsocketProvider";
 import { useMessageStore } from "../shared/messageStore";
+import { useReadStore } from "../shared/readStore";
 import { useChannelStore } from "../shared/channelStore";
 import { deleteMessage, patchMessage } from "../shared/messageApiClient";
 import { errorText } from "../shared/errors";
@@ -24,6 +25,7 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import { useUserStore } from "../shared/userStore";
 import Avatar from "../shared/Avatar";
+import { Button } from "../shared/Button";
 import ViewHeader from "../shared/ViewHeader";
 import ProfileTrigger from "../profile/ProfileTrigger";
 import AttachmentGallery from "../media/AttachmentGallery";
@@ -296,7 +298,7 @@ function MessageRow({
         // is what stops a long run of messages becoming a wall of metadata.
         <span
           title={timeLabel(message.created_at)}
-          className="w-8 shrink-0 whitespace-nowrap pt-0.5 text-right font-mono text-[10px] leading-6 text-ink-500 opacity-0 transition-opacity group-hover:opacity-100"
+          className="w-8 shrink-0 whitespace-nowrap pt-0.5 text-right font-mono text-[10px] leading-6 text-ink-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
         >
           {shortTimeLabel(message.created_at)}
         </span>
@@ -320,7 +322,7 @@ function MessageRow({
                 {label}
               </span>
             </ProfileTrigger>
-            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-ink-500">
+            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-ink-400">
               {timeLabel(message.created_at)}
             </span>
           </p>
@@ -342,7 +344,7 @@ function MessageRow({
               {message.edited_at && (
                 <span
                   title={new Date(message.edited_at).toLocaleString()}
-                  className="ml-1.5 text-[10px] text-ink-500"
+                  className="ml-1.5 text-[10px] text-ink-400"
                 >
                   (edited)
                 </span>
@@ -376,6 +378,40 @@ export interface MessageViewProps {
  * Chat surface for one channel. Channel-agnostic on purpose — DMs and guild
  * text channels are the same thing to the message store and the WS protocol.
  */
+/**
+ * The shape of a conversation while its history is on the way. Known shape, so
+ * not a spinner, and never the "no messages yet" copy, which would be a claim.
+ */
+function HistorySkeleton() {
+  const rows = [
+    [40, 72],
+    [28, 55],
+    [36, 80, 46],
+  ];
+  return (
+    <div
+      role="status"
+      aria-label="Loading messages"
+      className="flex h-full flex-col justify-end gap-5 px-4 pb-4 sm:px-6"
+    >
+      {rows.map((widths, i) => (
+        <div key={i} className="flex gap-3 motion-safe:animate-pulse">
+          <span className="h-8 w-8 shrink-0 rounded-full bg-white/[0.06]" />
+          <div className="flex-1 space-y-2 pt-1">
+            {widths.map((w, j) => (
+              <span
+                key={j}
+                className="block h-3 rounded bg-white/[0.06]"
+                style={{ width: `${w}%` }}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function MessageView({
   channelId,
   title,
@@ -385,6 +421,9 @@ export function MessageView({
   aboveComposer,
 }: MessageViewProps) {
   const { getChannelMessages, fetchChannelMessages } = useMessageStore();
+  const historyStatus = useMessageStore((state) => state.status[channelId]);
+  const setActiveChannel = useReadStore((state) => state.setActiveChannel);
+  const markRead = useReadStore((state) => state.markRead);
   const { fetchUsers } = useUserStore();
   const { getWs } = useWebSocket();
   const { getCurrentUser } = useAuth();
@@ -447,6 +486,21 @@ export function MessageView({
     setSendError("");
     fetchChannelMessages(channelId);
   }, [channelId, fetchChannelMessages]);
+
+  // This channel is the one on screen: messages arriving here are read.
+  useEffect(() => {
+    setActiveChannel(channelId);
+    return () => setActiveChannel(null);
+  }, [channelId, setActiveChannel]);
+
+  // Read up to the newest message shown, once history is in. Up to that
+  // message, not "now", so one that lands mid-request stays unread.
+  const newest = messages[messages.length - 1];
+  useEffect(() => {
+    if (historyStatus !== "ready") return;
+    if (document.visibilityState !== "visible") return;
+    markRead(channelId, newest?.created_at);
+  }, [channelId, historyStatus, newest?.id, newest?.created_at, markRead]);
 
   // Guild channels can carry messages from members we have never loaded.
   // Keyed on length, not the array: the store returns a fresh array each render.
@@ -569,12 +623,33 @@ export function MessageView({
         ref={scrollRef}
         className="flex-1 overflow-y-auto overscroll-contain py-2"
       >
-        {messages.length === 0 ? (
+        {messages.length === 0 && historyStatus === "error" ? (
+          <div
+            role="alert"
+            className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center"
+          >
+            <p className="text-base font-medium text-ink-200">
+              Couldn't load this conversation
+            </p>
+            <p className="max-w-sm text-sm text-ink-300">
+              The server didn't answer. Your messages are still there.
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void fetchChannelMessages(channelId)}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : messages.length === 0 && historyStatus !== "ready" ? (
+          <HistorySkeleton />
+        ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
             <p className="text-base font-medium text-ink-200">
               This is the beginning of {title}
             </p>
-            <p className="max-w-sm text-sm text-ink-400">
+            <p className="max-w-sm text-sm text-ink-300">
               No messages yet. Say something to get it started.
             </p>
           </div>
@@ -690,19 +765,20 @@ export function MessageView({
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               placeholder={`Message ${title}`}
-              className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-white placeholder-ink-500 focus:outline-none"
+              aria-label={`Message ${title}`}
+              className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-white placeholder-ink-400 focus:outline-none"
             />
             <button
               onClick={sendMessage}
               disabled={!canSend}
               aria-label="Send message"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rain-400 to-iris-400 text-ink-950 transition-all hover:brightness-110 disabled:from-ink-700 disabled:to-ink-700 disabled:text-ink-500"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rain-400 to-iris-400 text-ink-950 transition-[filter,color] hover:brightness-110 disabled:from-ink-700 disabled:to-ink-700 disabled:text-ink-500"
             >
               <FiSend size={15} />
             </button>
           </div>
         </div>
-        <p className="mt-1.5 hidden px-1 text-[11px] text-ink-500 sm:block">
+        <p className="mt-1.5 hidden px-1 text-[11px] text-ink-400 sm:block">
           <kbd className="font-sans">Enter</kbd> to send ·{" "}
           <kbd className="font-sans">Shift + Enter</kbd> for a new line
         </p>

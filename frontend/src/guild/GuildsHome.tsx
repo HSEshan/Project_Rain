@@ -10,7 +10,14 @@ import GuildInviteList from "./GuildInviteList";
 
 /** Route element for /guild — the guild picker with nothing selected yet. */
 export default function GuildsHome() {
-  const { guilds, setModalOpen, invites } = useGuildStore();
+  const {
+    guilds,
+    setModalOpen,
+    invites,
+    guildsLoaded,
+    guildsError,
+    fetchUserGuilds,
+  } = useGuildStore();
   const { getGuildChannels } = useChannelStore();
   const navigate = useNavigate();
 
@@ -39,7 +46,25 @@ export default function GuildsHome() {
             </div>
           )}
 
-          {guilds.length === 0 ? (
+          {guilds.length === 0 && guildsError ? (
+            <EmptyState
+              icon={<FiUsers size={22} />}
+              title="Couldn't load your guilds"
+              hint="The server didn't answer. Nothing has been lost."
+              action={
+                <Button onClick={() => void fetchUserGuilds()}>Try again</Button>
+              }
+            />
+          ) : guilds.length === 0 && !guildsLoaded ? (
+            <div role="status" aria-label="Loading guilds" className="grid gap-3 sm:grid-cols-2">
+              {[0, 1].map((i) => (
+                <div
+                  key={i}
+                  className="h-[74px] rounded-2xl bg-white/[0.03] motion-safe:animate-pulse"
+                />
+              ))}
+            </div>
+          ) : guilds.length === 0 ? (
             <EmptyState
               icon={<FiUsers size={22} />}
               title="No guilds yet"
@@ -66,7 +91,7 @@ export default function GuildsHome() {
                     <button
                       key={guild.id}
                       onClick={() => navigate(`/guild/${guild.id}`)}
-                      className="group flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-rain-400/30 hover:bg-white/[0.05]"
+                      className="group flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 text-left transition-colors hover:border-rain-400/30 hover:bg-white/[0.05]"
                     >
                       <Avatar
                         name={guild.name}
@@ -84,7 +109,7 @@ export default function GuildsHome() {
                       </span>
                       <FiArrowRight
                         size={16}
-                        className="shrink-0 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-rain-300"
+                        className="shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-rain-300"
                       />
                     </button>
                   );

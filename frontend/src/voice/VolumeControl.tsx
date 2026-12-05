@@ -70,7 +70,7 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
         title="Volume"
         aria-label="Volume"
         aria-expanded={open}
-        className={`flex ${size} items-center justify-center rounded-full transition-all duration-200 ${
+        className={`flex ${size} items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200 ${
           open
             ? "bg-white/[0.16] text-white"
             : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
@@ -133,7 +133,7 @@ function VolumeSlider({
     <label className="block">
       <span className="mb-1 flex items-center justify-between gap-2 text-[11px]">
         <span className="truncate text-ink-300">{label}</span>
-        <span className="shrink-0 tabular-nums text-ink-500">{percent}%</span>
+        <span className="shrink-0 tabular-nums text-ink-400">{percent}%</span>
       </span>
       <input
         type="range"

@@ -166,7 +166,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
               }}
               placeholder="Search emoji"
               aria-label="Search emoji"
-              className="w-full rounded-lg border border-white/[0.07] bg-ink-950/60 px-3 py-1.5 text-sm text-white placeholder-ink-500 focus:border-rain-400/50 focus:outline-none"
+              className="w-full rounded-lg border border-white/[0.07] bg-ink-950/60 px-3 py-1.5 text-sm text-white placeholder-ink-400 focus:border-rain-400/50 focus:outline-none"
             />
           </div>
 

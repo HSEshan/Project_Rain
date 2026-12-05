@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, status
 from src.auth.utils import user_dependency
 from src.channel.schemas import (
@@ -8,6 +10,8 @@ from src.channel.schemas import (
     GroupDMMemberAdd,
     GroupDMUpdate,
     GuildChannelCreate,
+    MarkRead,
+    ReadState,
 )
 from src.channel.service import ChannelService, get_channel_service
 
@@ -20,6 +24,37 @@ async def get_user_channels(
     channel_service: ChannelService = Depends(get_channel_service),
 ):
     return await channel_service.get_user_channels(user)
+
+
+@router.get(
+    "/me/read-states",
+    response_model=list[ReadState],
+    status_code=status.HTTP_200_OK,
+)
+async def get_read_states(
+    user: user_dependency,
+    channel_service: ChannelService = Depends(get_channel_service),
+):
+    """Unread counts and last activity for every channel you are in."""
+    return await channel_service.get_read_states(user)
+
+
+@router.post(
+    "/{channel_id}/read",
+    response_model=ReadState,
+    status_code=status.HTTP_200_OK,
+)
+async def mark_channel_read(
+    # Typed, so a malformed id is a 422 rather than a database error
+    channel_id: UUID,
+    user: user_dependency,
+    body: MarkRead | None = None,
+    channel_service: ChannelService = Depends(get_channel_service),
+):
+    """Mark a channel read up to `up_to`, or now. 404 if you are not in it."""
+    return await channel_service.mark_read(
+        user, str(channel_id), body or MarkRead()
+    )
 
 
 @router.post("/bulk/participants", status_code=status.HTTP_200_OK)

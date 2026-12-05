@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import Depends
 from libs.db import (
     MAX_GROUP_DM_MEMBERS,
@@ -19,6 +21,8 @@ from src.channel.schemas import (
     GroupDMMemberAdd,
     GroupDMUpdate,
     GuildChannelCreate,
+    MarkRead,
+    ReadState,
 )
 from src.database.core import get_db
 from src.database.service import BaseService
@@ -162,6 +166,40 @@ class ChannelService(BaseService):
 
     async def get_user_channels(self, user: CurrentUser) -> list[Channel]:
         return await ChannelRepository.get_user_channels(self.db, user.id)
+
+    async def get_read_states(self, user: CurrentUser) -> list[ReadState]:
+        rows = await ChannelRepository.get_read_states(self.db, str(user.id))
+        return [ReadState(**row) for row in rows]
+
+    async def mark_read(
+        self, user: CurrentUser, channel_id: str, body: MarkRead
+    ) -> ReadState:
+        now = datetime.now(timezone.utc)
+        # Never ahead of the server's clock: a client clock running fast would
+        # otherwise mark messages read before they were written.
+        up_to = min(body.up_to, now) if body.up_to else now
+        async with self.db.begin():
+            last_read_at = await ChannelRepository.mark_read(
+                self.db, str(user.id), channel_id, up_to
+            )
+            if last_read_at is None:
+                raise NotFoundException("You are not a member of this channel")
+            # Counted, not assumed zero: `up_to` can be older than messages
+            # that already exist, and those are still unread.
+            unread = await ChannelRepository.count_unread(
+                self.db, str(user.id), channel_id, last_read_at
+            )
+
+        await realtime_publisher.publish(
+            events.read_state_updated(
+                user_id=str(user.id),
+                channel_id=channel_id,
+                last_read_at=last_read_at.isoformat(),
+            )
+        )
+        return ReadState(
+            channel_id=channel_id, last_read_at=last_read_at, unread_count=unread
+        )
 
     async def get_channel_participants(
         self, user: CurrentUser, channel_ids: list[str]

@@ -4,6 +4,7 @@ import { DMView } from "./messages/DMView";
 import { GuildLayout } from "./guild/GuildLayout";
 import GuildsHome from "./guild/GuildsHome";
 import GuildChannelView from "./guild/GuildChannelView";
+import GuildIndex from "./guild/GuildIndex";
 
 import AuthPage from "./auth/AuthPage";
 import RequireAuth from "./auth/RequireAuth";
@@ -13,7 +14,6 @@ import { Sidebar } from "./sidebar/Sidebar";
 import AppInitializer from "./utils/AppInitializer";
 import LandingPage from "./landing_page/LandingPage";
 import HomePage from "./home/HomePage";
-import EmptyState from "./shared/EmptyState";
 import FriendsPage from "./friends/FriendsPage";
 import AddFriendModal from "./friends/AddFriendModal";
 import GuildCreateModal from "./guild/GuildCreateModal";
@@ -97,18 +97,7 @@ export default function App() {
               <Route index element={<GuildsHome />} />
               {/* The layout sits on :guildId so useParams sees the guild */}
               <Route path=":guildId" element={<GuildLayout />}>
-                <Route
-                  index
-                  element={
-                    // Below lg the channel list fills the screen instead.
-                    <div className="hidden min-w-0 flex-1 flex-col lg:flex">
-                      <EmptyState
-                        title="No channel selected"
-                        hint="Pick a channel on the left to start talking."
-                      />
-                    </div>
-                  }
-                />
+                <Route index element={<GuildIndex />} />
                 <Route
                   path="channel/:channelId"
                   element={<GuildChannelView />}

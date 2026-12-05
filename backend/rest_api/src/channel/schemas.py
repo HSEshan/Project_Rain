@@ -91,3 +91,27 @@ class ChannelMemberResponse(BaseModel):
 class ChannelMembers(BaseModel):
     channel_id: str
     members: list[ChannelMemberResponse]
+
+
+class ReadState(BaseModel):
+    """Where the caller is in one channel.
+
+    `unread_count` counts other people's messages after `last_read_at`, so your
+    own messages never make a channel unread. `last_message_at` is anyone's,
+    which is what orders the conversation list.
+    """
+
+    channel_id: str
+    last_read_at: datetime
+    last_message_at: Optional[datetime] = None
+    unread_count: int
+
+
+class MarkRead(BaseModel):
+    """`up_to` is the newest message the client has shown. Omitted, it is now.
+
+    Read up to what was seen rather than up to the moment of the request, so a
+    message that lands while this is in flight stays unread.
+    """
+
+    up_to: Optional[datetime] = None

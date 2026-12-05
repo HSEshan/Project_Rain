@@ -197,6 +197,30 @@ async def main() -> int:
             await bob_client.wait_for(avatar_event(None)) is not None,
         )
 
+        # 2c. reading a channel tells the reader's own sockets, and nobody else
+        status, _ = call(
+            "POST", f"/channels/{dm_channel_id}/read", token=alice["token"]
+        )
+        report("mark read for the realtime check", status == 200, str(status))
+
+        def read_event(e):
+            meta = e.get("metadata") or {}
+            return (
+                meta.get("action") == "read_state_updated"
+                and meta.get("channel_id") == dm_channel_id
+                and bool(meta.get("last_read_at"))
+            )
+
+        report(
+            "a read reaches the reader's own sockets",
+            await alice_client.wait_for(read_event) is not None,
+        )
+        report(
+            "a read is not sent to the other person",
+            await bob_client.wait_for(action_is("read_state_updated"), timeout=1.5)
+            is None,
+        )
+
         # 3. the DM works immediately, without either client reconnecting.
         # Both sockets connected before this channel existed.
         await alice_ws.send(

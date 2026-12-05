@@ -105,3 +105,6 @@ media-*.tar.partial
 
 # Old long-form devnotes, kept for reference
 devnotes.archive.md
+
+# unslop-anything design reviews (local)
+.unslop-anything/

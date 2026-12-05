@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { FiHash, FiUsers } from "react-icons/fi";
 import { useChannelStore } from "../shared/channelStore";
@@ -7,6 +8,7 @@ import { MessageView } from "../messages/MessageView";
 import VoiceChannelView from "../voice/VoiceChannelView";
 import EmptyState from "../shared/EmptyState";
 import GuildMembersBar from "./GuildMembersBar";
+import { rememberChannel } from "./lastChannel";
 
 /** Opens the members drawer below `xl`, where the column does not fit. */
 function MembersToggle() {
@@ -33,10 +35,22 @@ export default function GuildChannelView() {
     channelId: string;
   }>();
   const { getChannel } = useChannelStore();
+  const channelsStatus = useChannelStore((state) => state.channelsStatus);
+  const channel = channelId ? getChannel(channelId) : undefined;
+  const isText = channel?.type === ChannelType.GUILD_TEXT;
+
+  // Text channels only: reopening a guild should land in a conversation, not
+  // join you to a voice room.
+  useEffect(() => {
+    if (guildId && channelId && isText) rememberChannel(guildId, channelId);
+  }, [guildId, channelId, isText]);
 
   if (!guildId || !channelId) return null;
 
-  const channel = getChannel(channelId);
+  // Not "not found" while the channel list is still on its way
+  if (!channel && channelsStatus !== "ready") {
+    return <div className="flex min-w-0 flex-1 flex-col" />;
+  }
 
   if (!channel) {
     return (

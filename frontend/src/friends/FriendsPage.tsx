@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { FiMessageCircle, FiUserPlus, FiUsers } from "react-icons/fi";
 import { useFriendStore } from "./friendStore";
 import { useChannelStore } from "../shared/channelStore";
@@ -13,15 +12,28 @@ import EmptyState from "../shared/EmptyState";
 import ViewHeader from "../shared/ViewHeader";
 
 type Tab = "all" | "incoming" | "sent";
+const TABS: Tab[] = ["all", "incoming", "sent"];
 
 /** Landing panel for /dm — friends, incoming requests and outgoing requests. */
 export default function FriendsPage() {
-  const { friends, outgoingRequests, friendRequests, setIsModalOpen } =
-    useFriendStore();
+  const {
+    friends,
+    outgoingRequests,
+    friendRequests,
+    setIsModalOpen,
+    friendsStatus,
+    fetchFriends,
+  } = useFriendStore();
   const { getDMChannelWithUser } = useChannelStore();
   const { getUser: getUserFromStore } = useUserStore();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>("all");
+  // The tab lives in the URL, so Home can link straight to Incoming and Back
+  // returns to the tab you were on.
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab") as Tab | null;
+  const tab: Tab = requested && TABS.includes(requested) ? requested : "all";
+  const setTab = (next: Tab) =>
+    setParams(next === "all" ? {} : { tab: next }, { replace: false });
 
   const openDM = (userId: string) => {
     const channel = getDMChannelWithUser(userId);
@@ -56,6 +68,7 @@ export default function FriendsPage() {
           <button
             key={item.id}
             onClick={() => setTab(item.id)}
+            aria-current={tab === item.id ? "page" : undefined}
             className={`relative flex items-center gap-2 px-3 py-3 text-sm transition-colors ${
               tab === item.id
                 ? "text-white"
@@ -66,7 +79,7 @@ export default function FriendsPage() {
             {item.id === "incoming" ? (
               <Badge count={item.count} />
             ) : (
-              <span className="text-xs text-ink-500">{item.count}</span>
+              <span className="text-xs text-ink-400">{item.count}</span>
             )}
             {tab === item.id && (
               <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-rain-400" />
@@ -78,7 +91,25 @@ export default function FriendsPage() {
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
           {tab === "all" &&
-            (friends.length === 0 ? (
+            (friends.length === 0 && friendsStatus === "loading" ? (
+              <div role="status" aria-label="Loading friends" className="space-y-1.5">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-[62px] rounded-2xl bg-white/[0.03] motion-safe:animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : friends.length === 0 && friendsStatus === "error" ? (
+              <EmptyState
+                icon={<FiUsers size={22} />}
+                title="Couldn't load your friends"
+                hint="The server didn't answer. Nothing has been lost."
+                action={
+                  <Button onClick={() => void fetchFriends()}>Try again</Button>
+                }
+              />
+            ) : friends.length === 0 ? (
               <EmptyState
                 icon={<FiUsers size={22} />}
                 title="No friends yet"
@@ -107,11 +138,8 @@ export default function FriendsPage() {
                         className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
                         <Avatar name={friend.username} seed={friend.id} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium text-ink-100">
-                            {friend.username}
-                          </span>
-                          <span className="text-xs text-ink-500">Friend</span>
+                        <span className="min-w-0 flex-1 truncate font-medium text-ink-100">
+                          {friend.username}
                         </span>
                       </ProfileTrigger>
                       <Button

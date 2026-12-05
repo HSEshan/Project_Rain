@@ -4,13 +4,10 @@ import type { Message } from "./types";
 export const getChannelMessages = async (
   channelId: string
 ): Promise<Message[]> => {
-  try {
-    const response = await apiClient.get(`/messages/${channelId}`);
-    return response.data;
-  } catch (error) {
-    console.error(" Failed to fetch channel messages", error);
-    return [];
-  }
+  // Throws on failure. An empty array here is a statement ("this channel has
+  // no messages"), and the view would print it as one.
+  const response = await apiClient.get(`/messages/${channelId}`);
+  return response.data;
 };
 
 export const patchMessage = async (

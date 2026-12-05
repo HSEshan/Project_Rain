@@ -23,7 +23,7 @@ const SIZES: Record<Size, string> = {
 };
 
 const BASE =
-  "inline-flex items-center justify-center whitespace-nowrap font-medium transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none select-none";
+  "inline-flex items-center justify-center whitespace-nowrap font-medium transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200 disabled:opacity-50 disabled:pointer-events-none select-none";
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {

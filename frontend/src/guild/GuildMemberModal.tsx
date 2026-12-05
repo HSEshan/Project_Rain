@@ -125,7 +125,7 @@ export default function GuildMemberModal({
                 onClick={() => void changeRole(role)}
                 disabled={busy}
                 aria-pressed={member.role === role}
-                className={`flex w-full flex-col items-start gap-0.5 rounded-xl border p-3 text-left transition-all ${
+                className={`flex w-full flex-col items-start gap-0.5 rounded-xl border p-3 text-left transition-colors ${
                   member.role === role
                     ? "border-rain-400/40 bg-rain-400/[0.08] text-white"
                     : "border-white/[0.07] bg-white/[0.02] text-ink-300 hover:border-white/15"

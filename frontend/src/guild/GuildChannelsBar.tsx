@@ -13,6 +13,7 @@ import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType, type Channel } from "../shared/types";
 import { useVoiceStore } from "../voice/voiceStore";
+import { useUnread } from "../shared/readStore";
 import Avatar from "../shared/Avatar";
 import SidePanel from "../shared/SidePanel";
 import ImageEditButton from "../media/ImageEditButton";
@@ -31,15 +32,27 @@ function ChannelLink({
   active: boolean;
 }) {
   const isVoice = channel.type === ChannelType.GUILD_VOICE;
+  const unread = useUnread(channel.id) > 0 && !active && !isVoice;
   return (
     <Link
       to={`/guild/${guildId}/channel/${channel.id}`}
-      className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
+      aria-label={unread ? `${channel.name}, unread messages` : undefined}
+      className={`relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
         active
           ? "bg-white/[0.07] text-white"
+          : unread
+          ? "font-semibold text-white hover:bg-white/[0.04]"
           : "text-ink-300 hover:bg-white/[0.04] hover:text-white"
       }`}
     >
+      {/* Unread: bold and white is the signal, this edge pip repeats it in
+          shape, Discord-style, so it does not rest on weight alone. */}
+      {unread && (
+        <span
+          aria-hidden
+          className="absolute -left-3 top-1/2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-white"
+        />
+      )}
       {isVoice ? (
         <FiVolume2 size={14} className="shrink-0 opacity-70" />
       ) : (

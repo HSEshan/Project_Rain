@@ -10,9 +10,17 @@ import {
   type EventPayload,
 } from "../utils/eventType";
 
+/**
+ * Whether a channel's history has been read. `ready` means the server answered
+ * at least once; after that a failed refetch keeps what is on screen rather
+ * than turning a conversation into an error.
+ */
+export type HistoryStatus = "loading" | "ready" | "error";
+
 interface MessageStore {
   messages: Record<string, Message>; // messageId -> Message object
   byChannel: Record<string, string[]>; // channelId -> [messageIds]
+  status: Record<string, HistoryStatus>; // channelId -> history status
 
   addMultipleMessages: (channelId: string, msgs: Message[]) => void;
   addMessage: (msg: Message) => void;
@@ -22,7 +30,7 @@ interface MessageStore {
   clearChannelMessages: (channelId: string) => void;
   clearAllMessages: () => void;
 
-  fetchChannelMessages: (channelId: string) => void;
+  fetchChannelMessages: (channelId: string) => Promise<void>;
 }
 
 const REFETCH_MARGIN_MS = 5000;
@@ -38,6 +46,7 @@ const sortByCreatedAt = (ids: string[], messages: Record<string, Message>) =>
 export const useMessageStore = create<MessageStore>((set, get) => ({
   messages: {},
   byChannel: {},
+  status: {},
 
   addMultipleMessages: (channelId, msgs) =>
     set((state) => {
@@ -126,16 +135,28 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
     });
   },
 
-  clearAllMessages: () => set({ messages: {}, byChannel: {} }),
+  clearAllMessages: () => set({ messages: {}, byChannel: {}, status: {} }),
 
   fetchChannelMessages: async (channel_id: string) => {
-    const response = await getChannelMessages(channel_id);
+    const setStatus = (value: HistoryStatus) =>
+      set((state) => ({ status: { ...state.status, [channel_id]: value } }));
+    const loadedBefore = get().status[channel_id] === "ready";
+    if (!loadedBefore) setStatus("loading");
+
+    let response: Message[];
+    try {
+      response = await getChannelMessages(channel_id);
+    } catch (error) {
+      console.error("Failed to fetch channel messages", error);
+      if (!loadedBefore) setStatus("error");
+      return;
+    }
     // History is the whole channel, so anything clearly older than its newest row
     // that it no longer has was deleted, most likely while the socket was down.
     // "Clearly" because a live message arriving as this was answered is absent
     // for an innocent reason, and it is stamped at ingest where a row is stamped
     // at insert. A deletion inside the margin has its own event, or the next
-    // fetch. Sorted oldest first, and empty when the fetch failed.
+    // fetch. Sorted oldest first; a failed fetch never gets here.
     const newest = response[response.length - 1]?.created_at;
     if (newest) {
       const cutoff = Date.parse(newest) - REFETCH_MARGIN_MS;
@@ -146,6 +167,7 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
         .forEach((m) => get().removeMessage(m.id));
     }
     get().addMultipleMessages(channel_id, response);
+    setStatus("ready");
   },
 }));
 
@@ -185,7 +207,15 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
  * does not grow with the size of the account.
  */
 onResync(() => {
-  const channelIds = Object.keys(useMessageStore.getState().byChannel);
+  // Plus any whose first load failed: they have no rows yet, and are exactly
+  // the ones showing an error.
+  const { byChannel, status } = useMessageStore.getState();
+  const channelIds = [
+    ...new Set([
+      ...Object.keys(byChannel),
+      ...Object.keys(status).filter((id) => status[id] === "error"),
+    ]),
+  ];
   channelIds.forEach((channelId) => {
     void useMessageStore.getState().fetchChannelMessages(channelId);
   });

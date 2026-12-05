@@ -132,7 +132,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
   if (!inThisCall && roster.length === 0) return null;
 
   const circle =
-    "flex h-9 w-9 items-center justify-center rounded-full transition-all duration-200";
+    "flex h-9 w-9 items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200";
 
   // Cameras that are on, in roster order. Only ever populated while we are in
   // the call: video comes from the room, and outside it there is none to show.

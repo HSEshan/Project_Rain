@@ -1,5 +1,6 @@
 import { useChannelStore } from "./channelStore";
 import { useMessageStore } from "./messageStore";
+import { useReadStore } from "./readStore";
 import { useUserStore } from "./userStore";
 import { useGuildStore } from "../guild/guildStore";
 import { useFriendStore } from "../friends/friendStore";
@@ -15,6 +16,7 @@ import { useTourStore } from "../tour/tourStore";
 export function resetAllStores() {
   useChannelStore.getState().reset();
   useMessageStore.getState().clearAllMessages();
+  useReadStore.getState().reset();
   useUserStore.getState().clearUsers();
   useGuildStore.getState().reset();
   useFriendStore.getState().reset();

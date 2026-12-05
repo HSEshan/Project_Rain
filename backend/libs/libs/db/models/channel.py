@@ -75,3 +75,9 @@ class ChannelMember(Base):
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp, server_default=func.now()
     )
+    # Everything at or before this has been seen. Null means "nothing read
+    # since joining", so `joined_at` stands in: a new member is not shown a
+    # guild's whole history as unread. Only ever moves forward.
+    last_read_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

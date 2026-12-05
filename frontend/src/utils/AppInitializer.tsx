@@ -4,6 +4,7 @@ import { useGuildStore } from "../guild/guildStore";
 import { useUserStore } from "../shared/userStore";
 import { useFriendStore } from "../friends/friendStore";
 import { useAuth } from "../auth/AuthContext";
+import { useReadStore } from "../shared/readStore";
 
 export default function AppInitializer() {
   const { fetchUserGuilds, fetchInvites } = useGuildStore();
@@ -20,6 +21,11 @@ export default function AppInitializer() {
   } = useFriendStore();
 
   const selfId = useAuth().getCurrentUser()?.id;
+  const { setSelfId, fetchReadStates } = useReadStore();
+
+  useEffect(() => {
+    setSelfId(selfId ?? null);
+  }, [selfId, setSelfId]);
 
   // Yourself, in the same store as everyone else, so your own avatar renders
   // wherever your id does. The auth cookie carries an id and a name, not a
@@ -38,6 +44,7 @@ export default function AppInitializer() {
           fetchFriends(),
           fetchFriendRequests(),
           fetchOutgoingRequests(),
+          fetchReadStates(),
         ]);
 
         await fetchDMChannelParticipants();
@@ -55,6 +62,7 @@ export default function AppInitializer() {
     fetchFriends,
     fetchFriendRequests,
     fetchOutgoingRequests,
+    fetchReadStates,
   ]);
 
   // The friends endpoint already returns usernames; seed the user store with

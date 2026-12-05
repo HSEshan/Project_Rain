@@ -243,7 +243,7 @@ export default function TourOverlay() {
           nothing and cuts a rounded hole no four-div overlay can match. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute rounded-xl ring-2 ring-rain-400/70 transition-all duration-300 ease-out"
+        className="pointer-events-none absolute rounded-xl ring-2 ring-rain-400/70 transition-[top,left,width,height] duration-300 ease-out"
         style={{
           top: padded.top,
           left: padded.left,
@@ -256,7 +256,7 @@ export default function TourOverlay() {
       <div
         ref={cardRef}
         // Travels with the spotlight rather than jumping, for the same reason
-        className="absolute rounded-2xl border border-white/10 bg-ink-900 p-5 shadow-lift transition-all duration-300 ease-out"
+        className="absolute rounded-2xl border border-white/10 bg-ink-900 p-5 shadow-lift transition-[top,left,width,transform] duration-300 ease-out"
         style={{
           top: card.top,
           left: card.left,

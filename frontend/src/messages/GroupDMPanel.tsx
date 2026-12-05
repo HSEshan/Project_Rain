@@ -166,7 +166,7 @@ export default function GroupDMPanel({
                       onClick={() => add(friend.id)}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-ink-300 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-50"
                     >
-                      <FiUserPlus size={14} className="shrink-0 text-ink-500" />
+                      <FiUserPlus size={14} className="shrink-0 text-ink-400" />
                       <span className="min-w-0 flex-1 truncate">
                         {friend.username}
                       </span>
@@ -184,6 +184,7 @@ export default function GroupDMPanel({
           {renaming ? (
             <div className="space-y-2">
               <Input
+                label="Group name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Group name"

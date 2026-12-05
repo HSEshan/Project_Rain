@@ -71,7 +71,7 @@ export default function Hero() {
               putting that inside the CTA row would break the line up. */}
           <div className="mt-6 flex animate-fade-up flex-col items-center gap-2.5 delay-280">
             <DemoLoginButton />
-            <p className="max-w-sm text-pretty text-xs leading-relaxed text-ink-500">
+            <p className="max-w-sm text-pretty text-xs leading-relaxed text-ink-400">
               Signs you straight in to a shared demo account with a guild, voice
               channels and conversations already set up. Its messages are wiped
               automatically, so nothing anyone types is left behind.

@@ -40,7 +40,7 @@ from libs.db import (
     generate_id,
     generate_timestamp,
 )
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.channel.repository import ChannelRepository
 from src.demo.data import (
@@ -516,16 +516,55 @@ async def _seed_messages(
         if channel:
             messages.extend(build(channel.id, scripted))
 
+    dm_channel_ids: list[str] = []
     for username, scripted in DEMO.dm_messages.items():
         companion = users.get(username)
         if not companion:
             continue
         channel = await _ensure_dm_channel(db, demo_user.id, companion.id)
+        dm_channel_ids.append(channel.id)
         messages.extend(build(channel.id, scripted))
 
     db.add_all(messages)
     await db.flush()
     logger.info("Reseeded demo messages", count=len(messages))
+    await _seed_read_state(db, demo_user, dm_channel_ids, messages)
+
+
+async def _seed_read_state(
+    db: AsyncSession,
+    demo_user: User,
+    dm_channel_ids: list[str],
+    messages: list[Message],
+) -> None:
+    """Everything read, except the newest message in the most recent DM.
+
+    A visitor should arrive to one unread conversation, so the unread mark is
+    something they see rather than read about, and not to a sidebar where
+    every row is shouting. Without this the read position is whatever the last
+    visitor left, which is arbitrary.
+    """
+    await db.execute(
+        update(ChannelMember)
+        .where(ChannelMember.user_id == demo_user.id)
+        .values(last_read_at=func.now())
+    )
+    from_others = [
+        m
+        for m in messages
+        if m.channel_id in dm_channel_ids and m.sender_id != demo_user.id
+    ]
+    if not from_others:
+        return
+    newest = max(from_others, key=lambda m: m.created_at)
+    await db.execute(
+        update(ChannelMember)
+        .where(
+            ChannelMember.user_id == demo_user.id,
+            ChannelMember.channel_id == newest.channel_id,
+        )
+        .values(last_read_at=newest.created_at - timedelta(seconds=1))
+    )
 
 
 async def seed_demo(session_factory) -> None:

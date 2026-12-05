@@ -21,6 +21,8 @@ export interface FriendStore {
   friends: User[];
   friendRequests: FriendRequest[]; // incoming
   outgoingRequests: FriendRequest[];
+  /** Until `ready`, an empty friends list means "not known yet". */
+  friendsStatus: "loading" | "ready" | "error";
 
   setFriendRequests: (friendRequests: FriendRequest[]) => void;
   addFriendRequest: (friendRequest: FriendRequest) => void;
@@ -35,10 +37,11 @@ export interface FriendStore {
   reset: () => void;
 }
 
-export const useFriendStore = create<FriendStore>((set) => ({
+export const useFriendStore = create<FriendStore>((set, get) => ({
   friends: [],
   friendRequests: [],
   outgoingRequests: [],
+  friendsStatus: "loading",
 
   setFriendRequests: (friendRequests) => set({ friendRequests }),
   addFriendRequest: (friendRequest) =>
@@ -59,9 +62,10 @@ export const useFriendStore = create<FriendStore>((set) => ({
 
   fetchFriends: async () => {
     try {
-      set({ friends: await getFriends() });
+      set({ friends: await getFriends(), friendsStatus: "ready" });
     } catch (error) {
       console.error("Failed to fetch friends:", error);
+      if (get().friendsStatus !== "ready") set({ friendsStatus: "error" });
     }
   },
   fetchFriendRequests: async () => {
@@ -81,6 +85,7 @@ export const useFriendStore = create<FriendStore>((set) => ({
       friends: [],
       friendRequests: [],
       outgoingRequests: [],
+      friendsStatus: "loading",
       isModalOpen: false,
     }),
 }));
