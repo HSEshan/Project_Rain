@@ -105,3 +105,8 @@ media-*.tar.partial
 
 # Old long-form devnotes, kept for reference
 devnotes.archive.md
+
+# load-test outputs (tokens are live access tokens)
+backend/tests/load/tokens*.json
+backend/tests/load/u[0-9]*.json
+backend/tests/load/monitor.log
