@@ -1,4 +1,5 @@
 import asyncio
+import time
 from contextlib import asynccontextmanager
 
 import structlog
@@ -21,32 +22,62 @@ logger = structlog.get_logger()
 # does not make a live gateway look dead.
 HEARTBEAT_TTL_SECONDS = 15
 HEARTBEAT_INTERVAL_SECONDS = 5
-# Every this many heartbeats (30s), write this gateway's routes again. A route the
-# consumer pruned by mistake, or that a Redis restart lost, comes back within it.
-REASSERT_EVERY = 6
+# Pause between two passes of writing this gateway's routes again. A route the
+# consumer pruned by mistake, or that a Redis restart lost, comes back within
+# it (plus the length of a pass). `USER_ROUTE_TTL_SECONDS` is three of these.
+REASSERT_INTERVAL_SECONDS = 30
 
 
 async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
     """Refresh this gateway's heartbeat until cancelled. Never raises.
 
-    Every REASSERT_EVERY beats it also re-writes this gateway's routes; see
-    `WebsocketManager.reassert_routes`. A detached task, which AGENTS.md warns about, and the reason it catches and
+    Only the heartbeat: one SET per beat, so its period does not depend on how
+    many users this gateway holds. Reassert used to run in here every sixth
+    beat, and at 10,000 users with 30 channels each a pass outlived the TTL,
+    so a busy gateway could look dead to the consumer (Phase 23). It is
+    `reassert_loop` now.
+
+    A detached task, which AGENTS.md warns about, and the reason it catches and
     logs every failure itself: there is nobody awaiting it to hear one. A Redis
     outage costs the heartbeat, which only matters if a delivery to this gateway
     also fails, and the next refresh after the outage restores it.
     """
-    beats = 0
     while True:
         try:
             await redis_manager.set_gateway_heartbeat(endpoint, HEARTBEAT_TTL_SECONDS)
-            beats += 1
-            if beats % REASSERT_EVERY == 0:
-                await websocket_manager.reassert_routes()
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.exception("Gateway heartbeat failed", endpoint=endpoint)
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
+
+
+async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
+    """Re-write this gateway's routes every `interval` seconds until cancelled.
+    Never raises; see `WebsocketManager.reassert_routes`.
+
+    Waits first: every route was written moments ago, by its connect. The pause
+    is measured from the end of a pass, so passes never overlap however slow
+    one is. Same failure rule as the heartbeat: a Redis error (a 5 s socket
+    timeout included) is logged and the next pass tries again.
+    """
+    while True:
+        await asyncio.sleep(interval)
+        started = time.monotonic()
+        try:
+            await websocket_manager.reassert_routes()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Route reassert failed")
+            continue
+        elapsed = time.monotonic() - started
+        if elapsed > interval:
+            logger.warning(
+                "Route reassert took longer than its interval",
+                seconds=round(elapsed, 1),
+                users=len(websocket_manager.clients),
+            )
 
 
 @asynccontextmanager
@@ -73,6 +104,7 @@ async def lifespan(app: FastAPI):
     heartbeat_task = asyncio.create_task(
         heartbeat_loop(redis_manager, settings.GRPC_ENDPOINT)
     )
+    reassert_task = asyncio.create_task(reassert_loop())
     event_queue.set_event_dispatcher(event_dispatcher)
     event_dispatcher.set_redis_manager(redis_manager)
     event_dispatcher.set_websocket_manager(websocket_manager)
@@ -86,7 +118,10 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    heartbeat_task.cancel()
+    # Both stopped, and waited for, before the heartbeat is deleted: a beat
+    # still in flight could otherwise land after the DELETE and advertise a
+    # gateway that is going away for another TTL.
+    await stop_tasks(heartbeat_task, reassert_task)
     try:
         # Sockets have closed by now, and each close removed its user's routes.
         # Dropping the heartbeat as well means that if anything was left
@@ -97,6 +132,13 @@ async def lifespan(app: FastAPI):
         logger.exception("Could not remove the gateway heartbeat on shutdown")
     server_task.cancel()
     await redis_manager.disconnect()
+
+
+async def stop_tasks(*tasks: asyncio.Task) -> None:
+    """Cancel background loops and wait until each has finished."""
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 health_router = APIRouter(tags=["health"])

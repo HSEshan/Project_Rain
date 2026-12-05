@@ -1,5 +1,5 @@
 import asyncio
-from typing import List, Optional
+from typing import Iterable, List, Optional, Sequence
 
 import structlog
 from libs.event.publisher import EventPublisher
@@ -19,6 +19,12 @@ logger = structlog.get_logger()
 # already handle as "Redis is unavailable".
 REDIS_CONNECT_TIMEOUT_SECONDS = 2
 REDIS_SOCKET_TIMEOUT_SECONDS = 5
+
+# Commands per pipeline when writing routes. Routing used to make one round
+# trip per channel, and at 10,000 users with 30 channels each a reassert was
+# ~310k sequential calls (Phase 23). Chunked so one pipeline never holds a
+# reply big enough to approach the socket timeout or stall Redis for others.
+ROUTE_PIPELINE_CHUNK = 500
 
 
 class RedisManager:
@@ -93,6 +99,72 @@ class RedisManager:
         # SCARD + DELETE could land after another gateway's SADD and wipe it.
         key = RediKeys.channel_grpc_endpoints(channel_id)
         await self.redis.srem(key, grpc_endpoint)
+
+    async def _execute_chunked(self, commands: Iterable[tuple]):
+        """Run `(method, *args)` commands through non-transactional pipelines
+        of at most ROUTE_PIPELINE_CHUNK each, in order.
+
+        Not atomic: if a chunk fails, the commands before it (and possibly part
+        of it) have been applied, and the error is raised. Every command sent
+        here is an idempotent SADD, SREM or SETEX, so the caller's next pass, or
+        its teardown, puts things right; nothing here relies on all-or-nothing.
+        """
+        pipe = None
+        queued = 0
+        for method, *args in commands:
+            if pipe is None:
+                pipe = self.redis.pipeline(transaction=False)
+            getattr(pipe, method)(*args)
+            queued += 1
+            if queued >= ROUTE_PIPELINE_CHUNK:
+                await pipe.execute()
+                pipe, queued = None, 0
+        if pipe is not None:
+            await pipe.execute()
+
+    async def add_grpc_endpoint_to_channels(
+        self, channel_ids: Iterable[str], grpc_endpoint: str
+    ):
+        """`add_grpc_endpoint_to_channel` for many channels, pipelined."""
+        await self._execute_chunked(
+            ("sadd", RediKeys.channel_grpc_endpoints(channel_id), grpc_endpoint)
+            for channel_id in channel_ids
+        )
+
+    async def remove_grpc_endpoint_from_channels(
+        self, channel_ids: Iterable[str], grpc_endpoint: str
+    ):
+        """`remove_grpc_endpoint_from_channel` for many channels, pipelined.
+        SREM only, for the same reason as the single version."""
+        await self._execute_chunked(
+            ("srem", RediKeys.channel_grpc_endpoints(channel_id), grpc_endpoint)
+            for channel_id in channel_ids
+        )
+
+    async def write_routes(
+        self,
+        routes: Sequence[tuple[str, Sequence[str]]],
+        grpc_endpoint: str,
+        ttl: int,
+    ):
+        """Write `(user_id, channel_ids)` routes to this gateway, pipelined.
+
+        Per user, the same commands `set_user_grpc_endpoint` and
+        `add_grpc_endpoint_to_channel` send, in the same order: the user key
+        with SETEX, then one SADD per channel.
+        """
+
+        def commands():
+            for user_id, channel_ids in routes:
+                yield ("setex", RediKeys.user_grpc_endpoint(user_id), ttl, grpc_endpoint)
+                for channel_id in channel_ids:
+                    yield (
+                        "sadd",
+                        RediKeys.channel_grpc_endpoints(channel_id),
+                        grpc_endpoint,
+                    )
+
+        await self._execute_chunked(commands())
 
     async def add_channel_to_user(self, user_id: str, channel_id: str):
         key = RediKeys.user_channels(user_id)

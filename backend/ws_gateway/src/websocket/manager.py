@@ -6,7 +6,7 @@ from fastapi import WebSocket
 from libs.rate_limit import RateLimit, hit
 from src.auth.models import CurrentUser
 from src.core.config import settings
-from src.redis.redis_manager import RedisManager
+from src.redis.redis_manager import ROUTE_PIPELINE_CHUNK, RedisManager
 from src.websocket.mapping import UserMapping
 
 logger = structlog.get_logger()
@@ -62,6 +62,10 @@ class WebsocketManager:
         # and evicting one while a coroutine waits on it would hand the next
         # caller a second, unrelated lock.
         self._locks: dict[str, asyncio.Lock] = {}
+        # One reassert pass at a time. A pass holds several users' locks at
+        # once (see `reassert_routes`); two passes taking them in different
+        # orders could deadlock each other.
+        self._reassert_lock = asyncio.Lock()
         self.grpc_endpoint: str | None = None
         self.redis_manager: RedisManager | None = None
         self.user_mapping: UserMapping = UserMapping()
@@ -147,11 +151,13 @@ class WebsocketManager:
 
         channel_ids = await self.redis_manager.get_user_channel_ids(current_user.id)
 
+        # Mapped before the write, so if the pipeline fails part way the
+        # caller's `remove_client` still SREMs every channel it may have added.
         for channel_id in channel_ids:
             self.user_mapping.add_mapping(current_user.id, channel_id)
-            await self.redis_manager.add_grpc_endpoint_to_channel(
-                channel_id, self.grpc_endpoint
-            )
+        await self.redis_manager.add_grpc_endpoint_to_channels(
+            channel_ids, self.grpc_endpoint
+        )
 
         # The id only: the whole user carried the email into log retention
         logger.info(
@@ -182,20 +188,22 @@ class WebsocketManager:
         channel_ids = await self.redis_manager.get_user_channel_ids(user_id)
         known_channel_ids = set(self.user_mapping.get_user_channel_ids(user_id))
 
-        for channel_id in channel_ids:
-            if channel_id in known_channel_ids:
-                continue
+        added_channel_ids = [c for c in channel_ids if c not in known_channel_ids]
+        for channel_id in added_channel_ids:
             self.user_mapping.add_mapping(user_id, channel_id)
-            await self.redis_manager.add_grpc_endpoint_to_channel(
-                channel_id, self.grpc_endpoint
-            )
+        await self.redis_manager.add_grpc_endpoint_to_channels(
+            added_channel_ids, self.grpc_endpoint
+        )
 
         removed_channel_ids = known_channel_ids - set(channel_ids)
-        for channel_id in removed_channel_ids:
-            if self.user_mapping.remove_mapping(user_id, channel_id):
-                await self.redis_manager.remove_grpc_endpoint_from_channel(
-                    channel_id, self.grpc_endpoint
-                )
+        emptied_channel_ids = [
+            channel_id
+            for channel_id in removed_channel_ids
+            if self.user_mapping.remove_mapping(user_id, channel_id)
+        ]
+        await self.redis_manager.remove_grpc_endpoint_from_channels(
+            emptied_channel_ids, self.grpc_endpoint
+        )
 
         logger.info(f"Refreshed channels for {user_id}: {channel_ids}")
 
@@ -229,10 +237,9 @@ class WebsocketManager:
 
         del self.clients[client_id]
         empty_channel_ids = self.user_mapping.remove_user_from_channels(client_id)
-        for channel_id in empty_channel_ids:
-            await self.redis_manager.remove_grpc_endpoint_from_channel(
-                channel_id, self.grpc_endpoint
-            )
+        await self.redis_manager.remove_grpc_endpoint_from_channels(
+            empty_channel_ids, self.grpc_endpoint
+        )
         await self.redis_manager.delete_user_grpc_endpoint(client_id)
         logger.info(f"Client {client_id} disconnected")
 
@@ -243,20 +250,69 @@ class WebsocketManager:
         so anything that removed one behind the gateway's back (the consumer
         pruning an endpoint it believed dead, a Redis restart that lost keys)
         would leave a connected user silently unreachable until they reconnect.
-        Run periodically from the heartbeat. Under each user's lock, so it cannot
-        put back a route that a concurrent teardown is removing.
+        Run periodically by `core.setup.reassert_loop`, its own task, so a slow
+        pass cannot starve the heartbeat.
+
+        Each user's routes are written under that user's lock, so a pass cannot
+        put back a route that a concurrent teardown is removing. It used to be
+        one round trip per channel; now users are gathered, each with its lock
+        held, until about ROUTE_PIPELINE_CHUNK commands are queued, and the
+        batch goes out in one pipeline before the locks are released. A lock
+        that is already taken (a connect, a disconnect, a refresh) flushes the
+        batch first, so the locks held are never kept waiting on someone else's
+        Postgres query. Only this method holds more than one user lock, and
+        `_reassert_lock` keeps it to one pass at a time, so nothing can wait in
+        a cycle.
+
+        A Redis error ends the pass and is raised, the locks released; the
+        users already written stay written, and the next pass covers the rest.
         """
-        for user_id in list(self.clients):
-            async with self._lock(user_id):
+        async with self._reassert_lock:
+            await self._reassert_all()
+
+    async def _reassert_all(self):
+        held: list[asyncio.Lock] = []
+        routes: list[tuple[str, list[str]]] = []
+        queued = 0
+
+        async def flush(keep: asyncio.Lock | None = None):
+            """Write the batch, then release every held lock but `keep`."""
+            nonlocal queued
+            try:
+                if routes:
+                    await self.redis_manager.write_routes(
+                        routes, self.grpc_endpoint, USER_ROUTE_TTL_SECONDS
+                    )
+            finally:
+                routes.clear()
+                queued = 0
+                for lock in held:
+                    if lock is not keep:
+                        lock.release()
+                held[:] = [keep] if keep in held else []
+
+        try:
+            for user_id in list(self.clients):
+                lock = self._lock(user_id)
+                if held and lock.locked():
+                    await flush()
+                await lock.acquire()
+                held.append(lock)
                 if user_id not in self.clients:
                     continue
-                await self.redis_manager.set_user_grpc_endpoint(
-                    user_id, self.grpc_endpoint, USER_ROUTE_TTL_SECONDS
-                )
-                for channel_id in list(self.user_mapping.get_user_channel_ids(user_id)):
-                    await self.redis_manager.add_grpc_endpoint_to_channel(
-                        channel_id, self.grpc_endpoint
-                    )
+                channel_ids = list(self.user_mapping.get_user_channel_ids(user_id))
+                cost = 1 + len(channel_ids)
+                if routes and queued + cost > ROUTE_PIPELINE_CHUNK:
+                    # What is queued fits one pipeline; this user starts the
+                    # next batch, its lock kept so its channels stay current.
+                    await flush(keep=lock)
+                routes.append((user_id, channel_ids))
+                queued += cost
+            await flush()
+        finally:
+            # Cancelled or failed between flushes: never leave a user locked.
+            while held:
+                held.pop().release()
 
     def get_client_sockets(self, client_id: str) -> list[WebSocket]:
         """
