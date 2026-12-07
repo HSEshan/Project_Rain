@@ -150,7 +150,18 @@ def configure_fd_limits(loop: asyncio.AbstractEventLoop) -> int | None:
     install_fd_exhaustion_handler(
         loop, open_sockets=lambda: websocket_manager.open_sockets
     )
-    logger.info("Socket ceiling", ceiling=cap, fd_limit=fd_limit)
+    # The EMFILE handler only sees accept failures on the stdlib loop. Under
+    # uvloop libuv drops those connections silently, so say which applies.
+    stdlib_loop = isinstance(loop, asyncio.BaseEventLoop)
+    logger.info(
+        "Socket ceiling",
+        ceiling=cap,
+        fd_limit=fd_limit,
+        loop=type(loop).__module__,
+        accept_emfile=(
+            "logged" if stdlib_loop else "dropped silently by libuv, ceiling only"
+        ),
+    )
     if cap is not None and fd_limit is not None and cap > fd_limit - fd_reserve(fd_limit):
         logger.warning(
             "MAX_OPEN_SOCKETS leaves too few descriptors for everything else",

@@ -39,7 +39,13 @@ from src.websocket.manager import (  # noqa: E402
     websocket_manager,
 )
 from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
-from test_socket_lifecycle import USER, ScriptedSocket, client_disconnect, run  # noqa: E402
+from test_socket_lifecycle import (  # noqa: E402
+    USER,
+    FailingRedis,
+    ScriptedSocket,
+    client_disconnect,
+    run,
+)
 
 
 def emfile():
@@ -60,6 +66,13 @@ class SocketCap(unittest.TestCase):
         # Below where the 2026-11-28 load test fell over (976)
         self.assertEqual(resolve_socket_cap(0, 1024), 1024 - MIN_FD_RESERVE)
         self.assertLess(resolve_socket_cap(0, 1024), 976)
+
+    def test_small_limits_keep_a_fixed_floor_of_spare_descriptors(self):
+        # Refused and half-open sockets are not counted against the cap and
+        # live in the reserve; at Docker's default 1024 a tenth (102) is thin.
+        self.assertEqual(MIN_FD_RESERVE, 256)
+        self.assertEqual(resolve_socket_cap(0, 1024), 768)
+        self.assertEqual(resolve_socket_cap(0, 4096), 4096 - 409)
 
     def test_a_tiny_limit_still_admits_one(self):
         self.assertEqual(resolve_socket_cap(0, 64), 1)
@@ -308,6 +321,65 @@ class GatewayCeiling(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(websocket_manager.open_sockets, 1)
         await self.close_all(held, tasks)
 
+    async def test_connect_rate_refusal_gives_its_place_back(self):
+        websocket_manager.max_open_sockets = 1
+        with mock.patch.object(
+            websocket_manager, "_connect_allowed", mock.AsyncMock(return_value=False)
+        ):
+            refused = ScriptedSocket()
+            await run(refused)
+
+        self.assertEqual(refused.closed_with, WS_1013_TRY_AGAIN_LATER)
+        self.assertEqual(websocket_manager.open_sockets, 0)
+        # The place really is free again
+        held, tasks = await self.open_held(1)
+        self.assertIsNone(held[0].closed_with)
+        await self.close_all(held, tasks)
+
+    async def test_an_error_while_registering_gives_its_place_back(self):
+        websocket_manager.max_open_sockets = 1
+        websocket_manager.set_redis_manager(FailingRedis(CHANNELS))
+
+        with self.assertRaises(ConnectionError):
+            await run(ScriptedSocket())
+
+        self.assertEqual(websocket_manager.open_sockets, 0)
+        self.assertNotIn(USER, websocket_manager.clients)
+
+    async def test_cancellation_while_registering_gives_its_place_back(self):
+        websocket_manager.max_open_sockets = 1
+        entered = asyncio.Event()
+
+        class StuckRedis(FakeRedis):
+            async def get_user_channel_ids(self, user_id):
+                entered.set()
+                await asyncio.Event().wait()
+
+        websocket_manager.set_redis_manager(StuckRedis(CHANNELS))
+        task = asyncio.create_task(run(ScriptedSocket(), timeout=5))
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        self.assertEqual(websocket_manager.open_sockets, 1)
+
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+
+        self.assertEqual(websocket_manager.open_sockets, 0)
+        self.assertNotIn(USER, websocket_manager.clients)
+
+    async def test_an_error_in_the_receive_loop_gives_its_place_back(self):
+        websocket_manager.max_open_sockets = 1
+
+        class BrokenSocket(ScriptedSocket):
+            async def receive(self):
+                raise RuntimeError("transport gone")
+
+        with self.assertRaises(RuntimeError):
+            await run(BrokenSocket())
+
+        self.assertEqual(websocket_manager.open_sockets, 0)
+        self.assertNotIn(USER, websocket_manager.clients)
+
     async def test_no_ceiling_by_default(self):
         held, tasks = await self.open_held(MAX_SOCKETS_PER_USER)
         self.assertTrue(all(s.closed_with is None for s in held))
@@ -330,6 +402,22 @@ class StartupWiring(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cap, 1024 - MIN_FD_RESERVE)
         self.assertEqual(websocket_manager.max_open_sockets, cap)
         self.assertIsNot(loop.get_exception_handler(), previous)
+
+    async def test_startup_log_says_which_loop_reports_accept_emfile(self):
+        loop = asyncio.get_running_loop()
+        self.addCleanup(loop.set_exception_handler, loop.get_exception_handler())
+        # Stands in for uvloop's Loop, which is not an asyncio.BaseEventLoop
+        foreign = mock.Mock(spec=asyncio.AbstractEventLoop)
+        foreign.get_exception_handler.return_value = None
+
+        with mock.patch.object(setup_module, "fd_soft_limit", return_value=65536),                 mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 0),                 mock.patch.object(setup_module, "logger") as logger:
+            setup_module.configure_fd_limits(loop)
+            setup_module.configure_fd_limits(foreign)
+
+        stdlib, other = (c.kwargs for c in logger.info.call_args_list)
+        self.assertEqual(stdlib["ceiling"], 58983)
+        self.assertEqual(stdlib["accept_emfile"], "logged")
+        self.assertIn("ceiling only", other["accept_emfile"])
 
     async def test_a_configured_ceiling_too_close_to_the_limit_warns(self):
         loop = asyncio.get_running_loop()
