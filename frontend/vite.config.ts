@@ -3,8 +3,17 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // https://vite.dev/config/
-export default defineConfig({
+// Production builds drop console.log/info/debug. The websocket provider and
+// stores log every realtime event and fetched user, which would otherwise sit
+// in DevTools on a shared machine. console.warn/error stay for diagnostics.
+// `pure` (not `drop: ["console"]`) so only these three calls are removed, and
+// only for `vite build`: dev and Vitest keep the logs.
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  esbuild:
+    command === "build"
+      ? { pure: ["console.log", "console.info", "console.debug"] }
+      : {},
   server: {
     host: "0.0.0.0",
     port: 5173,
@@ -19,4 +28,4 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
   },
-});
+}));
