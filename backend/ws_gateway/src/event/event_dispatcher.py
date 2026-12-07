@@ -122,7 +122,18 @@ class EventDispatcher:
             # Serialised once per event, not once per recipient socket:
             # `send_json` would re-encode the same dict for every member of
             # the channel.
-            event_text = orjson.dumps(event.model_dump(mode="json")).decode()
+            try:
+                event_text = orjson.dumps(event.model_dump(mode="json")).decode()
+            except Exception:
+                # One event that cannot be encoded (orjson refuses integers
+                # above 64 bits, which stdlib json allowed) skips only itself.
+                # Unguarded, it raised before any send and lost the whole
+                # batch, side effects included.
+                logger.exception(
+                    "Event could not be serialised, skipping it",
+                    event_id=event.event_id,
+                )
+                continue
             for user_id in user_ids:
                 groups[user_id].append(event_text)
 

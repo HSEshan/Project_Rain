@@ -24,7 +24,8 @@ typing-inspection==0.4.1
 typing_extensions==4.14.1
 uvicorn==0.35.0
 # Picked up by uvicorn's --loop auto. ~7% less gateway CPU per delivered frame
-# and a tighter tail in the 2026-11-28 load test.
-uvloop==0.21.0
+# and a tighter tail in the 2026-11-28 load test. No Windows build; there
+# --loop auto falls back to asyncio (same marker uvicorn[standard] uses).
+uvloop==0.21.0; sys_platform != "win32"
 watchfiles==1.1.0
 websockets==15.0.1
