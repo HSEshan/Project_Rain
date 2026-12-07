@@ -5,6 +5,7 @@ import structlog
 from fastapi import WebSocket
 from libs.rate_limit import RateLimit, hit
 from src.auth.models import CurrentUser
+from src.core.capacity import FD_LOG_INTERVAL_SECONDS, RateLimitedLog
 from src.core.config import settings
 from src.redis.redis_manager import ROUTE_PIPELINE_CHUNK, RedisManager
 from src.websocket.mapping import UserMapping
@@ -70,6 +71,21 @@ class WebsocketManager:
         self.redis_manager: RedisManager | None = None
         self.user_mapping: UserMapping = UserMapping()
         self.max_sockets_per_user: int = MAX_SOCKETS_PER_USER
+        # Ceiling on every socket this gateway holds, whoever's; None is no
+        # ceiling. Set at startup from `MAX_OPEN_SOCKETS` and the open-file
+        # limit (`core/capacity.py`), so the process refuses sockets with 1013
+        # before it runs out of descriptors and `accept()` starts failing.
+        self.max_open_sockets: int | None = None
+        # Sockets that got past that ceiling and have not been removed yet.
+        # Taken without an await between the check and the add, so concurrent
+        # handshakes cannot all squeeze past the last free place; `clients`
+        # is only filled later, after the rate limit and the user's lock.
+        self._admitted: set[WebSocket] = set()
+        self._cap_log = RateLimitedLog(FD_LOG_INTERVAL_SECONDS)
+
+    @property
+    def open_sockets(self) -> int:
+        return len(self._admitted)
 
     def _lock(self, user_id: str) -> asyncio.Lock:
         return self._locks.setdefault(user_id, asyncio.Lock())
@@ -94,7 +110,8 @@ class WebsocketManager:
         """
         Add a client to the service - set the user's gRPC endpoint, then add this endpoint to the user's channels
 
-        Returns False, having closed the socket with 1013, when the user has
+        Returns False, having closed the socket with 1013, when the gateway
+        already holds `max_open_sockets`, the user has
         connected more than `CONNECT_RATE` allows, or already holds
         `max_sockets_per_user` sockets here. The socket is registered
         before any Redis call, so if one of those raises the caller's
@@ -102,7 +119,16 @@ class WebsocketManager:
         """
         await websocket.accept()
 
+        # Before the rate limit: a full gateway should not spend a Redis call
+        # per refusal, and a refusal here is not the user's fault.
+        if not self._admit(websocket):
+            await websocket.close(
+                code=WS_1013_TRY_AGAIN_LATER, reason="Gateway full"
+            )
+            return False
+
         if not await self._connect_allowed(current_user.id):
+            self._admitted.discard(websocket)
             await websocket.close(
                 code=WS_1013_TRY_AGAIN_LATER, reason="Too many connection attempts"
             )
@@ -116,11 +142,33 @@ class WebsocketManager:
                     user=current_user.id,
                     sockets=held,
                 )
+                self._admitted.discard(websocket)
                 await websocket.close(
                     code=WS_1013_TRY_AGAIN_LATER, reason="Too many connections"
                 )
                 return False
             await self._register(current_user, websocket)
+        return True
+
+    def _admit(self, websocket: WebSocket) -> bool:
+        """Take a place under `max_open_sockets`; False when there is none.
+
+        No await in here: the check and the add have to happen in one step.
+        Refusals are logged at most once per `FD_LOG_INTERVAL_SECONDS`, since
+        at the ceiling they arrive as fast as clients can connect.
+        """
+        cap = self.max_open_sockets
+        if cap is not None and len(self._admitted) >= cap:
+            suppressed = self._cap_log.ready()
+            if suppressed is not None:
+                logger.warning(
+                    "Gateway socket ceiling reached, refusing connections",
+                    sockets=len(self._admitted),
+                    ceiling=cap,
+                    suppressed=suppressed,
+                )
+            return False
+        self._admitted.add(websocket)
         return True
 
     async def _connect_allowed(self, user_id: str) -> bool:
@@ -215,6 +263,10 @@ class WebsocketManager:
         tears down the user's routing — otherwise closing one tab would unroute
         the tab that is still open.
         """
+        # Its place under the ceiling is given back at once, whatever the Redis
+        # teardown below does; the socket itself is already closed.
+        if websocket is not None:
+            self._admitted.discard(websocket)
         async with self._lock(client_id):
             await self._unregister(client_id, websocket)
 
@@ -227,6 +279,7 @@ class WebsocketManager:
             sockets.discard(websocket)
         else:
             # No socket named: the caller is dropping the client entirely
+            self._admitted.difference_update(sockets)
             sockets.clear()
 
         if sockets:

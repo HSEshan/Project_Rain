@@ -6,6 +6,12 @@ import structlog
 from fastapi import APIRouter, FastAPI
 from sqlalchemy import text
 from src.api.router import router as websocket_router
+from src.core.capacity import (
+    fd_reserve,
+    fd_soft_limit,
+    install_fd_exhaustion_handler,
+    resolve_socket_cap,
+)
 from src.core.config import settings
 from src.database.config import engine
 from src.event.event_dispatcher import event_dispatcher
@@ -96,6 +102,7 @@ async def lifespan(app: FastAPI):
         explicit=bool(settings.GRPC_ADVERTISE_HOST),
     )
     websocket_manager.set_grpc_endpoint(settings.GRPC_ENDPOINT)
+    configure_fd_limits(asyncio.get_running_loop())
     # Written once before accepting anything, so no socket is ever routed to an
     # endpoint the consumer could mistake for a dead one.
     await redis_manager.set_gateway_heartbeat(
@@ -132,6 +139,26 @@ async def lifespan(app: FastAPI):
         logger.exception("Could not remove the gateway heartbeat on shutdown")
     server_task.cancel()
     await redis_manager.disconnect()
+
+
+def configure_fd_limits(loop: asyncio.AbstractEventLoop) -> int | None:
+    """Set the gateway's socket ceiling and the loop's `EMFILE` handler
+    (`core/capacity.py`). Returns the ceiling; None is no ceiling."""
+    fd_limit = fd_soft_limit()
+    cap = resolve_socket_cap(settings.MAX_OPEN_SOCKETS, fd_limit)
+    websocket_manager.max_open_sockets = cap
+    install_fd_exhaustion_handler(
+        loop, open_sockets=lambda: websocket_manager.open_sockets
+    )
+    logger.info("Socket ceiling", ceiling=cap, fd_limit=fd_limit)
+    if cap is not None and fd_limit is not None and cap > fd_limit - fd_reserve(fd_limit):
+        logger.warning(
+            "MAX_OPEN_SOCKETS leaves too few descriptors for everything else",
+            ceiling=cap,
+            fd_limit=fd_limit,
+            reserve=fd_reserve(fd_limit),
+        )
+    return cap
 
 
 async def stop_tasks(*tasks: asyncio.Task) -> None:

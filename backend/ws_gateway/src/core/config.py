@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # batch loop is not draining — almost always a slow or unreachable Postgres
     # — and producers wait rather than growing the process without limit.
     MAX_PENDING_EVENTS: int = 10_000
+    # Most websockets this gateway holds at once; past it a connect is closed
+    # with 1013. 0 (the default, so no env file needs it) derives the number
+    # from the open-file limit, leaving room for everything else that needs a
+    # descriptor; negative turns it off. `core/capacity.py`.
+    MAX_OPEN_SOCKETS: int = 0
     # Off only in the dev compose file, for the e2e suite
     RATE_LIMIT_ENABLED: bool = True
 
