@@ -86,7 +86,7 @@ async def main() -> int:
             )
             report(
                 "client-supplied metadata is not passed through",
-                set((event or {}).get("metadata", {})) == {"attachments"},
+                set((event or {}).get("metadata", {})) == {"attachments", "seq", "change_seq"},
                 event,
             )
 
@@ -100,10 +100,10 @@ async def main() -> int:
 
     await asyncio.sleep(1)  # the gateway persists in batches
     request = urllib.request.Request(
-        f"http://rest_api:8000/messages/{CHANNEL}",
+        f"http://rest_api:8000/channels/{CHANNEL}/messages?limit=100",
         headers={"Authorization": f"Bearer {OTHER['token']}"},
     )
-    history = json.loads(urllib.request.urlopen(request).read().decode())
+    history = json.loads(urllib.request.urlopen(request).read().decode())["messages"]
     stored = [m for m in history if m["content"] == "with image"]
     report(
         "history returns the attachment",

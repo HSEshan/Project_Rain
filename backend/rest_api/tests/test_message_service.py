@@ -5,11 +5,22 @@ over them in a guild, and is never possible in a DM. Anyone outside the channel
 is told the message does not exist.
 """
 
+import base64
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from libs.db import Attachment, ChannelType, GuildMemberRole, Message, generate_id
+from libs.db import (
+    Attachment,
+    Channel,
+    ChannelType,
+    GuildMemberRole,
+    Message,
+    allocate_seqs,
+    generate_id,
+)
 from sqlalchemy import select
+from src.message.cursor import LegacyCursor, decode_cursor, encode_cursor
 from src.message.schemas import MessageEdit
 from src.message.service import MessageService
 from src.utils.exceptions import (
@@ -25,12 +36,15 @@ async def post(
 ) -> str:
     message_id = generate_id()
     async with w.session() as db:
+        seq = (await allocate_seqs(db, [channel_id]))[str(channel_id)][0]
         db.add(
             Message(
                 id=message_id,
                 content=content,
                 sender_id=sender.id,
                 channel_id=channel_id,
+                seq=seq,
+                change_seq=seq,
                 **({"created_at": created_at} if created_at else {}),
             )
         )
@@ -52,7 +66,14 @@ async def post(
 
 
 async def exists(w, message_id) -> bool:
-    return await w.scalar(select(Message.id).where(Message.id == message_id)) is not None
+    """Visible, that is: a deleted message stays as a tombstone."""
+    deleted = await w.scalar(select(Message.deleted_at).where(Message.id == message_id))
+    row = await w.scalar(select(Message.id).where(Message.id == message_id))
+    return row is not None and deleted is None
+
+
+async def head(w, channel_id) -> int:
+    return await w.scalar(select(Channel.last_seq).where(Channel.id == channel_id))
 
 
 async def guild_text(w):
@@ -75,9 +96,11 @@ def test_history_is_for_members_only(side_effects):
             _, text, p = await guild_text(w)
             await post(w, text, p["mem"])
             with pytest.raises(NotFoundException):
-                await w.call(MessageService, "get_messages_by_channel_id", p["out"], text)
-            history = await w.call(MessageService, "get_messages_by_channel_id", p["mem2"], text)
-            assert [m.content for m in history] == ["hello"]
+                await w.call(MessageService, "get_message_page", p["out"], text)
+            with pytest.raises(NotFoundException):
+                await w.call(MessageService, "get_changes", p["out"], text, after=0)
+            history = await w.call(MessageService, "get_message_page", p["mem2"], text)
+            assert [m.content for m in history.messages] == ["hello"]
 
     run(scenario())
 
@@ -116,8 +139,9 @@ def test_history_pages_cover_the_channel_exactly_once(side_effects):
 
 
 def test_messages_stamped_at_the_same_instant_are_neither_lost_nor_repeated(side_effects):
-    # A batch insert can give several rows one timestamp. `id` breaks the tie;
-    # without it a page boundary inside the tie skips or repeats a row.
+    # A batch insert can give several rows one timestamp. Pages are cut on
+    # `seq`, which never ties; a cut on the timestamp alone would skip or
+    # repeat a row at a boundary inside the tie.
     async def scenario():
         async with world() as w:
             _, text, p = await guild_text(w)
@@ -307,5 +331,149 @@ def test_in_a_dm_only_the_author_deletes(side_effects, kind):
                 await w.call(MessageService, "delete_message", a, message_id)
             await w.call(MessageService, "delete_message", b, message_id)
             assert not await exists(w, message_id)
+
+    run(scenario())
+
+
+def test_a_cursor_from_before_seq_still_continues_where_it_was(side_effects):
+    # Tabs opened before A3 hold `(created_at, id)` cursors for one deploy.
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            ids = []
+            for i in range(5):
+                ids.append(
+                    await post(w, text, p["mem"], content=f"m{i}", created_at=start + timedelta(seconds=i))
+                )
+            legacy = base64.urlsafe_b64encode(
+                json.dumps({"t": (start + timedelta(seconds=3)).isoformat(), "i": ids[3]}).encode()
+            ).decode().rstrip("=")
+            assert isinstance(decode_cursor(legacy), LegacyCursor)
+            page = await w.call(MessageService, "get_message_page", p["mem2"], text, before=legacy)
+            assert [m.content for m in page.messages] == ["m0", "m1", "m2"]
+
+    run(scenario())
+
+
+def test_deleting_leaves_a_tombstone_out_of_history(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            gone = await post(w, text, p["mem"], content="gone")
+            await post(w, text, p["mem"], content="stays")
+            await w.call(MessageService, "delete_message", p["mem"], gone)
+
+            assert await w.scalar(select(Message.deleted_at).where(Message.id == gone))
+            assert await w.scalar(select(Message.content).where(Message.id == gone)) == ""
+            page = await w.call(MessageService, "get_message_page", p["mem2"], text)
+            assert [m.content for m in page.messages] == ["stays"]
+            # And it cannot be brought back
+            for method, args in (("edit_message", (MessageEdit(content="back"),)), ("delete_message", ())):
+                with pytest.raises(NotFoundException):
+                    await w.call(MessageService, method, p["mem"], gone, *args)
+
+    run(scenario())
+
+
+def test_edits_and_deletes_take_the_next_number_and_say_so(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            a = await post(w, text, p["mem"], content="a")
+            b = await post(w, text, p["mem"], content="b")
+            start = await head(w, text)
+
+            edited = await w.call(MessageService, "edit_message", p["mem"], a, MessageEdit(content="a2"))
+            assert (edited.seq, edited.change_seq) == (start - 1, start + 1)
+            assert side_effects.events[-1].metadata["change_seq"] == start + 1
+            assert side_effects.events[-1].metadata["seq"] == start - 1
+
+            await w.call(MessageService, "delete_message", p["mem"], b)
+            assert side_effects.events[-1].metadata["change_seq"] == start + 2
+            assert await head(w, text) == start + 2
+
+    run(scenario())
+
+
+def test_the_change_feed_catches_up_exactly(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            old = await post(w, text, p["mem"], content="old")
+            cursor = await head(w, text)
+
+            a = await post(w, text, p["mem"], content="a")
+            b = await post(w, text, p["mem"], content="b")
+            await w.call(MessageService, "edit_message", p["mem"], a, MessageEdit(content="a2"))
+            await w.call(MessageService, "edit_message", p["mem"], a, MessageEdit(content="a3"))
+            await w.call(MessageService, "delete_message", p["mem"], old)
+
+            feed = await w.call(MessageService, "get_changes", p["mem2"], text, after=cursor)
+            # One row per message, at its latest change, in the order of those
+            assert [(m.id, m.content) for m in feed.changes] == [(b, "b"), (a, "a3"), (old, "")]
+            assert feed.changes[-1].deleted_at is not None
+            assert feed.cursor == await head(w, text) and not feed.has_more and not feed.reload
+
+            # The same, a row at a time, ends at the same place
+            walked, after = [], cursor
+            while True:
+                page = await w.call(MessageService, "get_changes", p["mem2"], text, after=after, limit=1)
+                walked += [m.id for m in page.changes]
+                after = page.cursor
+                if not page.has_more:
+                    break
+            assert walked == [b, a, old] and after == feed.cursor
+
+            empty = await w.call(MessageService, "get_changes", p["mem2"], text, after=feed.cursor)
+            assert empty.changes == [] and empty.cursor == feed.cursor
+
+            ahead = await w.call(MessageService, "get_changes", p["mem2"], text, after=feed.cursor + 1)
+            assert ahead.reload and ahead.cursor == feed.cursor
+
+    run(scenario())
+
+
+def test_page_cursors_name_a_position_and_refuse_anything_else(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            for i in range(3):
+                await post(w, text, p["mem"], content=f"m{i}")
+            page = await w.call(
+                MessageService, "get_message_page", p["mem2"], text, before=encode_cursor(3)
+            )
+            assert [m.content for m in page.messages] == ["m0", "m1"]
+            for bad in (encode_cursor(0), "eyJzIjp0cnVlfQ", "eyJzIjoiMyJ9"):
+                with pytest.raises(BadRequestException):
+                    await w.call(MessageService, "get_message_page", p["mem2"], text, before=bad)
+
+    run(scenario())
+
+
+def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects):
+    # Hard deletes did this by removing the row. A tombstone stays, so every
+    # count over messages has to leave it out.
+    from src.channel.repository import ChannelRepository
+
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            earlier = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            await post(w, text, p["mem"], content="kept", created_at=earlier)
+            gone = await post(w, text, p["mem"], content="gone")
+
+            async def state():
+                async with w.session() as db:
+                    rows = await ChannelRepository.get_read_states(db, p["mem2"].id)
+                    count = await ChannelRepository.count_unread(db, p["mem2"].id, text, earlier)
+                row = next(r for r in rows if r["channel_id"] == str(text))
+                return row["unread_count"], row["last_message_at"], count
+
+            before = await state()
+            await w.call(MessageService, "delete_message", p["mem"], gone)
+            unread, last, count = await state()
+            assert unread == before[0] - 1 and count == before[2] - 1 == 0
+            assert last.replace(tzinfo=timezone.utc) == earlier
 
     run(scenario())

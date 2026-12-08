@@ -292,7 +292,7 @@ def test_the_last_one_out_deletes_the_channel_and_its_messages(side_effects):
             a, b, c = [await w.user(n) for n in "abc"]
             group = await w.channel(ChannelType.GROUP_DM, a, b, c)
             async with w.session() as db:
-                db.add(Message(content="hi", sender_id=a.id, channel_id=group))
+                db.add(Message(content="hi", sender_id=a.id, channel_id=group, seq=1, change_seq=1))
                 await db.commit()
             for person in (a, b, c):
                 await w.call(ChannelService, "leave_group_dm", person, group)

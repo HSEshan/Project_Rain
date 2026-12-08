@@ -3,9 +3,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from src.auth.utils import user_dependency
 from src.core.rate_limit import MESSAGE_WRITE_USER, limit_user
-from src.message.schemas import MessageEdit, MessagePage, MessageResponse
+from src.message.schemas import ChangeFeed, MessageEdit, MessagePage, MessageResponse
 from src.message.service import (
+    DEFAULT_CHANGES_SIZE,
     DEFAULT_PAGE_SIZE,
+    MAX_CHANGES_SIZE,
     MAX_PAGE_SIZE,
     MessageService,
     get_message_service,
@@ -13,9 +15,9 @@ from src.message.service import (
 
 router = APIRouter(prefix="/messages", tags=["messages"])
 
-# History is a sub-resource of the channel it belongs to, so the paginated read
-# lives under /channels. Edit and delete stay under /messages, where a message
-# is addressed by its own id.
+# History and the change feed are sub-resources of the channel they belong to,
+# so they live under /channels. Edit and delete stay under /messages, where a
+# message is addressed by its own id.
 channel_messages_router = APIRouter(prefix="/channels", tags=["messages"])
 
 
@@ -41,19 +43,27 @@ async def get_message_page(
     )
 
 
-@router.get(
-    "/{channel_id}",
-    response_model=list[MessageResponse],
+@channel_messages_router.get(
+    "/{channel_id}/changes",
+    response_model=ChangeFeed,
     status_code=status.HTTP_200_OK,
-    deprecated=True,
 )
-async def get_messages_by_channel_id(
+async def get_changes(
     user: user_dependency,
-    channel_id: str,
+    channel_id: UUID,
+    after: int = Query(
+        ...,
+        ge=0,
+        description="The highest change number already applied. 0 for everything",
+    ),
+    limit: int = Query(DEFAULT_CHANGES_SIZE, ge=1, le=MAX_CHANGES_SIZE),
     message_service: MessageService = Depends(get_message_service),
 ):
-    """The whole channel. Deprecated: use `GET /channels/{id}/messages`."""
-    return await message_service.get_messages_by_channel_id(user, channel_id)
+    """Messages created, edited or deleted after `after`, in the order they
+    happened, deleted ones as tombstones. For members only."""
+    return await message_service.get_changes(
+        user, str(channel_id), after=after, limit=limit
+    )
 
 
 @router.patch(

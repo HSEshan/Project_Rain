@@ -1,9 +1,11 @@
-"""Per-channel message sequence numbers.
+"""Per-channel sequence numbers.
 
-Every message in a channel gets the next number: 1, 2, 3, ... with no gaps.
-That is what lets a client prove it has missed nothing ("I have up to 41 and
-just received 43") instead of guessing from timestamps, which two machines'
-clocks disagree about.
+Every change in a channel gets the next number: 1, 2, 3, ... with no gaps. A
+new message takes one (`messages.seq`, and `change_seq` starts equal to it),
+and so does every edit and every delete (`change_seq` moves on). That is what
+lets a client prove it has missed nothing ("I have up to 41 and just received
+43") instead of guessing from timestamps, which two machines' clocks disagree
+about.
 
 The counter is `channels.last_seq`. Taking numbers is one
 `UPDATE ... SET last_seq = last_seq + n RETURNING last_seq` per channel, which
@@ -39,7 +41,7 @@ async def allocate_seqs(
 ) -> dict[str, list[int]]:
     """Reserve one number per item of `channel_ids`, in the order given.
 
-    `channel_ids` has one entry per message about to be inserted, so a batch
+    `channel_ids` has one entry per change about to be written, so a batch
     of three messages to A and one to B passes `[A, B, A, A]` and gets back
     `{A: [n, n+1, n+2], B: [m]}`. Pop from the front of each list in the same
     order to keep the numbers in arrival order.

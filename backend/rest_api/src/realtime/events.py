@@ -10,7 +10,9 @@ lives in one file rather than being spelled out at each call site.
 from typing import Optional
 
 from libs.event.schema import (
+    CHANGE_SEQ_KEY,
     CHANNELS_CHANGED_FLAG,
+    SEQ_KEY,
     Event,
     EventAction,
     EventType,
@@ -236,7 +238,14 @@ def read_state_updated(
 
 
 def message_edited(
-    *, actor_id: str, channel_id: str, message_id: str, text: str, edited_at: str
+    *,
+    actor_id: str,
+    channel_id: str,
+    message_id: str,
+    text: str,
+    edited_at: str,
+    seq: int,
+    change_seq: int,
 ) -> Event:
     """Channel-addressed, so it reaches who the message reached."""
     return Event(
@@ -248,11 +257,15 @@ def message_edited(
             "action": EventAction.MESSAGE_EDITED.value,
             "message_id": str(message_id),
             "edited_at": edited_at,
+            SEQ_KEY: seq,
+            CHANGE_SEQ_KEY: change_seq,
         },
     )
 
 
-def message_deleted(*, actor_id: str, channel_id: str, message_id: str) -> Event:
+def message_deleted(
+    *, actor_id: str, channel_id: str, message_id: str, seq: int, change_seq: int
+) -> Event:
     return Event(
         event_type=EventType.MESSAGE_UPDATE,
         sender_id=str(actor_id),
@@ -261,6 +274,8 @@ def message_deleted(*, actor_id: str, channel_id: str, message_id: str) -> Event
         metadata={
             "action": EventAction.MESSAGE_DELETED.value,
             "message_id": str(message_id),
+            SEQ_KEY: seq,
+            CHANGE_SEQ_KEY: change_seq,
         },
     )
 

@@ -33,10 +33,13 @@ def report(name, ok, detail=""):
 
 
 def history(token):
-    req = urllib.request.Request(f"http://rest_api:8000/messages/{CHANNEL}")
+    """The newest 100 messages, which covers everything this probe sends."""
+    req = urllib.request.Request(
+        f"http://rest_api:8000/channels/{CHANNEL}/messages?limit=100"
+    )
     req.add_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(req) as resp:
-        return json.loads(resp.read().decode())
+        return json.loads(resp.read().decode())["messages"]
 
 
 async def frames(socket, seconds):

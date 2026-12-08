@@ -125,7 +125,8 @@ def insert_messages(channel_id: str, sender_id: str, rows: str) -> bool:
     """Insert messages the way the app does: numbered from the channel's
     counter, in the same statement, so a fixture never leaves a gap or a
     duplicate in `seq`. `rows` is a SELECT of `(id, content, created_at)`;
-    the rows are numbered in `(created_at, id)` order."""
+    the rows are numbered in `(created_at, id)` order, after every number the
+    channel has already given out, and `change_seq` starts equal to `seq`."""
     return psql(
         f"""
         WITH new_rows AS ({rows}),
@@ -136,9 +137,11 @@ def insert_messages(channel_id: str, sender_id: str, rows: str) -> bool:
             UPDATE channels SET last_seq = last_seq + (SELECT count(*) FROM new_rows)
             WHERE id = '{channel_id}' RETURNING last_seq
         )
-        INSERT INTO messages (id, sender_id, channel_id, content, created_at, seq)
+        INSERT INTO messages
+            (id, sender_id, channel_id, content, created_at, seq, change_seq)
         SELECT numbered.id, '{sender_id}', '{channel_id}', numbered.content,
                numbered.created_at,
+               counter.last_seq - (SELECT count(*) FROM new_rows) + numbered.n,
                counter.last_seq - (SELECT count(*) FROM new_rows) + numbered.n
         FROM numbered, counter
         """
@@ -1447,9 +1450,27 @@ def seed_message(author, text="hello", channel=None):
     return message_id
 
 
+def newest_page(reader, channel):
+    """The newest 100 messages: every test message written here is among them."""
+    _, body = call("GET", f"/channels/{channel}/messages?limit=100", token=reader["token"])
+    return (body or {}).get("messages", [])
+
+
 def in_history(message_id, reader, channel=None):
-    _, rows = call("GET", f"/messages/{channel or mc}", token=reader["token"])
-    return next((m for m in rows or [] if m["id"] == message_id), None)
+    return next((m for m in newest_page(reader, channel or mc) if m["id"] == message_id), None)
+
+
+def walk_history(reader, channel, limit):
+    """Every page, newest first, until the start. (ids oldest first, page sizes, status)"""
+    pages, cursor, status = [], None, 200
+    while status == 200 and len(pages) < 200:
+        query = f"?limit={limit}" + (f"&before={cursor}" if cursor else "")
+        status, body = call("GET", f"/channels/{channel}/messages{query}", token=reader["token"])
+        pages.append([(m["id"], m["content"]) for m in (body or {}).get("messages", [])])
+        cursor = (body or {}).get("next_cursor")
+        if not cursor:
+            break
+    return [row for page in reversed(pages) for row in page], [len(p) for p in pages], status
 
 
 print("== message history pages ==")
@@ -1464,22 +1485,19 @@ insert_messages(
     "UNION ALL SELECT gen_random_uuid(), 'tie ' || i, timestamptz '2020-01-01' "
     "FROM generate_series(1, 3) i",
 )
-_, everything = call("GET", f"/messages/{mc}", token=me_member["token"])
-pages, cursor, page_status = [], None, 200
-while page_status == 200 and len(pages) < 20:
-    query = "?limit=50" + (f"&before={cursor}" if cursor else "")
-    page_status, body = call("GET", f"/channels/{mc}/messages{query}", token=me_member["token"])
-    pages.append([m["id"] for m in (body or {}).get("messages", [])])
-    cursor = (body or {}).get("next_cursor")
-    if not cursor:
-        break
-walked = [mid for page in reversed(pages) for mid in page]
+walked, sizes, page_status = walk_history(me_member, mc, 50)
+fixture = [content for _, content in walked if content.startswith(("page ", "tie "))]
 check(
     "history pages walk the whole channel, each message exactly once, in order",
-    page_status == 200 and walked == [m["id"] for m in everything or []],
-    f"{page_status} pages={[len(p) for p in pages]} walked={len(walked)} all={len(everything or [])}",
+    page_status == 200
+    and len({mid for mid, _ in walked}) == len(walked)
+    and sorted(fixture[:3]) == ["tie 1", "tie 2", "tie 3"]
+    and fixture[3:] == [f"page {i}" for i in range(1, 121)],
+    f"{page_status} pages={sizes} walked={len(walked)} fixture={len(fixture)}",
 )
-check("every page but the last is full", all(len(p) == 50 for p in pages[:-1]), str([len(p) for p in pages]))
+small, _, _ = walk_history(me_member, mc, 7)
+check("a different page size walks the same history", small == walked, f"{len(small)} vs {len(walked)}")
+check("every page but the last is full", all(n == 50 for n in sizes[:-1]), str(sizes))
 status, _ = call("GET", f"/channels/{mc}/messages", token=me_out["token"])
 check("a non-member's history page is 404", status == 404, str(status))
 status, _ = call("GET", f"/channels/{mc}/messages?before=bm90IGEgY3Vyc29y", token=me_member["token"])
@@ -1519,6 +1537,10 @@ check("an unknown message is a 404", status == 404, f"{status} {body}")
 status, body = call("DELETE", f"/messages/{mine}", token=me_member["token"])
 check("an author can delete their message", status == 204, f"{status} {body}")
 check("and it is gone", in_history(mine, me_owner) is None)
+status, body = call("PATCH", f"/messages/{mine}", {"content": "back"}, token=me_member["token"])
+check("a deleted message cannot be edited (404)", status == 404, f"{status} {body}")
+status, body = call("DELETE", f"/messages/{mine}", token=me_member["token"])
+check("or deleted again (404)", status == 404, f"{status} {body}")
 
 theirs = seed_message(me_member)
 other_member = register("me_other")
@@ -1550,6 +1572,69 @@ status, body = call("DELETE", f"/messages/{dm_message}", token=bob["token"])
 check("in a DM, the other person cannot delete it (403)", status == 403, f"{status} {body}")
 status, body = call("PATCH", f"/messages/{dm_message}", {"content": "x"}, token=bob["token"])
 check("or edit it (403)", status == 403, f"{status} {body}")
+
+print("== message change feed ==")
+
+
+def changes(reader, after, limit=100, channel=None):
+    return call(
+        "GET", f"/channels/{channel or mc}/changes?after={after}&limit={limit}", token=reader["token"]
+    )
+
+
+# A cursor past the end is one this channel never gave out, so the answer is
+# "load it again", and its cursor is the channel's newest number
+status, body = changes(me_member, 10**12)
+head = (body or {}).get("cursor")
+check(
+    "a cursor ahead of the channel is told to reload, with the head",
+    status == 200 and body.get("reload") is True and isinstance(head, int) and body["changes"] == [],
+    f"{status} {body}",
+)
+kept = seed_message(me_member, "kept")
+dropped = seed_message(me_member, "dropped")
+call("PATCH", f"/messages/{kept}", {"content": "kept, edited"}, token=me_member["token"])
+call("DELETE", f"/messages/{dropped}", token=me_member["token"])
+status, body = changes(me_owner, head)
+feed = (body or {}).get("changes", [])
+check(
+    "the feed lists each changed message once, at its latest change, in order",
+    status == 200
+    and [m["id"] for m in feed] == [kept, dropped]
+    and [m["change_seq"] for m in feed] == [head + 3, head + 4]
+    and [m["seq"] for m in feed] == [head + 1, head + 2]
+    and body.get("cursor") == head + 4
+    and body.get("has_more") is False
+    and body.get("reload") is False,
+    f"{status} {body}",
+)
+check(
+    "an edit carries its text, a delete is a tombstone with none",
+    feed[:1] and feed[0]["content"] == "kept, edited" and feed[0]["deleted_at"] is None
+    and len(feed) == 2 and feed[1]["content"] == "" and feed[1]["deleted_at"]
+    and feed[1]["attachments"] == [],
+    str(feed),
+)
+status, first = changes(me_owner, head, limit=1)
+status2, second = changes(me_owner, (first or {}).get("cursor", 0), limit=1)
+check(
+    "a short page continues from its cursor",
+    status == 200 and status2 == 200
+    and [m["id"] for m in first["changes"]] == [kept] and first["has_more"] is True
+    and first["cursor"] == head + 3
+    and [m["id"] for m in second["changes"]] == [dropped] and second["has_more"] is False,
+    f"{first} {second}",
+)
+status, body = changes(me_owner, head + 4)
+check("nothing after the newest change", status == 200 and body["changes"] == [], f"{status} {body}")
+history_ids = [m["id"] for m in newest_page(me_owner, mc)]
+check("history shows the edit and not the tombstone", kept in history_ids and dropped not in history_ids)
+status, _ = changes(me_out, 0)
+check("a non-member's feed is 404", status == 404, str(status))
+status, _ = changes(me_member, -1)
+check("a negative cursor is 422", status == 422, str(status))
+status, _ = call("GET", f"/channels/{mc}/changes", token=me_member["token"])
+check("the cursor is required (422)", status == 422, str(status))
 
 print("== read state ==")
 
@@ -2002,10 +2087,18 @@ check(
     ),
 )
 check(
+    "every message has a change number",
+    psql(
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM messages WHERE change_seq IS NULL) "
+        "THEN RAISE EXCEPTION 'messages without a change number'; END IF; END $$"
+    ),
+)
+check(
     "no channel's counter is below a number it has handed out",
     psql(
         "DO $$ BEGIN IF EXISTS (SELECT 1 FROM channels c WHERE c.last_seq < "
-        "(SELECT coalesce(max(seq), 0) FROM messages WHERE channel_id = c.id)) "
+        "(SELECT coalesce(max(greatest(seq, change_seq)), 0) FROM messages "
+        "WHERE channel_id = c.id)) "
         "THEN RAISE EXCEPTION 'counter behind'; END IF; END $$"
     ),
 )
@@ -2145,8 +2238,7 @@ if status == 201:
         "attachment probe",
     )
 
-    _, dm_history = call("GET", f"/messages/{dm_channel_id}", token=alice["token"])
-    with_image = [m for m in dm_history or [] if m.get("attachments")][-1]
+    with_image = [m for m in newest_page(alice, dm_channel_id) if m.get("attachments")][-1]
     image_url = with_image["attachments"][0]["url"]
     check("the image is served before its message is deleted", fetch_media(image_url)[0] == 200)
     status, _ = call("DELETE", f"/messages/{with_image['id']}", token=alice["token"])

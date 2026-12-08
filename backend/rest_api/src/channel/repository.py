@@ -161,7 +161,10 @@ class ChannelRepository:
             (
                 await db.execute(
                     select(Message.channel_id, func.max(Message.created_at))
-                    .where(Message.channel_id.in_(channel_ids))
+                    .where(
+                        Message.channel_id.in_(channel_ids),
+                        Message.deleted_at.is_(None),
+                    )
                     .group_by(Message.channel_id)
                 )
             ).all()
@@ -180,6 +183,7 @@ class ChannelRepository:
                     .where(
                         Message.sender_id != user_id,
                         Message.created_at > read_from,
+                        Message.deleted_at.is_(None),
                     )
                     .group_by(Message.channel_id)
                 )
@@ -227,6 +231,7 @@ class ChannelRepository:
                 Message.channel_id == channel_id,
                 Message.sender_id != user_id,
                 Message.created_at > after,
+                Message.deleted_at.is_(None),
             )
         )
         return result.scalar_one()

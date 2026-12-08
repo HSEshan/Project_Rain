@@ -535,7 +535,7 @@ async def _seed_messages(
     await db.flush()
     seqs = await allocate_seqs(db, [m.channel_id for m in messages])
     for message in messages:
-        message.seq = seqs[str(message.channel_id)].pop(0)
+        message.seq = message.change_seq = seqs[str(message.channel_id)].pop(0)
 
     db.add_all(messages)
     await db.flush()

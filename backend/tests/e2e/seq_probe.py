@@ -79,6 +79,21 @@ async def main():
                 numbered == [("first", 1), ("before", 2), ("after", 3)],
                 str(numbered),
             )
+            changes = await session.execute(
+                select(Message.change_seq)
+                .where(Message.channel_id == CHANNEL, Message.seq > start)
+                .order_by(Message.seq)
+            )
+            report(
+                "a new message's change number is its own number",
+                [n - start for n in changes.scalars()] == [1, 2, 3],
+            )
+            report(
+                "and the stored events carry both to recipients",
+                [(e.metadata["seq"] - start, e.metadata["change_seq"] - start) for e in stored]
+                == [(2, 2), (3, 3)],
+                str([e.metadata for e in stored]),
+            )
             end = (await session.execute(last_seq)).scalar_one()
             report("the channel counter ends on the last number used", end - start == 3, str(end - start))
         finally:

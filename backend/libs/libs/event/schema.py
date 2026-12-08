@@ -128,6 +128,14 @@ class EventAction(str, Enum):
 # action says *what* happened, this says *what the receiver must reload*.
 CHANNELS_CHANGED_FLAG = "channels_changed"
 
+# Metadata on `message` and `message_update` events: the message's position in
+# its channel, and the number this change took (equal to it on creation). A
+# client that holds every change up to N and receives N+1 is up to date; one
+# that receives anything later has missed something and asks
+# `GET /channels/{id}/changes?after=N`. See `libs.db.sequence`.
+SEQ_KEY = "seq"
+CHANGE_SEQ_KEY = "change_seq"
+
 
 class Event(BaseModel):
     """One thing that happened, on its way to whoever needs to hear about it.

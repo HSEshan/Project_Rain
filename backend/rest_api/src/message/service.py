@@ -3,19 +3,24 @@ from collections import defaultdict
 from fastapi import Depends
 from datetime import datetime, timezone
 
-from libs.db import Attachment, Channel, Message
-from sqlalchemy import delete, literal, select, tuple_
+from libs.db import Attachment, Channel, Message, allocate_seqs
+from sqlalchemy import delete, func, literal, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
-from src.message.cursor import decode_cursor, encode_cursor
+from src.message.cursor import LegacyCursor, decode_cursor, encode_cursor
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.guild.permissions import GuildPermission, outranks
 from src.guild.repository import GuildRepository
 from src.media.schemas import AttachmentResponse
 from src.media.storage import delete_quietly
-from src.message.schemas import MessageEdit, MessagePage, MessageResponse
+from src.message.schemas import (
+    ChangeFeed,
+    MessageEdit,
+    MessagePage,
+    MessageResponse,
+)
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import (
@@ -27,23 +32,13 @@ from src.utils.exceptions import (
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 100
+# A change feed page can be larger: a client catching up after a sleep wants
+# it done in few requests, and tombstones are small.
+DEFAULT_CHANGES_SIZE = 100
+MAX_CHANGES_SIZE = 500
 
 
 class MessageService(BaseService):
-    async def get_messages_by_channel_id(
-        self, user: CurrentUser, channel_id: str
-    ) -> list[MessageResponse]:
-        """Deprecated: the whole channel in one response. Kept so a browser
-        still running the client from before pagination keeps working until it
-        reloads; removed in the contract step (tasks.md Phase 26 A1)."""
-        await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
-        result = await self.db.execute(
-            select(Message)
-            .where(Message.channel_id == channel_id)
-            .order_by(Message.created_at, Message.id)
-        )
-        return await self._responses(result.scalars().all())
-
     async def get_message_page(
         self,
         user: CurrentUser,
@@ -51,36 +46,33 @@ class MessageService(BaseService):
         before: str | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
     ) -> MessagePage:
-        """One page of history: up to `limit` messages older than `before`, or
-        the newest ones when there is no cursor. Returned oldest first.
+        """One page of history: up to `limit` messages before the cursor, or
+        the newest ones when there is none. Returned oldest first. Deleted
+        messages are left out.
 
-        Keyset pagination, not `OFFSET`. An offset counts rows from the newest
-        end, so a message arriving between two page requests shifts every row
-        by one and the next page repeats one; and `OFFSET 5000` reads and throws
-        away 5000 rows. A keyset names a position instead, `(created_at, id)`,
-        which a new message cannot move, and the index on exactly those columns
-        makes every page cost the same. `id` breaks ties between two messages
-        stamped in the same microsecond, which a batch insert can produce.
+        Keyset pagination on `seq`, not `OFFSET`. An offset counts rows from
+        the newest end, so a message arriving between two page requests shifts
+        every row by one and the next page repeats one; and `OFFSET 5000` reads
+        and throws away 5000 rows. A position, `seq < cursor`, cannot be moved
+        by a new message, and the `(channel_id, seq)` index makes every page
+        cost the same.
         """
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         limit = max(1, min(limit, MAX_PAGE_SIZE))
 
-        query = select(Message).where(Message.channel_id == channel_id)
+        query = select(Message).where(
+            Message.channel_id == channel_id, Message.deleted_at.is_(None)
+        )
         if before is not None:
-            created_at, message_id = decode_cursor(before)
-            query = query.where(
-                tuple_(Message.created_at, Message.id)
-                < tuple_(
-                    literal(created_at, Message.created_at.type),
-                    literal(message_id, Message.id.type),
-                )
-            )
+            cursor = decode_cursor(before)
+            if isinstance(cursor, LegacyCursor):
+                cursor = await self._seq_at(channel_id, cursor)
+            if cursor is not None:
+                query = query.where(Message.seq < cursor)
         # Newest first so LIMIT keeps the right end, and one extra row to learn
         # whether anything older exists without a second query.
         result = await self.db.execute(
-            query.order_by(Message.created_at.desc(), Message.id.desc()).limit(
-                limit + 1
-            )
+            query.order_by(Message.seq.desc()).limit(limit + 1)
         )
         rows = list(result.scalars().all())
         has_older = len(rows) > limit
@@ -89,9 +81,73 @@ class MessageService(BaseService):
 
         return MessagePage(
             messages=await self._responses(rows),
-            next_cursor=(
-                encode_cursor(rows[0].created_at, rows[0].id) if has_older else None
-            ),
+            next_cursor=encode_cursor(rows[0].seq) if has_older else None,
+        )
+
+    async def _seq_at(self, channel_id: str, cursor: LegacyCursor) -> int | None:
+        """The seq a pre-A3 cursor stood for: the first message at or after it.
+
+        None when nothing is, meaning the cursor is past the newest message and
+        the page is simply the newest one. Remove with `LegacyCursor`.
+        """
+        result = await self.db.execute(
+            select(func.min(Message.seq)).where(
+                Message.channel_id == channel_id,
+                tuple_(Message.created_at, Message.id)
+                >= tuple_(
+                    literal(cursor.created_at, Message.created_at.type),
+                    literal(cursor.message_id, Message.id.type),
+                ),
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def get_changes(
+        self,
+        user: CurrentUser,
+        channel_id: str,
+        after: int,
+        limit: int = DEFAULT_CHANGES_SIZE,
+    ) -> ChangeFeed:
+        """Every row whose latest change is numbered after `after`, in order,
+        tombstones included. How a client that missed live events catches up
+        exactly, rather than refetching a page and guessing what went.
+
+        Two reads, in this order, and the order is what makes it correct. The
+        counter is read first: every number up to it was committed together
+        with its row, because a change and its number commit in one
+        transaction. The rows are then read up to that number. A row changed
+        again in between has moved past it and is left for the next request,
+        so nothing is skipped and the cursor never runs ahead of what was read.
+        """
+        await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
+        limit = max(1, min(limit, MAX_CHANGES_SIZE))
+
+        head = (
+            await self.db.execute(
+                select(Channel.last_seq).where(Channel.id == channel_id)
+            )
+        ).scalar_one()
+        if after > head:
+            return ChangeFeed(changes=[], cursor=head, has_more=False, reload=True)
+
+        result = await self.db.execute(
+            select(Message)
+            .where(
+                Message.channel_id == channel_id,
+                Message.change_seq > after,
+                Message.change_seq <= head,
+            )
+            .order_by(Message.change_seq)
+            .limit(limit + 1)
+        )
+        rows = list(result.scalars().all())
+        has_more = len(rows) > limit
+        rows = rows[:limit]
+        return ChangeFeed(
+            changes=await self._responses(rows),
+            cursor=rows[-1].change_seq if has_more else head,
+            has_more=has_more,
         )
 
     async def _responses(self, messages) -> list[MessageResponse]:
@@ -117,26 +173,48 @@ class MessageService(BaseService):
                 sender_id=message.sender_id,
                 channel_id=message.channel_id,
                 created_at=message.created_at,
+                seq=message.seq,
+                change_seq=_change_seq(message),
                 edited_at=message.edited_at,
+                deleted_at=message.deleted_at,
                 attachments=by_message.get(str(message.id), []),
             )
             for message in messages
         ]
 
     async def _visible_message(self, user: CurrentUser, message_id: str) -> Message:
-        """The message, for a member of its channel. Callers hold the transaction.
+        """The message, for a member of its channel, locked until the caller's
+        transaction ends. Callers hold the transaction.
 
         404 either way for anyone else: whether a message exists is the channel's
-        business, the same rule as the channel itself.
+        business, the same rule as the channel itself. 404 for a deleted one too.
+
+        Locked because an edit and a delete of one message can race. Without it,
+        an edit that read the row before the delete committed would then write
+        its text onto the tombstone. With it, the second waits and then sees the
+        row as the first left it.
         """
-        result = await self.db.execute(select(Message).where(Message.id == message_id))
+        result = await self.db.execute(
+            select(Message).where(Message.id == message_id).with_for_update()
+        )
         message = result.scalar_one_or_none()
-        if not message:
+        if not message or message.deleted_at is not None:
             raise NotFoundException("Message not found")
         await ChannelRepository.check_channel_member(
             self.db, user.id, str(message.channel_id)
         )
         return message
+
+    async def _next_change_seq(self, message: Message) -> int:
+        """Take the channel's next number for a change to `message`.
+
+        In the caller's transaction, after the row lock: the order is always
+        message row, then channel row, so two of these cannot deadlock, and
+        the gateway's insert takes only the channel row.
+        """
+        channel_id = str(message.channel_id)
+        seqs = await allocate_seqs(self.db, [channel_id])
+        return seqs[channel_id][0]
 
     async def edit_message(
         self, user: CurrentUser, message_id: str, edit: MessageEdit
@@ -160,6 +238,7 @@ class MessageService(BaseService):
 
             message.content = edit.content
             message.edited_at = datetime.now(timezone.utc)
+            message.change_seq = await self._next_change_seq(message)
             await self.db.flush()
             response = MessageResponse(
                 id=message.id,
@@ -167,6 +246,8 @@ class MessageService(BaseService):
                 sender_id=message.sender_id,
                 channel_id=message.channel_id,
                 created_at=message.created_at,
+                seq=message.seq,
+                change_seq=message.change_seq,
                 edited_at=message.edited_at,
                 attachments=[AttachmentResponse.from_row(row) for row in attachments],
             )
@@ -178,17 +259,23 @@ class MessageService(BaseService):
                 message_id=response.id,
                 text=response.content,
                 edited_at=response.edited_at.isoformat(),
+                seq=response.seq,
+                change_seq=response.change_seq,
             )
         )
         return response
 
     async def delete_message(self, user: CurrentUser, message_id: str) -> None:
-        """Remove the message and its images, now.
+        """Delete the message's text and images, now, and leave a tombstone.
 
-        Not left to the sweep, as images under a deleted *channel* are. The sweep
-        runs only on an upload and only after an hour, and someone deleting one
-        message, a moderator above all, means that image and expects it gone. Its
-        URL is public to anyone who has it.
+        The row stays, with no text, `deleted_at` set and a new `change_seq`,
+        so a client catching up from an older number is told it went. History
+        leaves it out. The tombstone purge (Phase 26 A6) removes it later.
+
+        The images are not left to the sweep, as images under a deleted
+        *channel* are. The sweep runs only on an upload and only after an hour,
+        and someone deleting one message, a moderator above all, means that
+        image and expects it gone. Its URL is public to anyone who has it.
         """
         async with self.db.begin():
             message = await self._visible_message(user, message_id)
@@ -201,12 +288,19 @@ class MessageService(BaseService):
                 .returning(Attachment.key)
             )
             keys = list(keys.scalars().all())
-            await self.db.delete(message)
+            message.content = ""
+            message.deleted_at = datetime.now(timezone.utc)
+            message.change_seq = await self._next_change_seq(message)
+            seq, change_seq = message.seq, message.change_seq
 
         await delete_quietly(keys)
         await realtime_publisher.publish(
             events.message_deleted(
-                actor_id=user.id, channel_id=channel_id, message_id=message_id
+                actor_id=user.id,
+                channel_id=channel_id,
+                message_id=message_id,
+                seq=seq,
+                change_seq=change_seq,
             )
         )
 
@@ -235,6 +329,13 @@ class MessageService(BaseService):
             raise ForbiddenException(
                 "You can only delete messages from people below you in this guild"
             )
+
+
+def _change_seq(message: Message) -> int:
+    """A row a gateway from before A3 inserted has no `change_seq` yet. It was
+    never changed, so its creation number is its latest. Goes away with the
+    A3b contract migration."""
+    return message.change_seq if message.change_seq is not None else message.seq
 
 
 def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:
