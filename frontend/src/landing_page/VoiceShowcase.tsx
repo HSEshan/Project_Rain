@@ -3,7 +3,7 @@ import Reveal from "./Reveal";
 
 const POINTS = [
   "One upstream per person, however many are listening",
-  "Audio-only grant enforced server side, not just in the client",
+  "Microphone and camera only, enforced in the join token, so even a modified client cannot share its screen",
   "Presence driven by signed webhooks, so a dropped connection clears itself",
   "TCP fallback for networks that block UDP",
 ];
@@ -36,11 +36,8 @@ export default function VoiceShowcase() {
     <section id="voice" className="mx-auto max-w-6xl px-5 py-24 sm:px-8">
       <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
         <Reveal>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-rain-300">
-            Voice
-          </p>
-          <h2 className="mt-4 text-balance text-3xl font-bold text-white sm:text-4xl">
-            Group voice on a self-hosted SFU
+          <h2 className=" text-balance text-3xl font-bold text-white sm:text-4xl">
+            Voice and video on a self-hosted SFU
           </h2>
           <p className="mt-5 text-pretty leading-relaxed text-ink-300">
             Every participant sends one stream up and receives one per speaker,
@@ -63,7 +60,10 @@ export default function VoiceShowcase() {
         </Reveal>
 
         <Reveal delay={140}>
-          <div className="gradient-border rounded-2xl bg-ink-900/80 p-6 shadow-lift sm:p-8">
+          <figure>
+          {/* A drawing, not a screenshot: these people and this call are made
+              up, so it says so underneath. */}
+          <div aria-hidden className="gradient-border rounded-2xl bg-ink-900/80 p-6 shadow-lift sm:p-8">
             <div className="mb-6 flex items-center gap-2">
               <FiVolume2 className="text-emerald-400" size={16} />
               <span className="text-sm font-medium text-white">
@@ -114,6 +114,10 @@ export default function VoiceShowcase() {
               </span>
             </div>
           </div>
+          <figcaption className="mt-3 text-center text-xs text-ink-300">
+            Illustration. The demo guild's voice channels are the real thing.
+          </figcaption>
+          </figure>
         </Reveal>
       </div>
     </section>

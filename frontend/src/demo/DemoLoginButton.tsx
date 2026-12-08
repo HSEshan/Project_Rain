@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiPlay } from "react-icons/fi";
 import { Button, type ButtonProps } from "../shared/Button";
 import { useAuth } from "../auth/AuthContext";
-import { resetAllStores } from "../shared/resetStores";
 import { useTourStore } from "../tour/tourStore";
-import { getDemoStatus, postDemoLogin } from "./apiClient";
+import { postDemoLogin } from "./apiClient";
+import { useDemoStatus } from "./useDemoStatus";
+import { errorText } from "../shared/errors";
 
 /**
  * One click into a working account, for someone who is not going to sign up.
@@ -20,28 +21,22 @@ export default function DemoLoginButton({
   variant = "secondary",
   full,
 }: Pick<ButtonProps, "size" | "variant" | "full">) {
-  const [available, setAvailable] = useState(false);
+  const status = useDemoStatus();
+  const available = status?.enabled ?? false;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { login } = useAuth();
   const navigate = useNavigate();
   const startTour = useTourStore((state) => state.start);
 
-  useEffect(() => {
-    let cancelled = false;
-    getDemoStatus().then((status) => {
-      if (!cancelled) setAvailable(status.enabled);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const handleClick = async () => {
     setLoading(true);
     setError("");
     try {
       const session = await postDemoLogin();
+      // Loaded here, not at the top: it pulls in every store in the app, and
+      // the landing page that renders this button needs none of them.
+      const { resetAllStores } = await import("../shared/resetStores");
       // The visitor may already be signed in as themselves in this tab; the
       // stores are per-account and would otherwise leak across the switch.
       resetAllStores();
@@ -49,11 +44,22 @@ export default function DemoLoginButton({
       startTour();
       navigate("/home");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the demo");
+      setError(errorText(err, "Could not start the demo. Try again."));
       setLoading(false);
     }
   };
 
+  // Not known yet: hold the button's space so the row does not jump when the
+  // answer arrives, which on this page is after first paint.
+  if (!status) {
+    return (
+      <div aria-hidden className={`invisible ${full ? "w-full" : ""}`}>
+        <Button variant={variant} size={size} full={full} icon={<FiPlay />} tabIndex={-1}>
+          Try the demo
+        </Button>
+      </div>
+    );
+  }
   if (!available) return null;
 
   return (
@@ -69,7 +75,7 @@ export default function DemoLoginButton({
         {loading ? "Preparing demo" : "Try the demo"}
       </Button>
       {error && (
-        <p role="alert" className="mt-2 text-xs text-red-300">
+        <p role="alert" className="mt-2 max-w-xs text-xs text-red-300">
           {error}
         </p>
       )}

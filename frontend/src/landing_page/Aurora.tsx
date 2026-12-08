@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Renderer, Program, Mesh, Color, Triangle } from "ogl";
 
-// source: https://reactbits.dev/backgrounds/aurora
+// Adapted from https://reactbits.dev/backgrounds/aurora
 
 const VERT = `#version 300 es
 in vec2 position;
@@ -117,9 +117,15 @@ interface AuroraProps {
   speed?: number;
 }
 
+/**
+ * The hero's moving light. Costs: a WebGL context and a full-screen shader
+ * every frame, which measured about a fifth of a slow phone's main thread. So
+ * it starts after the page has painted, draws only while on screen and while
+ * the tab is visible, and under prefers-reduced-motion draws one still frame.
+ */
 export default function Aurora(props: AuroraProps) {
   const {
-    colorStops = ["#5227FF", "#7cff67", "#5227FF"],
+    colorStops = ["#22D3EE", "#818CF8", "#22D3EE"],
     amplitude = 1.0,
     blend = 0.5,
   } = props;
@@ -132,92 +138,136 @@ export default function Aurora(props: AuroraProps) {
     const ctn = ctnDom.current;
     if (!ctn) return;
 
-    const renderer = new Renderer({
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: true,
-    });
-    const gl = renderer.gl;
-    gl.clearColor(0, 0, 0, 0);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.canvas.style.backgroundColor = "transparent";
+    let disposed = false;
+    let teardown = () => {};
 
-    let program: Program | undefined = undefined;
+    const start = () => {
+      if (disposed) return;
+      // No geometry edges to smooth, and the result is a blur: antialiasing
+      // and a high-DPI buffer would cost fill rate for nothing.
+      const renderer = new Renderer({
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        dpr: 1,
+      });
+      const gl = renderer.gl;
+      gl.clearColor(0, 0, 0, 0);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const canvas = gl.canvas as HTMLCanvasElement;
+      canvas.style.backgroundColor = "transparent";
+      canvas.style.opacity = "0";
+      canvas.style.transition = "opacity 600ms ease-out";
 
-    function resize() {
-      if (!ctn) return;
-      const width = ctn.offsetWidth;
-      const height = ctn.offsetHeight;
-      renderer.setSize(width, height);
-      if (program) {
+      const geometry = new Triangle(gl);
+      if (geometry.attributes.uv) delete geometry.attributes.uv;
+
+      const toRgb = (stops: string[]) =>
+        stops.map((hex) => {
+          const c = new Color(hex);
+          return [c.r, c.g, c.b];
+        });
+      // Converted when the stops change, not every frame
+      let stopsSource = propsRef.current.colorStops ?? colorStops;
+      const program = new Program(gl, {
+        vertex: VERT,
+        fragment: FRAG,
+        uniforms: {
+          uTime: { value: 0 },
+          uAmplitude: { value: amplitude },
+          uColorStops: { value: toRgb(stopsSource) },
+          uResolution: { value: [ctn.offsetWidth, ctn.offsetHeight] },
+          uBlend: { value: blend },
+        },
+      });
+      const mesh = new Mesh(gl, { geometry, program });
+
+      const resize = () => {
+        const width = ctn.offsetWidth;
+        const height = ctn.offsetHeight;
+        renderer.setSize(width, height);
         program.uniforms.uResolution.value = [width, height];
-      }
-    }
-    window.addEventListener("resize", resize);
-    // The window listener alone is not enough: when this canvas is positioned
-    // inside a container that has no width yet at effect time, the first
-    // measurement is 0 and nothing ever re-measures it. Observing the
-    // container catches that first layout, and any later size change that is
-    // not a window resize.
-    const observer = new ResizeObserver(() => resize());
-    observer.observe(ctn);
+        if (!running) draw(performance.now());
+      };
+      // The window listener alone is not enough: the container can have no
+      // width yet at effect time, and nothing would ever re-measure it.
+      const resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(ctn);
 
-    const geometry = new Triangle(gl);
-    if (geometry.attributes.uv) {
-      delete geometry.attributes.uv;
-    }
-
-    const colorStopsArray = colorStops.map((hex) => {
-      const c = new Color(hex);
-      return [c.r, c.g, c.b];
-    });
-
-    program = new Program(gl, {
-      vertex: VERT,
-      fragment: FRAG,
-      uniforms: {
-        uTime: { value: 0 },
-        uAmplitude: { value: amplitude },
-        uColorStops: { value: colorStopsArray },
-        uResolution: { value: [ctn.offsetWidth, ctn.offsetHeight] },
-        uBlend: { value: blend },
-      },
-    });
-
-    const mesh = new Mesh(gl, { geometry, program });
-    ctn.appendChild(gl.canvas);
-
-    let animateId = 0;
-    const update = (t: number) => {
-      animateId = requestAnimationFrame(update);
-      const { time = t * 0.01, speed = 1.0 } = propsRef.current;
-      if (program) {
+      const draw = (t: number) => {
+        const { time = t * 0.01, speed = 1.0 } = propsRef.current;
         program.uniforms.uTime.value = time * speed * 0.1;
         program.uniforms.uAmplitude.value = propsRef.current.amplitude ?? 1.0;
         program.uniforms.uBlend.value = propsRef.current.blend ?? blend;
         const stops = propsRef.current.colorStops ?? colorStops;
-        program.uniforms.uColorStops.value = stops.map((hex: string) => {
-          const c = new Color(hex);
-          return [c.r, c.g, c.b];
-        });
+        if (stops !== stopsSource) {
+          stopsSource = stops;
+          program.uniforms.uColorStops.value = toRgb(stops);
+        }
         renderer.render({ scene: mesh });
-      }
-    };
-    animateId = requestAnimationFrame(update);
+      };
 
-    resize();
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let onScreen = true;
+      let running = false;
+      let frame = 0;
+      const loop = (t: number) => {
+        frame = requestAnimationFrame(loop);
+        draw(t);
+      };
+      const update = () => {
+        const should =
+          onScreen && document.visibilityState === "visible" && !still.matches;
+        if (should && !running) {
+          running = true;
+          frame = requestAnimationFrame(loop);
+        } else if (!should && running) {
+          running = false;
+          cancelAnimationFrame(frame);
+        }
+      };
+      const intersection = new IntersectionObserver(([entry]) => {
+        onScreen = entry.isIntersecting;
+        update();
+      });
+      intersection.observe(ctn);
+      document.addEventListener("visibilitychange", update);
+      still.addEventListener("change", update);
+
+      ctn.appendChild(canvas);
+      resize();
+      draw(performance.now()); // one frame now, so reduced motion still gets the light
+      requestAnimationFrame(() => (canvas.style.opacity = "1"));
+      update();
+
+      teardown = () => {
+        running = false;
+        cancelAnimationFrame(frame);
+        resizeObserver.disconnect();
+        intersection.disconnect();
+        document.removeEventListener("visibilitychange", update);
+        still.removeEventListener("change", update);
+        if (canvas.parentNode === ctn) ctn.removeChild(canvas);
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      };
+    };
+
+    // After the page has painted and settled: creating the context and
+    // compiling the shader is the heaviest work on this page, and the
+    // headline should not wait for decoration.
+    const idle = window.requestIdleCallback
+      ? window.requestIdleCallback(start, { timeout: 1500 })
+      : window.setTimeout(start, 300);
 
     return () => {
-      cancelAnimationFrame(animateId);
-      window.removeEventListener("resize", resize);
-      observer.disconnect();
-      if (ctn && gl.canvas.parentNode === ctn) {
-        ctn.removeChild(gl.canvas);
-      }
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      disposed = true;
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle);
+      else window.clearTimeout(idle);
+      teardown();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [amplitude]);
 
-  return <div ref={ctnDom} className="w-full h-full" />;
+  return <div ref={ctnDom} className="h-full w-full" />;
 }

@@ -1,82 +1,32 @@
-import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
-import { MessageLayout } from "./messages/MessageLayout";
-import { DMView } from "./messages/DMView";
-import { GuildLayout } from "./guild/GuildLayout";
-import GuildsHome from "./guild/GuildsHome";
-import GuildChannelView from "./guild/GuildChannelView";
-import GuildIndex from "./guild/GuildIndex";
-
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import AuthPage from "./auth/AuthPage";
 import RequireAuth from "./auth/RequireAuth";
 import { AuthProvider } from "./auth/AuthContext";
-import { WebSocketProvider } from "./utils/WebsocketProvider";
-import { Sidebar } from "./sidebar/Sidebar";
-import AppInitializer from "./utils/AppInitializer";
 import LandingPage from "./landing_page/LandingPage";
-import HomePage from "./home/HomePage";
-import FriendsPage from "./friends/FriendsPage";
-import AddFriendModal from "./friends/AddFriendModal";
-import GuildCreateModal from "./guild/GuildCreateModal";
-import GuildChannelCreateModal from "./guild/GuildChannelCreateModal";
-import GuildInviteModal from "./guild/GuildInviteModal";
-import GuildSettingsModal from "./guild/GuildSettingsModal";
 import InvitePage from "./guild/InvitePage";
-import GuildInviteInboxModal from "./guild/GuildInviteInboxModal";
-import TourOverlay from "./tour/TourOverlay";
-import GroupDMCreateModal from "./messages/GroupDMCreateModal";
-import ProfileCard from "./profile/ProfileCard";
-import SessionWatch from "./auth/SessionWatch";
-import CallDock from "./voice/CallDock";
-import IncomingCallBanner from "./voice/IncomingCallBanner";
 
-function MainLayout() {
-  return (
-    <div className="flex h-[100dvh] overflow-hidden bg-ink-950 text-ink-100">
-      <AppInitializer />
-      <WebSocketProvider>
-        {/* Inside the provider because it disconnects the socket, and inside
-            the router because it navigates. */}
-        <SessionWatch />
-        <Sidebar />
+// One dynamic import shared by every signed-in route, so they resolve to a
+// single chunk that loads once.
+const signedIn = () => import("./signedIn");
+const MainLayout = lazy(() => signedIn().then((m) => ({ default: m.MainLayout })));
+const MessageLayout = lazy(() => signedIn().then((m) => ({ default: m.MessageLayout })));
+const DMView = lazy(() => signedIn().then((m) => ({ default: m.DMView })));
+const GuildLayout = lazy(() => signedIn().then((m) => ({ default: m.GuildLayout })));
+const GuildsHome = lazy(() => signedIn().then((m) => ({ default: m.GuildsHome })));
+const GuildChannelView = lazy(() => signedIn().then((m) => ({ default: m.GuildChannelView })));
+const GuildIndex = lazy(() => signedIn().then((m) => ({ default: m.GuildIndex })));
+const HomePage = lazy(() => signedIn().then((m) => ({ default: m.HomePage })));
+const FriendsPage = lazy(() => signedIn().then((m) => ({ default: m.FriendsPage })));
 
-        {/* The rail is a fixed bottom bar below `lg`, so it is out of flow and
-            the content needs its own room at the bottom. */}
-        <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">
-          <div className="flex min-h-0 min-w-0 flex-1">
-            <Outlet />
-          </div>
-          {/* Under every route, so a call can be muted or ended from anywhere,
-              not only from the page that started it. */}
-          <CallDock />
-        </div>
-
-        {/* Single mount point: every modal is driven by store state, so any
-            component can open one without mounting its own copy. */}
-        <AddFriendModal />
-        <GuildCreateModal />
-        <GuildChannelCreateModal />
-        <GuildInviteModal />
-        <GuildSettingsModal />
-        <GuildInviteInboxModal />
-        <GroupDMCreateModal />
-        {/* Opened from anywhere a username appears, so it mounts with the
-            other modals rather than inside any one view. */}
-        <ProfileCard />
-        {/* A call ringing for you, over whatever page you are on. */}
-        <IncomingCallBanner />
-
-        {/* Above the modals: it spotlights the app chrome, so it has to be
-            able to dim anything that is already open. */}
-        <TourOverlay />
-      </WebSocketProvider>
-    </div>
-  );
-}
+/** While the signed-in chunk arrives: the app's own background, no spinner. */
+const Loading = () => <div className="h-[100dvh] bg-ink-950" aria-busy="true" />;
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<AuthPage />} />
@@ -106,6 +56,7 @@ export default function App() {
             </Route>
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

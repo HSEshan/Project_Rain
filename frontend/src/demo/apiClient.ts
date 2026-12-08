@@ -1,8 +1,9 @@
-import { AxiosError } from "axios";
 import apiClient from "../utils/apiClientBase";
 
 export type DemoStatus = {
   enabled: boolean;
+  /** False when the API did not answer at all, as opposed to answering "no demo". */
+  reachable: boolean;
   username?: string | null;
   notice?: string | null;
 };
@@ -15,30 +16,26 @@ export type DemoSession = {
 };
 
 /**
- * Whether this deployment offers a demo account.
+ * Whether this deployment offers a demo account, and whether the API answered.
  *
  * Asked before the button is rendered, so a private deployment shows nothing
- * rather than a control that fails when clicked. A network failure is treated
- * as "not available" for the same reason.
+ * rather than a control that fails when clicked. The landing page's status
+ * pill reads `reachable` from the same request, so it states what it saw.
  */
 export const getDemoStatus = async (): Promise<DemoStatus> => {
   try {
-    const res = await apiClient.get<DemoStatus>("/demo/status");
-    return res.data;
+    const res = await apiClient.get<Omit<DemoStatus, "reachable">>("/demo/status");
+    return { ...res.data, reachable: true };
   } catch {
-    return { enabled: false };
+    return { enabled: false, reachable: false };
   }
 };
 
-/** Reset the shared demo account and return a token for it. */
+/**
+ * Reset the shared demo account and return a token for it. Throws the request's
+ * own error, so `errorText` can word a 429 or a 503 from the server's detail.
+ */
 export const postDemoLogin = async (): Promise<DemoSession> => {
-  try {
-    const res = await apiClient.post<DemoSession>("/demo/login");
-    return res.data;
-  } catch (err: unknown) {
-    if (err instanceof AxiosError && err.response?.status === 503) {
-      throw new Error("The demo is not enabled on this server");
-    }
-    throw new Error("Could not start the demo. Please try again.");
-  }
+  const res = await apiClient.post<DemoSession>("/demo/login");
+  return res.data;
 };

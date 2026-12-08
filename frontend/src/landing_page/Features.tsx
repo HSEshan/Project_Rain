@@ -1,73 +1,73 @@
-import {
-  FiMessageSquare,
-  FiUsers,
-  FiMic,
-  FiZap,
-  FiLayers,
-  FiShield,
-} from "react-icons/fi";
 import Reveal from "./Reveal";
 
-const FEATURES = [
+/**
+ * What a signed-in person can do, grouped the way the app is. Plain text on
+ * purpose: this used to be six identical cards with an icon tile each, and it
+ * had fallen three months behind the product. Update it when a feature ships;
+ * the demo account is where a reader checks it.
+ */
+const GROUPS = [
   {
-    icon: FiMessageSquare,
-    title: "Direct messages",
-    body: "Friend requests, accepts, and a DM channel that exists the moment the request is accepted, with no refresh or reconnect.",
+    title: "Conversations",
+    items: [
+      "Friends, direct messages and group DMs of up to ten",
+      "Unread counts that follow you across tabs and devices",
+      "Edit and delete, image attachments, paste a screenshot to send it",
+    ],
   },
   {
-    icon: FiUsers,
-    title: "Guilds and channels",
-    body: "Create a guild, get text and voice channels, and invite people by username or from your friends list. Members appear live.",
+    title: "Guilds",
+    items: [
+      "Text and voice channels, invites by name or by link",
+      "Owner, admin, moderator and member, each allowed one clear set of things",
+      "Bans, ownership transfer, and a member list that updates live",
+    ],
   },
   {
-    icon: FiMic,
-    title: "Group voice on an SFU",
-    body: "Self-hosted LiveKit. Media is WebRTC over UDP straight to the server, so each participant sends one stream up regardless of room size.",
+    title: "Calls",
+    items: [
+      "Voice and camera video in guild channels, DMs and groups",
+      "Incoming calls ring on every page, with a speaking indicator",
+      "Per-person volume that stays on your device",
+    ],
   },
   {
-    icon: FiZap,
-    title: "Realtime everywhere",
-    body: "Every mutation publishes onto Redis streams and fans out over gRPC. Joining a channel mid-session starts delivering right away.",
-  },
-  {
-    icon: FiLayers,
-    title: "Many tabs, one account",
-    body: "Sockets are tracked per connection rather than per user, so a second tab does not disconnect the first.",
-  },
-  {
-    icon: FiShield,
-    title: "Presence that self-heals",
-    body: "The SFU owns the voice roster through signed webhooks, so a refresh, a crash or a closed laptop clears you from the channel.",
+    title: "Underneath",
+    items: [
+      "Every change reaches other screens live, with no refresh",
+      "A second tab never disconnects the first; a reconnect resyncs",
+      "Sessions renew quietly, and stolen refresh tokens are detected",
+    ],
   },
 ];
 
 export default function Features() {
   return (
     <section id="features" className="relative mx-auto max-w-6xl px-5 py-24 sm:px-8">
-      <Reveal className="mx-auto max-w-2xl text-center">
+      <Reveal className="max-w-2xl">
         <h2 className="text-balance text-3xl font-bold text-white sm:text-4xl">
           What it does today
         </h2>
         <p className="mt-4 text-pretty text-ink-300">
-          Most of the work sits behind the message list, in what reaches
-          everyone else's screen when something changes.
+          All of it is in the demo account. Most of the work sits behind the
+          message list, in what reaches everyone else's screen when something
+          changes.
         </p>
       </Reveal>
 
-      <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURES.map((feature, i) => (
-          <Reveal key={feature.title} delay={([0, 70, 140] as const)[i % 3]}>
-            <article className="group h-full rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 transition-colors duration-300 hover:border-rain-400/30 hover:bg-white/[0.04]">
-              <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-br from-rain-400/20 to-iris-400/10 text-rain-300 transition-colors group-hover:text-rain-200">
-                <feature.icon size={19} />
-              </div>
-              <h3 className="text-[17px] font-semibold text-white">
-                {feature.title}
-              </h3>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-300">
-                {feature.body}
-              </p>
-            </article>
+      <div className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2">
+        {GROUPS.map((group, i) => (
+          <Reveal key={group.title} delay={([0, 70] as const)[i % 2]}>
+            <h3 className="border-t border-white/10 pt-4 text-[17px] font-semibold text-white">
+              {group.title}
+            </h3>
+            <ul className="mt-3 space-y-2">
+              {group.items.map((item) => (
+                <li key={item} className="text-pretty text-[15px] leading-relaxed text-ink-300">
+                  {item}
+                </li>
+              ))}
+            </ul>
           </Reveal>
         ))}
       </div>

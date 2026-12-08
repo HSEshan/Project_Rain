@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiMenu, FiX } from "react-icons/fi";
 import { Button } from "../shared/Button";
+import DemoLoginButton from "../demo/DemoLoginButton";
 import Logo from "./Logo";
 
 const LINKS = [
@@ -41,7 +42,7 @@ export default function LandingNav() {
             <a
               key={link.href}
               href={link.href}
-              className="rounded-lg px-3.5 py-2 text-sm text-ink-100 transition-colors hover:text-white"
+              className="inline-flex h-10 items-center rounded-lg px-3.5 text-sm text-ink-100 transition-colors hover:bg-white/[0.05] hover:text-white"
             >
               {link.label}
             </a>
@@ -49,11 +50,10 @@ export default function LandingNav() {
         </div>
 
         <div className="hidden items-center gap-2 md:flex">
-          <Button to="/login" variant="ghost" size="sm">
+          {/* One way in for people with an account. The demo is the hero's
+              main action, so the bar does not repeat it. */}
+          <Button to="/login" variant="secondary" size="sm">
             Sign in
-          </Button>
-          <Button to="/login" variant="primary" size="sm">
-            Get started
           </Button>
         </div>
 
@@ -79,9 +79,12 @@ export default function LandingNav() {
               {link.label}
             </a>
           ))}
-          <Button to="/login" variant="primary" full className="mt-3">
-            Get started
-          </Button>
+          <div className="mt-3 space-y-2">
+            <DemoLoginButton variant="primary" size="md" full />
+            <Button to="/login" variant="secondary" full>
+              Sign in
+            </Button>
+          </div>
         </div>
       )}
     </header>

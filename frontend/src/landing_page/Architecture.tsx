@@ -12,7 +12,7 @@ const PIPELINE = [
     step: "02",
     title: "Persist and publish",
     detail: "Postgres, XADD",
-    body: "The message is stored, then written to one of 16 Redis stream shards.",
+    body: "The message is stored, then appended to a Redis stream chosen by hashing its channel, so one channel stays in order.",
   },
   {
     step: "03",
@@ -42,10 +42,7 @@ export default function Architecture() {
     >
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <Reveal className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-rain-300">
-            Architecture
-          </p>
-          <h2 className="mt-4 text-balance text-3xl font-bold text-white sm:text-4xl">
+          <h2 className=" text-balance text-3xl font-bold text-white sm:text-4xl">
             How a message reaches everyone else
           </h2>
           <p className="mt-4 text-pretty text-ink-300">

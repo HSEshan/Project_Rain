@@ -1,18 +1,20 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FiArrowLeft, FiCheck } from "react-icons/fi";
 import Logo from "../landing_page/Logo";
 import LoginForm from "./LoginForm";
 import SignupForm from "./SignupForm";
 
 const SELLING_POINTS = [
-  "Direct messages and friends, live without a refresh",
-  "Guilds with text and voice channels",
-  "Group voice on a self-hosted SFU",
+  "Direct and group messages, live without a refresh",
+  "Guilds with text and voice channels, roles and invite links",
+  "Voice and video calls on a self-hosted SFU",
 ];
 
 export default function AuthPage() {
-  const [isLogin, setIsLogin] = useState(true);
+  // "Create an account" on the landing page links here with ?mode=signup
+  const [params] = useSearchParams();
+  const [isLogin, setIsLogin] = useState(params.get("mode") !== "signup");
 
   return (
     <div className="flex min-h-screen bg-ink-950">
