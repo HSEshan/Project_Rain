@@ -40,6 +40,7 @@ from libs.db.models import (
     RefreshToken,
     User,
 )
+from libs.db.sequence import allocate_seqs
 from libs.db.session import create_engine, create_session_factory
 
 __all__ = [
@@ -50,6 +51,7 @@ __all__ = [
     "DIRECT_CHANNEL_TYPES",
     "MAX_GROUP_DM_MEMBERS",
     "Base",
+    "allocate_seqs",
     "Channel",
     "ChannelMember",
     "ChannelType",

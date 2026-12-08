@@ -192,6 +192,16 @@ class FakeSavepoint:
         return False
 
 
+class CounterResult:
+    """What the sequence counter's `UPDATE ... RETURNING last_seq` returns.
+
+    A fixed number: these tests are about which rows survive, and numbering is
+    covered against real Postgres by `tests/e2e/seq_probe.py`."""
+
+    def scalar_one_or_none(self):
+        return 1000
+
+
 class FlakySession:
     """Fails any insert containing the poisoned channel, like a foreign key."""
 
@@ -203,6 +213,8 @@ class FlakySession:
         return FakeSavepoint()
 
     async def execute(self, _statement, rows=None):
+        if rows is None:
+            return CounterResult()
         if any(row["channel_id"] == self.poison for row in rows):
             raise IntegrityError("insert", {}, Exception("fk"))
         self.stored.extend(row["id"] for row in rows)
@@ -220,19 +232,20 @@ class InsertIsolation(unittest.TestCase):
         self.assertEqual(kept, good)
         self.assertEqual(session.stored, [e.event_id for e in good])
 
-    def test_a_clean_batch_is_one_statement(self):
+    def test_a_clean_batch_is_one_insert(self):
         events = [build_client_event(frame(), SENDER) for _ in range(3)]
         session = FlakySession(str(uuid4()))
-        calls = []
+        inserts = []
         original = session.execute
 
         async def counting(statement, rows=None):
-            calls.append(rows)
-            await original(statement, rows)
+            if rows is not None:
+                inserts.append(rows)
+            return await original(statement, rows)
 
         session.execute = counting
         asyncio.run(MessageEventDispatcher().dispatch_events(session, events))
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(inserts), 1)
 
     def test_nothing_to_insert_does_not_touch_the_database(self):
         session = FlakySession(str(uuid4()))

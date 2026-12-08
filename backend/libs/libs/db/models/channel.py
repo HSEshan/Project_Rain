@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
-from sqlalchemy import UUID, DateTime
+from sqlalchemy import UUID, BigInteger, DateTime
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy import ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -58,6 +58,11 @@ class Channel(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp
+    )
+    # The highest message sequence number handed out in this channel. Only ever
+    # moved by `libs.db.sequence.allocate_seqs`, never written directly.
+    last_seq: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
     )
 
 

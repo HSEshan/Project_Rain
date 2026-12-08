@@ -121,6 +121,36 @@ def psql(statement: str) -> bool:
     return True
 
 
+def insert_messages(channel_id: str, sender_id: str, rows: str) -> bool:
+    """Insert messages the way the app does: numbered from the channel's
+    counter, in the same statement, so a fixture never leaves a gap or a
+    duplicate in `seq`. `rows` is a SELECT of `(id, content, created_at)`;
+    the rows are numbered in `(created_at, id)` order."""
+    return psql(
+        f"""
+        WITH new_rows AS ({rows}),
+        numbered AS (
+            SELECT *, row_number() OVER (ORDER BY created_at, id) AS n FROM new_rows
+        ),
+        counter AS (
+            UPDATE channels SET last_seq = last_seq + (SELECT count(*) FROM new_rows)
+            WHERE id = '{channel_id}' RETURNING last_seq
+        )
+        INSERT INTO messages (id, sender_id, channel_id, content, created_at, seq)
+        SELECT numbered.id, '{sender_id}', '{channel_id}', numbered.content,
+               numbered.created_at,
+               counter.last_seq - (SELECT count(*) FROM new_rows) + numbered.n
+        FROM numbered, counter
+        """
+    )
+
+
+def one_message(content: str, message_id: str = "") -> str:
+    """`rows` for `insert_messages`: a single message stamped now."""
+    id_sql = f"'{message_id}'::uuid" if message_id else "gen_random_uuid()"
+    return f"SELECT {id_sql} AS id, '{content}'::text AS content, now() AS created_at"
+
+
 def run_probe(script_name: str, ctx: dict, label: str):
     """Websocket clients live in the gateway container: it has `websockets` and
     sits on the compose network."""
@@ -1316,10 +1346,7 @@ status, body = call("DELETE", f"/channels/{doomed['id']}", token=outsider["token
 check("a non-member cannot delete a channel (404)", status == 404, f"{status} {body}")
 check(
     "a channel with a message in it can be deleted",
-    psql(
-        "INSERT INTO messages (id, sender_id, channel_id, content, created_at) VALUES "
-        f"(gen_random_uuid(), '{owner['id']}', '{doomed['id']}', 'bye', now())"
-    ),
+    insert_messages(doomed["id"], owner["id"], one_message("bye")),
 )
 status, body = call("DELETE", f"/channels/{doomed['id']}", token=admin["token"])
 check("an admin can delete a channel", status == 204, f"{status} {body}")
@@ -1372,10 +1399,7 @@ rg_channel_ids = [c["id"] for c in rg_channels or [] if c.get("guild_id") == rg]
 check("the guild still has channels to delete", len(rg_channel_ids) == 2, str(rg_channel_ids))
 check(
     "a guild with a message in it can be deleted",
-    psql(
-        "INSERT INTO messages (id, sender_id, channel_id, content, created_at) VALUES "
-        f"(gen_random_uuid(), '{owner['id']}', '{rg_channel_ids[0]}', 'bye', now())"
-    ),
+    insert_messages(rg_channel_ids[0], owner["id"], one_message("bye")),
 )
 call(
     "POST",
@@ -1419,10 +1443,7 @@ mc = [c for c in me_channels if c.get("guild_id") == mg and c["type"] == "guild_
 
 def seed_message(author, text="hello", channel=None):
     message_id = str(uuid.uuid4())
-    psql(
-        "INSERT INTO messages (id, sender_id, channel_id, content, created_at) VALUES "
-        f"('{message_id}', '{author['id']}', '{channel or mc}', '{text}', now())"
-    )
+    insert_messages(channel or mc, author["id"], one_message(text, message_id))
     return message_id
 
 
@@ -1434,13 +1455,14 @@ def in_history(message_id, reader, channel=None):
 print("== message history pages ==")
 # 120 rows a second apart, plus 3 stamped the same instant so a page boundary
 # can fall inside a tie. One statement; the e2e suite already writes the dev DB.
-psql(
-    "INSERT INTO messages (id, sender_id, channel_id, content, created_at) "
-    f"SELECT gen_random_uuid(), '{me_member['id']}', '{mc}', 'page ' || i, "
-    "timestamptz '2020-01-01' + i * interval '1 second' FROM generate_series(1, 120) i; "
-    "INSERT INTO messages (id, sender_id, channel_id, content, created_at) "
-    f"SELECT gen_random_uuid(), '{me_member['id']}', '{mc}', 'tie ' || i, "
-    "timestamptz '2020-01-01' FROM generate_series(1, 3) i"
+insert_messages(
+    mc,
+    me_member["id"],
+    "SELECT gen_random_uuid() AS id, 'page ' || i AS content, "
+    "timestamptz '2020-01-01' + i * interval '1 second' AS created_at "
+    "FROM generate_series(1, 120) i "
+    "UNION ALL SELECT gen_random_uuid(), 'tie ' || i, timestamptz '2020-01-01' "
+    "FROM generate_series(1, 3) i",
 )
 _, everything = call("GET", f"/messages/{mc}", token=me_member["token"])
 pages, cursor, page_status = [], None, 200
@@ -1950,10 +1972,7 @@ _, ws_accepted = call(
     token=ws_bob["token"],
 )
 # The probe's duplicate-key attempt needs a row to collide with
-psql(
-    "INSERT INTO messages (id, sender_id, channel_id, content, created_at) VALUES "
-    f"(gen_random_uuid(), '{ws_alice['id']}', '{ws_accepted['dm_channel_id']}', 'seed', now())"
-)
+insert_messages(ws_accepted["dm_channel_id"], ws_alice["id"], one_message("seed"))
 run_probe(
     "ws_abuse_probe.py",
     {
@@ -1964,6 +1983,31 @@ run_probe(
         "max_message_length": 4000,
     },
     "websocket abuse probe",
+)
+
+print("== message sequence numbers ==")
+run_probe(
+    "seq_probe.py",
+    {"channel_id": ws_accepted["dm_channel_id"], "sender_id": ws_alice["id"]},
+    "sequence number probe",
+)
+# Everything above wrote messages through the socket, the demo seeder or the
+# SQL fixture helper. All of them must have numbered their rows, and no
+# counter may sit below a number already used (the next writer would collide).
+check(
+    "every message has a sequence number",
+    psql(
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM messages WHERE seq IS NULL) "
+        "THEN RAISE EXCEPTION 'unnumbered messages'; END IF; END $$"
+    ),
+)
+check(
+    "no channel's counter is below a number it has handed out",
+    psql(
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM channels c WHERE c.last_seq < "
+        "(SELECT coalesce(max(seq), 0) FROM messages WHERE channel_id = c.id)) "
+        "THEN RAISE EXCEPTION 'counter behind'; END IF; END $$"
+    ),
 )
 
 print("== realtime events from rest mutations ==")

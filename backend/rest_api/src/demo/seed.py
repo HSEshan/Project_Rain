@@ -25,6 +25,7 @@ import structlog
 from libs.db import (
     Channel,
     ChannelMember,
+    allocate_seqs,
     ChannelType,
     FriendRequest,
     Friendship,
@@ -524,6 +525,17 @@ async def _seed_messages(
         channel = await _ensure_dm_channel(db, demo_user.id, companion.id)
         dm_channel_ids.append(channel.id)
         messages.extend(build(channel.id, scripted))
+
+    # Numbered in time order, which is the order the script reads in. The
+    # counters carry on from before the wipe rather than restarting at 1: a
+    # number once handed out is never reused.
+    messages.sort(key=lambda m: (str(m.channel_id), m.created_at))
+    # A DM channel created above may only be pending; the counter it holds
+    # has to exist in the database before it can be moved
+    await db.flush()
+    seqs = await allocate_seqs(db, [m.channel_id for m in messages])
+    for message in messages:
+        message.seq = seqs[str(message.channel_id)].pop(0)
 
     db.add_all(messages)
     await db.flush()

@@ -1,7 +1,7 @@
 from typing import List
 
 import structlog
-from libs.db import Attachment, ChannelMember, Message
+from libs.db import Attachment, ChannelMember, Message, allocate_seqs
 from libs.event.schema import Event
 from libs.media import media_url
 from sqlalchemy import insert, select, update
@@ -14,7 +14,7 @@ logger = structlog.get_logger()
 # with ATTACHMENTS_KEY before the event is published. Clients never see it.
 ATTACHMENT_IDS_KEY = "attachment_ids"
 # What recipients get: the attachments that were actually claimed, as the same
-# objects `GET /messages/{channel_id}` returns.
+# objects message history returns.
 ATTACHMENTS_KEY = "attachments"
 
 
@@ -53,17 +53,28 @@ class MessageEventDispatcher:
         return allowed
 
     async def _insert(self, session: AsyncSession, events: List[Event]) -> None:
+        """Number and insert `events`. Always called inside a savepoint.
+
+        The numbers are taken here, not by the caller, so that they sit in the
+        same savepoint as the rows: when one row fails and its savepoint rolls
+        back, its number goes back too, and the next message gets it. Numbers
+        follow the order of `events`, which is arrival order.
+        """
+        # `.channel_id` asserts the event is channel-addressed rather than
+        # trusting the raw id: a user-addressed event reaching here would
+        # otherwise write a row whose channel_id is a user id
+        seqs = await allocate_seqs(session, [e.channel_id for e in events])
         await session.execute(
             insert(Message),
             [
                 {
                     "id": e.event_id,
                     "sender_id": e.sender_id,
-                    # Asserts the event is channel-addressed rather than
-                    # trusting the raw id: a user-addressed event reaching here
-                    # would otherwise write a row whose channel_id is a user id
                     "channel_id": e.channel_id,
                     "content": e.text,
+                    # No entry means the channel is gone; the row then fails
+                    # its foreign key and takes the per-event path below
+                    "seq": seqs[e.channel_id].pop(0) if e.channel_id in seqs else None,
                 }
                 for e in events
             ],
