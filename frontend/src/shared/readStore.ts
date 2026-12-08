@@ -184,6 +184,14 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
   const current = store.reads[channelId];
   if (current && Date.parse(current.lastReadAt) > Date.parse(readAt)) return;
 
+  // History is paged, so this tab may hold only the newest page. If what it
+  // holds does not reach back to the read point, a count over it would be too
+  // low; ask the server for the real one instead.
+  if (!useMessageStore.getState().holdsSince(channelId, readAt)) {
+    void store.fetchReadStates();
+    return;
+  }
+
   const after = Date.parse(readAt);
   const newer = useMessageStore
     .getState()

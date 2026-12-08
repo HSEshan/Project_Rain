@@ -1,22 +1,58 @@
-from fastapi import APIRouter, Depends, status
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
 from src.auth.utils import user_dependency
 from src.core.rate_limit import MESSAGE_WRITE_USER, limit_user
-from src.message.schemas import MessageEdit, MessageResponse
-from src.message.service import MessageService, get_message_service
+from src.message.schemas import MessageEdit, MessagePage, MessageResponse
+from src.message.service import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    MessageService,
+    get_message_service,
+)
 
 router = APIRouter(prefix="/messages", tags=["messages"])
+
+# History is a sub-resource of the channel it belongs to, so the paginated read
+# lives under /channels. Edit and delete stay under /messages, where a message
+# is addressed by its own id.
+channel_messages_router = APIRouter(prefix="/channels", tags=["messages"])
+
+
+@channel_messages_router.get(
+    "/{channel_id}/messages",
+    response_model=MessagePage,
+    status_code=status.HTTP_200_OK,
+)
+async def get_message_page(
+    user: user_dependency,
+    channel_id: UUID,
+    before: str | None = Query(
+        None,
+        max_length=512,
+        description="`next_cursor` from the previous page. Omit for the newest page",
+    ),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    message_service: MessageService = Depends(get_message_service),
+):
+    """A page of the channel's history, oldest first, for members only."""
+    return await message_service.get_message_page(
+        user, str(channel_id), before=before, limit=limit
+    )
 
 
 @router.get(
     "/{channel_id}",
     response_model=list[MessageResponse],
     status_code=status.HTTP_200_OK,
+    deprecated=True,
 )
 async def get_messages_by_channel_id(
     user: user_dependency,
     channel_id: str,
     message_service: MessageService = Depends(get_message_service),
 ):
+    """The whole channel. Deprecated: use `GET /channels/{id}/messages`."""
     return await message_service.get_messages_by_channel_id(user, channel_id)
 
 

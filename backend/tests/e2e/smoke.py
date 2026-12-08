@@ -1431,6 +1431,43 @@ def in_history(message_id, reader, channel=None):
     return next((m for m in rows or [] if m["id"] == message_id), None)
 
 
+print("== message history pages ==")
+# 120 rows a second apart, plus 3 stamped the same instant so a page boundary
+# can fall inside a tie. One statement; the e2e suite already writes the dev DB.
+psql(
+    "INSERT INTO messages (id, sender_id, channel_id, content, created_at) "
+    f"SELECT gen_random_uuid(), '{me_member['id']}', '{mc}', 'page ' || i, "
+    "timestamptz '2020-01-01' + i * interval '1 second' FROM generate_series(1, 120) i; "
+    "INSERT INTO messages (id, sender_id, channel_id, content, created_at) "
+    f"SELECT gen_random_uuid(), '{me_member['id']}', '{mc}', 'tie ' || i, "
+    "timestamptz '2020-01-01' FROM generate_series(1, 3) i"
+)
+_, everything = call("GET", f"/messages/{mc}", token=me_member["token"])
+pages, cursor, page_status = [], None, 200
+while page_status == 200 and len(pages) < 20:
+    query = "?limit=50" + (f"&before={cursor}" if cursor else "")
+    page_status, body = call("GET", f"/channels/{mc}/messages{query}", token=me_member["token"])
+    pages.append([m["id"] for m in (body or {}).get("messages", [])])
+    cursor = (body or {}).get("next_cursor")
+    if not cursor:
+        break
+walked = [mid for page in reversed(pages) for mid in page]
+check(
+    "history pages walk the whole channel, each message exactly once, in order",
+    page_status == 200 and walked == [m["id"] for m in everything or []],
+    f"{page_status} pages={[len(p) for p in pages]} walked={len(walked)} all={len(everything or [])}",
+)
+check("every page but the last is full", all(len(p) == 50 for p in pages[:-1]), str([len(p) for p in pages]))
+status, _ = call("GET", f"/channels/{mc}/messages", token=me_out["token"])
+check("a non-member's history page is 404", status == 404, str(status))
+status, _ = call("GET", f"/channels/{mc}/messages?before=bm90IGEgY3Vyc29y", token=me_member["token"])
+check("a forged cursor is 400", status == 400, str(status))
+status, _ = call("GET", f"/channels/{mc}/messages?limit=101", token=me_member["token"])
+check("a page over 100 is 422", status == 422, str(status))
+status, _ = call("GET", "/channels/not-a-uuid/messages", token=me_member["token"])
+check("a malformed channel id is 422", status == 422, str(status))
+psql(f"DELETE FROM messages WHERE channel_id = '{mc}' AND created_at = timestamptz '2020-01-01' OR (channel_id = '{mc}' AND content LIKE 'page %')")
+
 mine = seed_message(me_member)
 status, body = call("PATCH", f"/messages/{mine}", {"content": "edited"}, token=me_member["token"])
 check(

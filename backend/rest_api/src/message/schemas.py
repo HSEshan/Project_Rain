@@ -41,3 +41,14 @@ class MessageResponse(BaseModel):
     @classmethod
     def _as_str(cls, value):
         return str(value)
+
+
+class MessagePage(BaseModel):
+    """One page of a channel's history, oldest first.
+
+    `next_cursor` fetches the page before this one, and is null once this page
+    reaches the start of the channel. It is opaque: pass it back as `before`.
+    """
+
+    messages: list[MessageResponse]
+    next_cursor: Optional[str] = None

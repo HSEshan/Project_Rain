@@ -5,6 +5,8 @@ over them in a guild, and is never possible in a DM. Anyone outside the channel
 is told the message does not exist.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from libs.db import Attachment, ChannelType, GuildMemberRole, Message, generate_id
 from sqlalchemy import select
@@ -18,11 +20,19 @@ from src.utils.exceptions import (
 from tests.service_db import run, side_effects, world  # noqa: F401
 
 
-async def post(w, channel_id, sender, content="hello", image_key=None) -> str:
+async def post(
+    w, channel_id, sender, content="hello", image_key=None, created_at=None
+) -> str:
     message_id = generate_id()
     async with w.session() as db:
         db.add(
-            Message(id=message_id, content=content, sender_id=sender.id, channel_id=channel_id)
+            Message(
+                id=message_id,
+                content=content,
+                sender_id=sender.id,
+                channel_id=channel_id,
+                **({"created_at": created_at} if created_at else {}),
+            )
         )
         await db.flush()
         if image_key:
@@ -68,6 +78,96 @@ def test_history_is_for_members_only(side_effects):
                 await w.call(MessageService, "get_messages_by_channel_id", p["out"], text)
             history = await w.call(MessageService, "get_messages_by_channel_id", p["mem2"], text)
             assert [m.content for m in history] == ["hello"]
+
+    run(scenario())
+
+
+async def walk(w, user, channel_id, limit):
+    """Every page from newest to oldest; returns (contents oldest first, pages)."""
+    pages, cursor = [], None
+    while True:
+        page = await w.call(
+            MessageService, "get_message_page", user, channel_id, before=cursor, limit=limit
+        )
+        pages.append([m.content for m in page.messages])
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+        assert len(pages) < 100, "pagination did not terminate"
+    contents = [c for page in reversed(pages) for c in page]
+    return contents, pages
+
+
+def test_history_pages_cover_the_channel_exactly_once(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            for i in range(120):
+                await post(w, text, p["mem"], content=f"m{i:03}", created_at=start + timedelta(seconds=i))
+
+            contents, pages = await walk(w, p["mem2"], text, limit=50)
+            assert [len(page) for page in pages] == [50, 50, 20]
+            # Each page oldest first, newest page first, nothing lost or repeated
+            assert pages[0][0] == "m070" and pages[0][-1] == "m119"
+            assert contents == [f"m{i:03}" for i in range(120)]
+
+    run(scenario())
+
+
+def test_messages_stamped_at_the_same_instant_are_neither_lost_nor_repeated(side_effects):
+    # A batch insert can give several rows one timestamp. `id` breaks the tie;
+    # without it a page boundary inside the tie skips or repeats a row.
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            same = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            for i in range(7):
+                await post(w, text, p["mem"], content=f"t{i}", created_at=same)
+
+            contents, _ = await walk(w, p["mem2"], text, limit=2)
+            assert sorted(contents) == [f"t{i}" for i in range(7)]
+            assert len(contents) == 7
+
+    run(scenario())
+
+
+def test_a_new_message_does_not_shift_the_next_page(side_effects):
+    # The reason for a keyset and not OFFSET: with an offset, the message posted
+    # between the two requests would push "c" onto the second page as well.
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            for i, content in enumerate("abcdef"):
+                await post(w, text, p["mem"], content=content, created_at=start + timedelta(seconds=i))
+
+            first = await w.call(MessageService, "get_message_page", p["mem2"], text, limit=3)
+            assert [m.content for m in first.messages] == ["d", "e", "f"]
+            await post(w, text, p["mem"], content="new", created_at=start + timedelta(hours=1))
+            second = await w.call(
+                MessageService, "get_message_page", p["mem2"], text, before=first.next_cursor, limit=3
+            )
+            assert [m.content for m in second.messages] == ["a", "b", "c"]
+            assert second.next_cursor is None
+
+    run(scenario())
+
+
+def test_history_pages_are_for_members_only_and_cursors_are_checked(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            await post(w, text, p["mem"])
+            with pytest.raises(NotFoundException):
+                await w.call(MessageService, "get_message_page", p["out"], text)
+            with pytest.raises(BadRequestException):
+                await w.call(MessageService, "get_message_page", p["mem2"], text, before="not-a-cursor")
+            empty = await w.call(
+                MessageService, "get_message_page", p["mem2"], text, before=None, limit=1000
+            )
+            assert [m.content for m in empty.messages] == ["hello"]
+            assert empty.next_cursor is None
 
     run(scenario())
 

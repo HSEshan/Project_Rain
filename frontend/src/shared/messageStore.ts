@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { Attachment, Message } from "./types";
-import { getChannelMessages } from "./messageApiClient";
+import { getMessagePage } from "./messageApiClient";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "./resync";
 import {
@@ -17,10 +17,21 @@ import {
  */
 export type HistoryStatus = "loading" | "ready" | "error";
 
+/** Loading the page before the oldest one held. Separate from `status`: a
+ * failed older page must not turn a conversation on screen into an error. */
+export type OlderStatus = "idle" | "loading" | "error";
+
 interface MessageStore {
   messages: Record<string, Message>; // messageId -> Message object
   byChannel: Record<string, string[]>; // channelId -> [messageIds]
   status: Record<string, HistoryStatus>; // channelId -> history status
+  /**
+   * channelId -> cursor for the page before the oldest message held. `null`
+   * means the start of the channel is held; absent means history was never
+   * fetched, so whether anything older exists is unknown.
+   */
+  older: Record<string, string | null>;
+  olderStatus: Record<string, OlderStatus>;
 
   addMultipleMessages: (channelId: string, msgs: Message[]) => void;
   addMessage: (msg: Message) => void;
@@ -30,7 +41,13 @@ interface MessageStore {
   clearChannelMessages: (channelId: string) => void;
   clearAllMessages: () => void;
 
+  /** The newest page: on open, on retry, and on every resync. */
   fetchChannelMessages: (channelId: string) => Promise<void>;
+  /** The page before the oldest message held, when scrolling up. */
+  fetchOlderMessages: (channelId: string) => Promise<void>;
+  /** Whether every message after `iso` in this channel is held, so a count
+   * over held messages is a count over the channel. */
+  holdsSince: (channelId: string, iso: string) => boolean;
 }
 
 const REFETCH_MARGIN_MS = 5000;
@@ -47,6 +64,8 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
   messages: {},
   byChannel: {},
   status: {},
+  older: {},
+  olderStatus: {},
 
   addMultipleMessages: (channelId, msgs) =>
     set((state) => {
@@ -131,11 +150,14 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
       });
 
       delete newByChannel[channelId];
-      return { messages: newMessages, byChannel: newByChannel };
+      const newOlder = { ...state.older };
+      delete newOlder[channelId];
+      return { messages: newMessages, byChannel: newByChannel, older: newOlder };
     });
   },
 
-  clearAllMessages: () => set({ messages: {}, byChannel: {}, status: {} }),
+  clearAllMessages: () =>
+    set({ messages: {}, byChannel: {}, status: {}, older: {}, olderStatus: {} }),
 
   fetchChannelMessages: async (channel_id: string) => {
     const setStatus = (value: HistoryStatus) =>
@@ -143,31 +165,107 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
     const loadedBefore = get().status[channel_id] === "ready";
     if (!loadedBefore) setStatus("loading");
 
-    let response: Message[];
+    let page;
     try {
-      response = await getChannelMessages(channel_id);
+      page = await getMessagePage(channel_id);
     } catch (error) {
       console.error("Failed to fetch channel messages", error);
       if (!loadedBefore) setStatus("error");
       return;
     }
-    // History is the whole channel, so anything clearly older than its newest row
-    // that it no longer has was deleted, most likely while the socket was down.
-    // "Clearly" because a live message arriving as this was answered is absent
-    // for an innocent reason, and it is stamped at ingest where a row is stamped
-    // at insert. A deletion inside the margin has its own event, or the next
-    // fetch. Sorted oldest first; a failed fetch never gets here.
-    const newest = response[response.length - 1]?.created_at;
-    if (newest) {
-      const cutoff = Date.parse(newest) - REFETCH_MARGIN_MS;
-      const present = new Set(response.map((m) => m.id));
-      get()
-        .getChannelMessages(channel_id)
-        .filter((m) => !present.has(m.id) && Date.parse(m.created_at) < cutoff)
+    const fresh = page.messages;
+    const held = get().getChannelMessages(channel_id);
+    const oldestFresh = fresh[0];
+    const newestHeld = held[held.length - 1];
+
+    // The newest page does not reach back to anything held, and there is more
+    // before it: whatever lies between is unknown (a long time offline, or 50
+    // messages while the socket was down). Showing the old rows above the new
+    // page would present a hole as a continuous conversation, so start again
+    // from this page and let scrolling up fill in the rest.
+    const gap =
+      page.next_cursor !== null &&
+      !!oldestFresh &&
+      !!newestHeld &&
+      Date.parse(newestHeld.created_at) < Date.parse(oldestFresh.created_at);
+
+    if (gap) {
+      get().clearChannelMessages(channel_id);
+    } else if (fresh.length > 0) {
+      // Within the span this page covers, a held message it does not contain
+      // was deleted, most likely while the socket was down. The span starts
+      // strictly after the page's oldest row (a row stamped the same instant may
+      // sit on the page before) or at the start of the channel when this page
+      // reaches it. It ends a margin short of the newest row, because a live
+      // message landing as this was answered is absent for an innocent reason
+      // and is stamped at ingest where a row is stamped at insert. A deletion in
+      // the margin has its own event, or the next fetch.
+      const from =
+        page.next_cursor === null ? -Infinity : Date.parse(oldestFresh.created_at);
+      const cutoff =
+        Date.parse(fresh[fresh.length - 1].created_at) - REFETCH_MARGIN_MS;
+      const present = new Set(fresh.map((m) => m.id));
+      held
+        .filter((m) => {
+          const at = Date.parse(m.created_at);
+          return !present.has(m.id) && at > from && at < cutoff;
+        })
+        .forEach((m) => get().removeMessage(m.id));
+    } else if (page.next_cursor === null) {
+      // An empty channel: everything held before the margin is gone
+      const cutoff = Date.now() - REFETCH_MARGIN_MS;
+      held
+        .filter((m) => Date.parse(m.created_at) < cutoff)
         .forEach((m) => get().removeMessage(m.id));
     }
-    get().addMultipleMessages(channel_id, response);
+
+    get().addMultipleMessages(channel_id, fresh);
+    set((state) => {
+      // Overlapping a span already held, the cursor for what is older than that
+      // span is still right; only a fresh start, or a first load, takes this
+      // page's.
+      const keep = !gap && channel_id in state.older;
+      return keep ? {} : { older: { ...state.older, [channel_id]: page.next_cursor } };
+    });
     setStatus("ready");
+  },
+
+  fetchOlderMessages: async (channel_id: string) => {
+    const cursor = get().older[channel_id];
+    if (!cursor || get().olderStatus[channel_id] === "loading") return;
+    const setOlderStatus = (value: OlderStatus) =>
+      set((state) => ({
+        olderStatus: { ...state.olderStatus, [channel_id]: value },
+      }));
+
+    setOlderStatus("loading");
+    let page;
+    try {
+      page = await getMessagePage(channel_id, cursor);
+    } catch (error) {
+      console.error("Failed to fetch older messages", error);
+      setOlderStatus("error");
+      return;
+    }
+    // A refetch that found a gap started this channel over while the request
+    // was out. This page belongs to the history that was thrown away.
+    if (get().older[channel_id] !== cursor) {
+      setOlderStatus("idle");
+      return;
+    }
+    get().addMultipleMessages(channel_id, page.messages);
+    set((state) => ({
+      older: { ...state.older, [channel_id]: page.next_cursor },
+      olderStatus: { ...state.olderStatus, [channel_id]: "idle" },
+    }));
+  },
+
+  holdsSince: (channelId, iso) => {
+    const state = get();
+    if (state.older[channelId] === null) return true;
+    const oldestId = state.byChannel[channelId]?.[0];
+    const oldest = oldestId ? state.messages[oldestId] : undefined;
+    return !!oldest && Date.parse(oldest.created_at) <= Date.parse(iso);
   },
 }));
 

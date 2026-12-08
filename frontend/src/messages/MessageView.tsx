@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FiEdit2, FiImage, FiSend, FiTrash2, FiX } from "react-icons/fi";
 import { type Attachment, type Message } from "../shared/types";
 import { useWebSocket } from "../utils/WebsocketProvider";
@@ -26,6 +26,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useUserStore } from "../shared/userStore";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
+import Spinner from "../shared/Spinner";
 import ViewHeader from "../shared/ViewHeader";
 import ProfileTrigger from "../profile/ProfileTrigger";
 import AttachmentGallery from "../media/AttachmentGallery";
@@ -420,8 +421,14 @@ export function MessageView({
   actions,
   aboveComposer,
 }: MessageViewProps) {
-  const { getChannelMessages, fetchChannelMessages } = useMessageStore();
+  const { getChannelMessages, fetchChannelMessages, fetchOlderMessages } =
+    useMessageStore();
   const historyStatus = useMessageStore((state) => state.status[channelId]);
+  // A string while there is more to load, null at the start of the channel
+  const olderCursor = useMessageStore((state) => state.older[channelId]);
+  const olderStatus = useMessageStore(
+    (state) => state.olderStatus[channelId] ?? "idle"
+  );
   const setActiveChannel = useReadStore((state) => state.setActiveChannel);
   const markRead = useReadStore((state) => state.markRead);
   const { fetchUsers } = useUserStore();
@@ -510,6 +517,8 @@ export function MessageView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, fetchUsers]);
 
+  // Keyed on the newest message, not the count: an older page arriving at the
+  // top changes the count, and must not throw the reader to the bottom.
   useEffect(() => {
     if (messages.length === 0) return;
     if (isInitialLoad) {
@@ -519,7 +528,68 @@ export function MessageView({
       scrollToBottom(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelId, messages.length]);
+  }, [channelId, newest?.id]);
+
+  // An older page is inserted above what the reader is looking at, which pushes
+  // it down by the page's height. Before paint, move the scroll position by the
+  // same amount so the words under their eyes stay put.
+  const anchorRef = useRef<{
+    channelId: string;
+    oldestId?: string;
+    newestId?: string;
+    scrollHeight: number;
+  }>({ channelId, scrollHeight: 0 });
+  useLayoutEffect(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    const previous = anchorRef.current;
+    const oldestId = messages[0]?.id;
+    if (
+      previous.channelId === channelId &&
+      previous.oldestId !== undefined &&
+      oldestId !== previous.oldestId &&
+      newest?.id === previous.newestId
+    ) {
+      node.scrollTop += node.scrollHeight - previous.scrollHeight;
+    }
+    anchorRef.current = {
+      channelId,
+      oldestId,
+      newestId: newest?.id,
+      scrollHeight: node.scrollHeight,
+    };
+  });
+
+  // Near the top, fetch the page before. Images loading after the last render
+  // change the height too, so the anchor's height is refreshed on every scroll.
+  const LOAD_OLDER_WITHIN_PX = 400;
+  const handleScroll = () => {
+    const node = scrollRef.current;
+    if (!node) return;
+    anchorRef.current.scrollHeight = node.scrollHeight;
+    if (node.scrollTop < LOAD_OLDER_WITHIN_PX && olderStatus === "idle") {
+      void fetchOlderMessages(channelId);
+    }
+  };
+
+  // A first page shorter than the screen never scrolls, so the handler above
+  // would never fire. Keep loading until the list overflows or the channel
+  // starts. A failure stops it; the retry at the top is the way on.
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (!node || historyStatus !== "ready") return;
+    if (typeof olderCursor !== "string" || olderStatus !== "idle") return;
+    if (node.scrollHeight <= node.clientHeight + LOAD_OLDER_WITHIN_PX) {
+      void fetchOlderMessages(channelId);
+    }
+  }, [
+    channelId,
+    historyStatus,
+    olderCursor,
+    olderStatus,
+    messages.length,
+    fetchOlderMessages,
+  ]);
 
   // Grow the composer with its content, up to a cap, then scroll internally.
   const resizeInput = () => {
@@ -621,8 +691,40 @@ export function MessageView({
 
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto overscroll-contain py-2"
+        onScroll={handleScroll}
+        // `overflow-anchor: none`: the layout effect above holds the reading
+        // position when an older page lands. Chrome's own scroll anchoring does
+        // the same whenever the list is not at the very top, and the two
+        // together moved it twice. Safari has none, so ours is the one kept.
+        className="flex-1 overflow-y-auto overscroll-contain py-2 [overflow-anchor:none]"
       >
+        {messages.length > 0 && olderStatus === "loading" && (
+          <div className="flex justify-center py-3">
+            <Spinner className="h-4 w-4" />
+          </div>
+        )}
+        {messages.length > 0 && olderStatus === "error" && (
+          <div
+            role="alert"
+            className="flex items-center justify-center gap-3 px-4 py-3 text-sm text-ink-300"
+          >
+            <span>Couldn't load older messages.</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void fetchOlderMessages(channelId)}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
+        {messages.length > 0 && olderCursor === null && (
+          <div className="px-4 pb-2 pt-6 sm:px-6">
+            <p className="text-base font-medium text-ink-200">
+              This is the beginning of {title}
+            </p>
+          </div>
+        )}
         {messages.length === 0 && historyStatus === "error" ? (
           <div
             role="alert"

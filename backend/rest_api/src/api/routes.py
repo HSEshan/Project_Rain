@@ -6,6 +6,7 @@ from src.friendship.routes import router as friendship_router
 from src.guild.routes import invite_router
 from src.guild.routes import router as guild_router
 from src.media.routes import router as media_router
+from src.message.routes import channel_messages_router
 from src.message.routes import router as message_router
 from src.user.routes import router as user_router
 from src.voice.routes import router as voice_router
@@ -19,6 +20,7 @@ master_router.include_router(invite_router)
 master_router.include_router(friendship_router)
 master_router.include_router(channel_router)
 master_router.include_router(message_router)
+master_router.include_router(channel_messages_router)
 master_router.include_router(user_router)
 master_router.include_router(media_router)
 # Public and tokenless. Returns a token for one server-chosen account, and
