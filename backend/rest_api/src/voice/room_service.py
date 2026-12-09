@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import structlog
-from jose import jwt
+import jwt
 from src.core.config import settings
 
 logger = structlog.get_logger()
@@ -35,7 +35,7 @@ REQUEST_TIMEOUT_SECONDS = 3
 def _admin_token(room: str) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
-        claims={
+        payload={
             "iss": settings.LIVEKIT_API_KEY,
             "nbf": int(now.timestamp()),
             "exp": int((now + timedelta(minutes=1)).timestamp()),

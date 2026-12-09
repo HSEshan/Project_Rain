@@ -30,7 +30,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from jose import jwt  # noqa: E402
+import jwt  # noqa: E402
 from libs.event.schema import (  # noqa: E402
     CHANNELS_CHANGED_FLAG,
     Event,
@@ -223,6 +223,21 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(USER, self.redis.user_endpoints)
         self.assertEqual(self.redis.channel_endpoints, {})
 
+
+
+class TokenWithoutExpIsRefused(unittest.IsolatedAsyncioTestCase):
+    """A signed token with no exp would never expire, so it is refused outright."""
+
+    async def test_signed_token_without_exp_is_1008(self):
+        from fastapi import WebSocketException
+
+        from src.auth.service import get_current_user_ws
+
+        payload = {"sub": "someone@example.test", "name": "someone", "id": USER}
+        token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+        with self.assertRaises(WebSocketException) as caught:
+            await get_current_user_ws(token)
+        self.assertEqual(caught.exception.code, 1008)
 
 if __name__ == "__main__":
     unittest.main()

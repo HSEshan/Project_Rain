@@ -14,7 +14,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi import status
-from jose import jwt
+import jwt
 from libs.db import RefreshToken, User, generate_timestamp
 from sqlalchemy import select, update
 from src.auth.service import AuthService
@@ -232,6 +232,11 @@ def test_a_route_refuses_a_token_without_an_id(test_client):
         SECRET_KEY,
         algorithm=ALGORITHM,
     )
+    assert test_client.get("/channels/me", headers=bearer(token)).status_code == 401
+
+
+def test_a_route_refuses_a_signed_token_without_exp(test_client):
+    token = jwt.encode({"sub": "a@example.test", "id": "x", "name": "a"}, SECRET_KEY, algorithm=ALGORITHM)
     assert test_client.get("/channels/me", headers=bearer(token)).status_code == 401
 
 

@@ -21,7 +21,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from jose import jwt  # noqa: E402
+import jwt  # noqa: E402
 from src.api.router import websocket_endpoint  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.websocket.manager import (  # noqa: E402
