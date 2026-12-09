@@ -232,6 +232,28 @@ class InsertIsolation(unittest.TestCase):
         self.assertEqual(kept, good)
         self.assertEqual(session.stored, [e.event_id for e in good])
 
+    def test_the_retry_locks_channels_in_sorted_order(self):
+        # Review L3: the per-event retry keeps each channel locked until the
+        # outer commit, so it has to take channels in the same order as
+        # `allocate_seqs`, or two gateways can deadlock. Within a channel,
+        # arrival order (and so numbering order) is kept, and the caller still
+        # gets the survivors back in arrival order.
+        low, high = sorted([str(uuid4()), str(uuid4())])
+        poison = str(uuid4())
+        h1 = build_client_event(frame(receiver_id=high), SENDER)
+        l1 = build_client_event(frame(receiver_id=low), SENDER)
+        h2 = build_client_event(frame(receiver_id=high), SENDER)
+        bad = build_client_event(frame(receiver_id=poison), SENDER)
+        l2 = build_client_event(frame(receiver_id=low), SENDER)
+        session = FlakySession(poison)
+        kept = asyncio.run(
+            MessageEventDispatcher().dispatch_events(session, [h1, l1, h2, bad, l2])
+        )
+        self.assertEqual(kept, [h1, l1, h2, l2])
+        self.assertEqual(
+            session.stored, [l1.event_id, l2.event_id, h1.event_id, h2.event_id]
+        )
+
     def test_a_clean_batch_is_one_insert(self):
         events = [build_client_event(frame(), SENDER) for _ in range(3)]
         session = FlakySession(str(uuid4()))

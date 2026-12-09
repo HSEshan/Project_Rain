@@ -104,15 +104,21 @@ class MessageEventDispatcher:
         except DBAPIError:
             logger.warning("Batch insert failed, retrying per event", events=len(events))
 
-        inserted = []
-        for event in events:
+        # Retried in channel order, the same order `allocate_seqs` locks in. Each
+        # released savepoint keeps its channel's lock until the outer commit, so
+        # arrival order ([B, A]) would hold B while waiting on A, and could
+        # deadlock with another gateway's batch that holds A and wants B. The
+        # sort is stable, so each channel's messages keep their arrival order,
+        # and with it their numbering order.
+        stored = set()
+        for event in sorted(events, key=lambda e: str(e.channel_id)):
             try:
                 async with session.begin_nested():
                     await self._insert(session, [event])
-                inserted.append(event)
+                stored.add(id(event))
             except DBAPIError:
                 logger.warning("Dropped a message that could not be stored")
-        return inserted
+        return [event for event in events if id(event) in stored]
 
     async def dispatch_events(
         self, session: AsyncSession, events: List[Event]
