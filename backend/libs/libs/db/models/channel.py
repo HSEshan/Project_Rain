@@ -5,7 +5,7 @@ from typing import Optional
 from libs.db.base import Base, generate_id, generate_timestamp
 from sqlalchemy import UUID, BigInteger, DateTime
 from sqlalchemy import Enum as SQLAlchemyEnum
-from sqlalchemy import ForeignKey, String, func
+from sqlalchemy import ForeignKey, String, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -80,9 +80,29 @@ class ChannelMember(Base):
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp, server_default=func.now()
     )
-    # Everything at or before this has been seen. Null means "nothing read
-    # since joining", so `joined_at` stands in: a new member is not shown a
-    # guild's whole history as unread. Only ever moves forward.
+    # Every message numbered at or below this has been seen. Starts at the
+    # channel's counter, so a new member is not shown its whole history as
+    # unread (build memberships with `joining`), and only ever moves forward.
+    # No default on purpose: a membership built without one fails its insert
+    # instead of starting with everything unread.
+    last_read_seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # The time-based read position `last_read_seq` replaced. Still written and
+    # served for one deploy, for tabs running the client from before it.
     last_read_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    @classmethod
+    def joining(cls, channel_id, user_id) -> "ChannelMember":
+        """A new membership, read up to whatever the channel holds already.
+
+        The position is a subquery evaluated by the INSERT itself, so it reads
+        the counter at the moment the row is written and needs no round trip.
+        """
+        return cls(
+            channel_id=channel_id,
+            user_id=user_id,
+            last_read_seq=select(Channel.last_seq)
+            .where(Channel.id == channel_id)
+            .scalar_subquery(),
+        )

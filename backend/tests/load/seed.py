@@ -96,7 +96,7 @@ async def seed(factory, count: int, room: int) -> None:
                         role=GuildMemberRole.MEMBER,
                     )
                 )
-                db.add(ChannelMember(channel_id=channel.id, user_id=m.id))
+                db.add(ChannelMember.joining(channel.id, m.id))
     print(f"seeded: {len(rows)} users, rooms of {room}", file=sys.stderr)
 
 

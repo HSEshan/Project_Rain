@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Message } from "./types";
+import type { MessagePage } from "./messageApiClient";
+import type { ReadState } from "./channelApiClient";
+import { eventBus } from "../utils/EventBus";
+import { EventAction, EventType } from "../utils/eventType";
+
+const getReadStates = vi.fn<() => Promise<ReadState[]>>();
+const markChannelRead = vi.fn<(channelId: string, seq?: number) => Promise<void>>();
+vi.mock("./channelApiClient", () => ({
+  getReadStates: () => getReadStates(),
+  markChannelRead: (channelId: string, seq?: number) => markChannelRead(channelId, seq),
+}));
+const getMessagePage = vi.fn<(channelId: string) => Promise<MessagePage>>();
+vi.mock("./messageApiClient", () => ({
+  getMessagePage: (channelId: string) => getMessagePage(channelId),
+  getChanges: vi.fn(),
+}));
+
+const { useReadStore } = await import("./readStore");
+const { useMessageStore } = await import("./messageStore");
+
+const CHANNEL = "c1";
+const SELF = "me";
+const OTHER = "them";
+const T0 = Date.parse("2026-01-01T00:00:00Z");
+
+const at = (n: number) => new Date(T0 + n * 60_000).toISOString();
+
+function msg(n: number, sender = OTHER): Message {
+  return {
+    id: `m${n}`,
+    content: `m${n}`,
+    sender_id: sender,
+    channel_id: CHANNEL,
+    created_at: at(n),
+    seq: n,
+    change_seq: n,
+  };
+}
+
+/** What the gateway delivers for a new message. */
+function arrives(n: number, sender = OTHER) {
+  eventBus.emit({
+    event_id: `m${n}`,
+    event_type: EventType.MESSAGE,
+    sender_id: sender,
+    receiver_id: CHANNEL,
+    target_id: CHANNEL,
+    text: `m${n}`,
+    metadata: { seq: n, change_seq: n, attachments: [] },
+    timestamp: at(n),
+  });
+}
+
+/** Another tab of the same person read the channel. */
+function readElsewhere(seq: number) {
+  eventBus.emit({
+    event_id: `r${seq}`,
+    event_type: EventType.NOTIFICATION,
+    sender_id: SELF,
+    receiver_id: SELF,
+    target_id: SELF,
+    text: "",
+    metadata: {
+      action: EventAction.READ_STATE_UPDATED,
+      channel_id: CHANNEL,
+      last_read_seq: seq,
+      last_read_at: at(seq),
+    },
+    timestamp: at(seq),
+  });
+}
+
+async function serverSays(state: Partial<ReadState>) {
+  getReadStates.mockResolvedValueOnce([
+    {
+      channel_id: CHANNEL,
+      last_read_seq: 0,
+      last_message_seq: 0,
+      last_message_at: null,
+      unread_count: 0,
+      ...state,
+    },
+  ]);
+  await useReadStore.getState().fetchReadStates();
+}
+
+const unread = () => useReadStore.getState().reads[CHANNEL]?.unread ?? 0;
+
+beforeEach(() => {
+  useReadStore.getState().reset();
+  useReadStore.getState().setSelfId(SELF);
+  useMessageStore.getState().clearAllMessages();
+  getReadStates.mockReset();
+  markChannelRead.mockReset().mockResolvedValue(undefined);
+  getMessagePage.mockReset();
+});
+
+describe("counting unread messages by number", () => {
+  it("counts each message once, however often it is delivered", async () => {
+    await serverSays({ last_read_seq: 2, last_message_seq: 2 });
+    arrives(3);
+    arrives(4);
+    arrives(3);
+    arrives(4);
+    expect(unread()).toBe(2);
+  });
+
+  it("does not count again what the server already counted", async () => {
+    // Message 3 arrived before the fetch and is in its count; a late copy
+    // of it must not add a second
+    await serverSays({ last_read_seq: 2, last_message_seq: 3, unread_count: 1 });
+    arrives(3);
+    expect(unread()).toBe(1);
+    arrives(4);
+    expect(unread()).toBe(2);
+  });
+
+  it("never counts your own messages, and sending reads the channel", async () => {
+    await serverSays({ last_read_seq: 0, last_message_seq: 1, unread_count: 1 });
+    arrives(2, SELF);
+    expect(unread()).toBe(0);
+    expect(useReadStore.getState().reads[CHANNEL].lastReadSeq).toBe(2);
+  });
+
+  it("reads what arrives in the channel on screen, by its number", async () => {
+    await serverSays({ last_read_seq: 1, last_message_seq: 1 });
+    useReadStore.getState().setActiveChannel(CHANNEL);
+    arrives(2);
+    expect(unread()).toBe(0);
+    expect(markChannelRead).toHaveBeenCalledWith(CHANNEL, 2);
+  });
+});
+
+describe("marking read", () => {
+  it("sends the number, and coalesces marks that follow it", async () => {
+    vi.useFakeTimers();
+    try {
+      await serverSays({ last_read_seq: 0, last_message_seq: 3, unread_count: 3 });
+      const { markRead } = useReadStore.getState();
+      markRead(CHANNEL, 2);
+      markRead(CHANNEL, 3);
+      markRead(CHANNEL, 1);
+      expect(markChannelRead.mock.calls).toEqual([[CHANNEL, 2]]);
+      vi.advanceTimersByTime(1500);
+      expect(markChannelRead.mock.calls).toEqual([[CHANNEL, 2], [CHANNEL, 3]]);
+      expect(useReadStore.getState().reads[CHANNEL].lastReadSeq).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not ask again for what is already read", async () => {
+    await serverSays({ last_read_seq: 5, last_message_seq: 5 });
+    useReadStore.getState().markRead(CHANNEL, 4);
+    expect(markChannelRead).not.toHaveBeenCalled();
+  });
+});
+
+describe("a read in another tab", () => {
+  it("recounts from the messages held after it", async () => {
+    getMessagePage.mockResolvedValueOnce({
+      messages: [msg(1), msg(2, SELF), msg(3), msg(4)],
+      next_cursor: null,
+      head: 4,
+    });
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await serverSays({ last_read_seq: 0, last_message_seq: 4, unread_count: 3 });
+    readElsewhere(2);
+    expect(unread()).toBe(2);
+    // An older read is not news
+    readElsewhere(1);
+    expect(unread()).toBe(2);
+  });
+
+  it("asks the server when this tab does not hold enough to count", async () => {
+    getMessagePage.mockResolvedValueOnce({
+      messages: [msg(8), msg(9)],
+      next_cursor: "before-8",
+      head: 9,
+    });
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await serverSays({ last_read_seq: 0, last_message_seq: 9, unread_count: 9 });
+    getReadStates.mockResolvedValueOnce([
+      {
+        channel_id: CHANNEL,
+        last_read_seq: 3,
+        last_message_seq: 9,
+        last_message_at: at(9),
+        unread_count: 6,
+      },
+    ]);
+    readElsewhere(3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getReadStates).toHaveBeenCalledTimes(2);
+    expect(unread()).toBe(6);
+  });
+});

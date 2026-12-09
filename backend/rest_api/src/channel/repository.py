@@ -53,10 +53,7 @@ class ChannelRepository:
     async def add_user_to_channel(
         db: AsyncSession, channel_id: str, user_id: str
     ) -> ChannelMember:
-        channel_member = ChannelMember(
-            channel_id=channel_id,
-            user_id=user_id,
-        )
+        channel_member = ChannelMember.joining(channel_id, user_id)
         db.add(channel_member)
         await db.flush()
         await db.refresh(channel_member)
@@ -141,34 +138,44 @@ class ChannelRepository:
 
     @staticmethod
     async def get_read_states(db: AsyncSession, user_id: str) -> list[dict]:
-        """Read position, last activity and unread count for each of the
-        user's channels. Two grouped queries over `messages.channel_id`, which
-        is indexed, rather than one per channel.
+        """Read position, newest message and unread count for each of the
+        user's channels. Grouped queries over `messages.channel_id`, which is
+        indexed, rather than one per channel.
         """
-        read_from = func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at)
         members = (
             await db.execute(
-                select(ChannelMember.channel_id, read_from).where(
-                    ChannelMember.user_id == user_id
-                )
+                select(
+                    ChannelMember.channel_id,
+                    ChannelMember.last_read_seq,
+                    func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at),
+                ).where(ChannelMember.user_id == user_id)
             )
         ).all()
         if not members:
             return []
         channel_ids = [row[0] for row in members]
 
-        last_message = dict(
-            (
+        newest_seq = (
+            select(Message.channel_id, func.max(Message.seq).label("seq"))
+            .where(Message.channel_id.in_(channel_ids), Message.deleted_at.is_(None))
+            .group_by(Message.channel_id)
+            .subquery()
+        )
+        newest = {
+            channel_id: (seq, created_at)
+            for channel_id, seq, created_at in (
                 await db.execute(
-                    select(Message.channel_id, func.max(Message.created_at))
-                    .where(
-                        Message.channel_id.in_(channel_ids),
-                        Message.deleted_at.is_(None),
+                    select(newest_seq.c.channel_id, newest_seq.c.seq, Message.created_at)
+                    .join(
+                        Message,
+                        and_(
+                            Message.channel_id == newest_seq.c.channel_id,
+                            Message.seq == newest_seq.c.seq,
+                        ),
                     )
-                    .group_by(Message.channel_id)
                 )
             ).all()
-        )
+        }
         unread = dict(
             (
                 await db.execute(
@@ -182,7 +189,7 @@ class ChannelRepository:
                     )
                     .where(
                         Message.sender_id != user_id,
-                        Message.created_at > read_from,
+                        Message.seq > ChannelMember.last_read_seq,
                         Message.deleted_at.is_(None),
                     )
                     .group_by(Message.channel_id)
@@ -192,45 +199,73 @@ class ChannelRepository:
         return [
             {
                 "channel_id": str(channel_id),
+                "last_read_seq": read_seq,
                 "last_read_at": read_at,
-                "last_message_at": last_message.get(channel_id),
+                "last_message_seq": newest.get(channel_id, (0, None))[0],
+                "last_message_at": newest.get(channel_id, (0, None))[1],
                 "unread_count": unread.get(channel_id, 0),
             }
-            for channel_id, read_at in members
+            for channel_id, read_seq, read_at in members
         ]
 
     @staticmethod
     async def mark_read(
-        db: AsyncSession, user_id: str, channel_id: str, up_to: datetime
-    ) -> datetime | None:
-        """Move the read position forward to `up_to`, never back.
+        db: AsyncSession,
+        user_id: str,
+        channel_id: str,
+        *,
+        up_to_seq: int | None,
+        at: datetime,
+    ) -> tuple[int, datetime] | None:
+        """Move the read position forward to `up_to_seq`, never back.
 
-        One conditional UPDATE, so two tabs marking at once cannot move it
-        backwards between a read and a write. None when the caller is not a
-        member.
+        Capped at the channel's counter, so a client cannot read messages that
+        do not exist yet; None reads everything there is. One conditional
+        UPDATE, so two tabs marking at once cannot move it backwards between a
+        read and a write. `at` keeps the deprecated `last_read_at` moving for
+        the old client. None when the caller is not a member.
         """
-        current = func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at)
+        counter = (
+            select(Channel.last_seq).where(Channel.id == channel_id).scalar_subquery()
+        )
+        target = counter if up_to_seq is None else func.least(up_to_seq, counter)
+        read_at = func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at)
         result = await db.execute(
             update(ChannelMember)
             .where(
                 ChannelMember.user_id == user_id,
                 ChannelMember.channel_id == channel_id,
             )
-            .values(last_read_at=func.greatest(current, up_to))
-            .returning(ChannelMember.last_read_at)
+            .values(
+                last_read_seq=func.greatest(ChannelMember.last_read_seq, target),
+                last_read_at=func.greatest(read_at, at),
+            )
+            .returning(ChannelMember.last_read_seq, ChannelMember.last_read_at)
         )
-        return result.scalar_one_or_none()
+        row = result.one_or_none()
+        return (row[0], row[1]) if row else None
+
+    @staticmethod
+    async def seq_at(db: AsyncSession, channel_id: str, at: datetime) -> int:
+        """The newest message number created by `at`: what a time meant as a
+        read position. Only for the deprecated `up_to`."""
+        result = await db.execute(
+            select(func.coalesce(func.max(Message.seq), 0)).where(
+                Message.channel_id == channel_id, Message.created_at <= at
+            )
+        )
+        return result.scalar_one()
 
     @staticmethod
     async def count_unread(
-        db: AsyncSession, user_id: str, channel_id: str, after: datetime
+        db: AsyncSession, user_id: str, channel_id: str, after_seq: int
     ) -> int:
-        """Other people's messages in one channel after `after`."""
+        """Other people's messages in one channel numbered after `after_seq`."""
         result = await db.execute(
             select(func.count()).where(
                 Message.channel_id == channel_id,
                 Message.sender_id != user_id,
-                Message.created_at > after,
+                Message.seq > after_seq,
                 Message.deleted_at.is_(None),
             )
         )

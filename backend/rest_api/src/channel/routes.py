@@ -42,6 +42,8 @@ async def get_read_states(
 @router.post(
     "/{channel_id}/read",
     response_model=ReadState,
+    # Marking reads no messages, so the newest one is not in the answer
+    response_model_exclude_unset=True,
     status_code=status.HTTP_200_OK,
 )
 async def mark_channel_read(
@@ -51,7 +53,7 @@ async def mark_channel_read(
     body: MarkRead | None = None,
     channel_service: ChannelService = Depends(get_channel_service),
 ):
-    """Mark a channel read up to `up_to`, or now. 404 if you are not in it."""
+    """Mark a channel read up to message `seq`, or all of it. 404 if you are not in it."""
     return await channel_service.mark_read(
         user, str(channel_id), body or MarkRead()
     )

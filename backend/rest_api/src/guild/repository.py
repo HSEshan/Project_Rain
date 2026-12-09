@@ -107,7 +107,7 @@ class GuildRepository:
         channels = await GuildRepository.get_guild_channels(db, guild_id)
         db.add_all(
             [
-                ChannelMember(channel_id=channel.id, user_id=user_id)
+                ChannelMember.joining(channel.id, user_id)
                 for channel in channels
             ]
         )

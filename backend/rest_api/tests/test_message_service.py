@@ -444,7 +444,8 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
             async def state():
                 async with w.session() as db:
                     rows = await ChannelRepository.get_read_states(db, p["mem2"].id)
-                    count = await ChannelRepository.count_unread(db, p["mem2"].id, text, earlier)
+                    # After "kept", the first message in the channel
+                    count = await ChannelRepository.count_unread(db, p["mem2"].id, text, 1)
                 row = next(r for r in rows if r["channel_id"] == str(text))
                 return row["unread_count"], row["last_message_at"], count
 

@@ -217,7 +217,7 @@ def user_updated(
 
 
 def read_state_updated(
-    *, user_id: str, channel_id: str, last_read_at: str
+    *, user_id: str, channel_id: str, last_read_seq: int, last_read_at: str
 ) -> Event:
     """The user read a channel. To themselves, for their other tabs.
 
@@ -232,6 +232,8 @@ def read_state_updated(
         metadata={
             "action": EventAction.READ_STATE_UPDATED.value,
             "channel_id": str(channel_id),
+            "last_read_seq": last_read_seq,
+            # Deprecated, for clients from before `last_read_seq`
             "last_read_at": last_read_at,
         },
     )

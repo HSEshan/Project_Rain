@@ -77,9 +77,9 @@ interface MessageStore {
   fetchChannelMessages: (channelId: string) => Promise<void>;
   /** The page before the oldest message held, when scrolling up. */
   fetchOlderMessages: (channelId: string) => Promise<void>;
-  /** Whether every message after `iso` in this channel is held, so a count
-   * over held messages is a count over the channel. */
-  holdsSince: (channelId: string, iso: string) => boolean;
+  /** Whether every message numbered after `seq` in this channel is held, so
+   * a count over held messages is a count over the channel. */
+  holdsAfter: (channelId: string, seq: number) => boolean;
   /** A live change numbered `changeSeq`: `apply` runs unless it is a copy of
    * something already applied, and a gap behind it starts a catch-up. */
   receiveChange: (channelId: string, changeSeq: number, apply: () => void) => void;
@@ -363,12 +363,15 @@ export const useMessageStore = create<MessageStore>((set, get) => {
 
     receiveChange: receive,
 
-    holdsSince: (channelId, iso) => {
+    holdsAfter: (channelId, seq) => {
       const state = get();
       if (state.older[channelId] === null) return true;
+      // Pages are contiguous, so holding the message right after `seq`, or one
+      // before it, means holding everything since. A gap of deleted messages
+      // just past `seq` answers no, which only costs a refetch.
       const oldestId = state.byChannel[channelId]?.[0];
       const oldest = oldestId ? state.messages[oldestId] : undefined;
-      return !!oldest && Date.parse(oldest.created_at) <= Date.parse(iso);
+      return !!oldest && oldest.seq <= seq + 1;
     },
   };
 });

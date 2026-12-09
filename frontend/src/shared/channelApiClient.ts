@@ -92,7 +92,10 @@ export const leaveGroupDM = async (channelId: string): Promise<void> => {
 
 export interface ReadState {
   channel_id: string;
-  last_read_at: string;
+  /** Every message numbered at or below this has been read. */
+  last_read_seq: number;
+  /** The newest visible message's number, 0 when there is none. */
+  last_message_seq: number;
   last_message_at: string | null;
   unread_count: number;
 }
@@ -103,14 +106,13 @@ export const getReadStates = async (): Promise<ReadState[]> => {
   return response.data;
 };
 
-/** Read up to `upTo` (the newest message shown), or up to now. */
+/** Read up to message `seq` (the newest shown), or everything there is. */
 export const markChannelRead = async (
   channelId: string,
-  upTo?: string
-): Promise<ReadState> => {
-  const response = await apiClient.post(
+  seq?: number
+): Promise<void> => {
+  await apiClient.post(
     `/channels/${channelId}/read`,
-    upTo ? { up_to: upTo } : {}
+    seq === undefined ? {} : { seq }
   );
-  return response.data;
 };

@@ -108,7 +108,7 @@ async def _ensure_membership(db: AsyncSession, channel_id: str, user_id: str) ->
     )
     if existing.scalar_one_or_none():
         return
-    db.add(ChannelMember(channel_id=channel_id, user_id=user_id))
+    db.add(ChannelMember.joining(channel_id, user_id))
 
 
 async def _ensure_friendship(db: AsyncSession, user_a: str, user_b: str) -> None:
@@ -144,8 +144,8 @@ async def _ensure_dm_channel(db: AsyncSession, user_a: str, user_b: str) -> Chan
     channel = Channel(id=generate_id(), type=ChannelType.DM)
     db.add(channel)
     await db.flush()
-    db.add(ChannelMember(channel_id=channel.id, user_id=user_a))
-    db.add(ChannelMember(channel_id=channel.id, user_id=user_b))
+    db.add(ChannelMember.joining(channel.id, user_a))
+    db.add(ChannelMember.joining(channel.id, user_b))
     await db.flush()
     return channel
 
@@ -559,7 +559,12 @@ async def _seed_read_state(
     await db.execute(
         update(ChannelMember)
         .where(ChannelMember.user_id == demo_user.id)
-        .values(last_read_at=func.now())
+        .values(
+            last_read_seq=select(Channel.last_seq)
+            .where(Channel.id == ChannelMember.channel_id)
+            .scalar_subquery(),
+            last_read_at=func.now(),
+        )
     )
     from_others = [
         m
@@ -575,7 +580,10 @@ async def _seed_read_state(
             ChannelMember.user_id == demo_user.id,
             ChannelMember.channel_id == newest.channel_id,
         )
-        .values(last_read_at=newest.created_at - timedelta(seconds=1))
+        .values(
+            last_read_seq=newest.seq - 1,
+            last_read_at=newest.created_at - timedelta(seconds=1),
+        )
     )
 
 

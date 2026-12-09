@@ -111,7 +111,8 @@ class EventAction(str, Enum):
     # whole update, so the client patches one row rather than refetching.
     USER_UPDATED = "user_updated"
     # The recipient read a channel in another tab or device. Carries
-    # `channel_id` and `last_read_at`, so every tab clears the same unread mark.
+    # `channel_id` and `last_read_seq` (and, for one deploy, the deprecated
+    # `last_read_at`), so every tab clears the same unread mark.
     # Only ever sent to the reader themselves.
     READ_STATE_UPDATED = "read_state_updated"
     # This socket is sending too fast. Written straight to it by the gateway and

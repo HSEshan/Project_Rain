@@ -507,8 +507,8 @@ export function MessageView({
   useEffect(() => {
     if (historyStatus !== "ready") return;
     if (document.visibilityState !== "visible") return;
-    markRead(channelId, newest?.created_at);
-  }, [channelId, historyStatus, newest?.id, newest?.created_at, markRead]);
+    markRead(channelId, newest?.seq);
+  }, [channelId, historyStatus, newest?.seq, markRead]);
 
   // Guild channels can carry messages from members we have never loaded.
   // Keyed on length, not the array: the store returns a fresh array each render.

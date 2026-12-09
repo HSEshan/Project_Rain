@@ -133,12 +133,13 @@ describe("history pages", () => {
   it("knows whether it holds everything after a point", async () => {
     const store = useMessageStore.getState();
     await open([3, 4], "before-3");
-    expect(store.holdsSince(CHANNEL, msg(3).created_at)).toBe(true);
-    expect(store.holdsSince(CHANNEL, msg(1).created_at)).toBe(false);
+    expect(store.holdsAfter(CHANNEL, 3)).toBe(true);
+    expect(store.holdsAfter(CHANNEL, 2)).toBe(true);
+    expect(store.holdsAfter(CHANNEL, 1)).toBe(false);
 
     getMessagePage.mockResolvedValueOnce(page([1, 2], null));
     await store.fetchOlderMessages(CHANNEL);
-    expect(store.holdsSince(CHANNEL, "2000-01-01T00:00:00Z")).toBe(true);
+    expect(store.holdsAfter(CHANNEL, 0)).toBe(true);
   });
 });
 

@@ -175,7 +175,7 @@ class World:
             )
             await db.flush()
             for member in members:
-                db.add(ChannelMember(channel_id=channel_id, user_id=member.id))
+                db.add(ChannelMember.joining(channel_id, member.id))
                 await db.flush()
             await db.commit()
         return channel_id
@@ -206,6 +206,10 @@ async def world():
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+        # Postgres functions the repositories use. SQLite's own max() and min()
+        # take several arguments too, but under another name.
+        dbapi_connection.create_function("greatest", -1, max)
+        dbapi_connection.create_function("least", -1, min)
 
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)

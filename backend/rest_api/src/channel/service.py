@@ -92,7 +92,7 @@ class ChannelService(BaseService):
             member_ids = [str(member_id) for member_id in guild_member_ids.scalars()]
             self.db.add_all(
                 [
-                    ChannelMember(channel_id=new_channel.id, user_id=member_id)
+                    ChannelMember.joining(new_channel.id, member_id)
                     for member_id in member_ids
                 ]
             )
@@ -175,30 +175,39 @@ class ChannelService(BaseService):
         self, user: CurrentUser, channel_id: str, body: MarkRead
     ) -> ReadState:
         now = datetime.now(timezone.utc)
-        # Never ahead of the server's clock: a client clock running fast would
-        # otherwise mark messages read before they were written.
-        up_to = min(body.up_to, now) if body.up_to else now
+        # The deprecated time form is never ahead of the server's clock: a
+        # client clock running fast would otherwise mark messages read before
+        # they were written. A number needs no such cap; the counter is one.
+        at = min(body.up_to, now) if body.up_to else now
         async with self.db.begin():
-            last_read_at = await ChannelRepository.mark_read(
-                self.db, str(user.id), channel_id, up_to
+            up_to_seq = body.seq
+            if up_to_seq is None and body.up_to is not None:
+                up_to_seq = await ChannelRepository.seq_at(self.db, channel_id, at)
+            position = await ChannelRepository.mark_read(
+                self.db, str(user.id), channel_id, up_to_seq=up_to_seq, at=at
             )
-            if last_read_at is None:
+            if position is None:
                 raise NotFoundException("You are not a member of this channel")
-            # Counted, not assumed zero: `up_to` can be older than messages
+            last_read_seq, last_read_at = position
+            # Counted, not assumed zero: the position can be behind messages
             # that already exist, and those are still unread.
             unread = await ChannelRepository.count_unread(
-                self.db, str(user.id), channel_id, last_read_at
+                self.db, str(user.id), channel_id, last_read_seq
             )
 
         await realtime_publisher.publish(
             events.read_state_updated(
                 user_id=str(user.id),
                 channel_id=channel_id,
+                last_read_seq=last_read_seq,
                 last_read_at=last_read_at.isoformat(),
             )
         )
         return ReadState(
-            channel_id=channel_id, last_read_at=last_read_at, unread_count=unread
+            channel_id=channel_id,
+            last_read_seq=last_read_seq,
+            last_read_at=last_read_at,
+            unread_count=unread,
         )
 
     async def get_channel_participants(
@@ -243,7 +252,7 @@ class ChannelService(BaseService):
             # inherit nothing when they leave: the next oldest does.
             self.db.add_all(
                 [
-                    ChannelMember(channel_id=channel.id, user_id=member_id)
+                    ChannelMember.joining(channel.id, member_id)
                     for member_id in [str(user.id)] + member_ids
                 ]
             )

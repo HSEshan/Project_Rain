@@ -1652,7 +1652,12 @@ check(
     state is not None and state["unread_count"] == 0,
     str(state),
 )
-seed_message(me_member, "one")
+check(
+    "a new member has read up to the channel's newest change",
+    state is not None and state["last_read_seq"] >= state["last_message_seq"],
+    str(state),
+)
+first_unread = seed_message(me_member, "one")
 seed_message(me_member, "two")
 seed_message(rs_reader, "mine")
 state = read_state(rs_reader, mc)
@@ -1675,12 +1680,46 @@ check(
     status == 200 and (body or {}).get("unread_count") == 2,
     f"{status} {body}",
 )
+one_seq = in_history(first_unread, rs_reader)["seq"]
+status, body = call(
+    "POST", f"/channels/{mc}/read", {"seq": one_seq}, token=rs_reader["token"]
+)
+check(
+    "reading up to a message leaves the ones after it unread",
+    status == 200 and (body or {}).get("last_read_seq") == one_seq
+    and (body or {}).get("unread_count") == 1,
+    f"{status} {body}",
+)
+status, body = call(
+    "POST", f"/channels/{mc}/read", {"seq": 0}, token=rs_reader["token"]
+)
+check(
+    "reading up to an older number moves nothing back",
+    status == 200 and (body or {}).get("last_read_seq") == one_seq,
+    f"{status} {body}",
+)
+status, body = call(
+    "POST", f"/channels/{mc}/read", {"seq": -1}, token=rs_reader["token"]
+)
+check("a negative number is a 422", status == 422, str(status))
 status, body = call("POST", f"/channels/{mc}/read", token=rs_reader["token"])
 check(
     "reading now clears the count",
     status == 200 and (body or {}).get("unread_count") == 0
     and (read_state(rs_reader, mc) or {}).get("unread_count") == 0,
     f"{status} {body}",
+)
+state = read_state(rs_reader, mc)
+status, body = call(
+    "POST", f"/channels/{mc}/read", {"seq": state["last_read_seq"] + 1000},
+    token=rs_reader["token"],
+)
+seed_message(me_member, "after the cap")
+check(
+    "a number past the channel's counter is capped, so the next message is unread",
+    status == 200 and (body or {}).get("last_read_seq") == state["last_read_seq"]
+    and (read_state(rs_reader, mc) or {}).get("unread_count") == 1,
+    f"{status} {body} {read_state(rs_reader, mc)}",
 )
 status, _ = call("POST", f"/channels/{mc}/read", token=register("rs_out")["token"])
 check("a non-member cannot mark a channel read", status == 404, str(status))
