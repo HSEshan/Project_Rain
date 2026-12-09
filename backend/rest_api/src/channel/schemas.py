@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from libs.db import DIRECT_CHANNEL_TYPES, MAX_GROUP_DM_MEMBERS, ChannelType
@@ -126,3 +126,12 @@ class MarkRead(BaseModel):
 
     seq: Optional[int] = Field(default=None, ge=0)
     up_to: Optional[datetime] = None
+
+    @field_validator("up_to")
+    @classmethod
+    def assume_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        """A time without an offset is UTC. Comparing it with the server's
+        aware clock would otherwise raise, a 500 for a malformed body."""
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value

@@ -388,3 +388,16 @@ def test_a_guild_channel_typed_group_dm_is_not_a_group_dm(side_effects):
             assert await members_of(w, legacy) == {p["owner"].id, p["admin"].id, p["mem"].id}
 
     run(scenario())
+
+
+def test_a_read_mark_without_an_offset_is_utc():
+    """A naive `up_to` used to reach `min()` against the aware server clock
+    and raise, a 500 for a malformed body."""
+    from datetime import timezone
+
+    from src.channel.schemas import MarkRead
+
+    body = MarkRead(up_to="2026-12-05T10:00:00")
+    assert body.up_to.tzinfo == timezone.utc
+    assert MarkRead(up_to="2026-12-05T10:00:00+02:00").up_to.utcoffset().seconds == 7200
+    assert MarkRead().up_to is None
