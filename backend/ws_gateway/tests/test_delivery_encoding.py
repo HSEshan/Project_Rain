@@ -80,5 +80,37 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class TheActorsOwnChange(unittest.IsolatedAsyncioTestCase):
+    """A change reaches every tab of the person who made it (numbering review L5).
+
+    The editing tab applies the REST response at once, but its cursor moves on
+    this event, and the actor's other tabs see the edit only through it. A
+    sender filter here would cost every edit a `/changes` request.
+    """
+
+    async def test_an_edit_reaches_all_of_the_actors_tabs(self):
+        manager = make_manager(FakeRedis([CHANNEL]))
+        dispatcher = EventDispatcher()
+        dispatcher.set_websocket_manager(manager)
+        tabs = [RecordingSocket(), RecordingSocket()]
+        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31)
+        for tab in tabs:
+            await manager.add_client(user, tab)
+
+        edit = Event(
+            event_type=EventType.MESSAGE_UPDATE,
+            sender_id=USER,
+            target_type=TargetType.CHANNEL,
+            target_id=CHANNEL,
+            text="edited",
+            metadata={"action": "message_edited", "change_seq": 5},
+        )
+        with mock.patch.object(dispatcher, "_apply_side_effects", mock.AsyncMock()):
+            await dispatcher.send_events_to_clients([edit])
+
+        for tab in tabs:
+            self.assertEqual([e["event_id"] for e in tab.sent], [edit.event_id])
+
+
 if __name__ == "__main__":
     unittest.main()

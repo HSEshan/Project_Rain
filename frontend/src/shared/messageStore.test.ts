@@ -186,6 +186,25 @@ describe("live changes by number", () => {
     expect(cursor()).toBe(7);
   });
 
+  it("moves on from your own edit and delete without a catch-up", async () => {
+    // Review L5 said the actor never gets these events. It does: they are
+    // channel-addressed, and the gateway delivers them to every member,
+    // the actor included. The editing tab applies the response first, and
+    // the event that follows is still what moves its cursor.
+    await open([1, 2]);
+    const store = useMessageStore.getState();
+    store.updateMessage("m1", { content: "mine, edited", change_seq: 3 });
+    changed(1, 3, "mine, edited");
+    expect(cursor()).toBe(3);
+    store.removeMessage("m2");
+    changed(2, 4, null);
+    expect(cursor()).toBe(4);
+    created(5);
+    expect(cursor()).toBe(5);
+    expect(held()).toEqual(["mine, edited", "m5"]);
+    expect(getChanges).not.toHaveBeenCalled();
+  });
+
   it("does not let a stale copy undo a newer change", async () => {
     await open([1, 2]);
     changed(1, 3, "newer");
