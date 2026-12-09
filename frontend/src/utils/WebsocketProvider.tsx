@@ -7,8 +7,12 @@ import React, {
   useRef,
   useCallback,
 } from "react";
-import { useAuth } from "../auth/AuthContext";
-import { refreshSession, sessionIsOver } from "../auth/refresh";
+import {
+  refreshSession,
+  sessionIsOver,
+  tokenNeedsRefresh,
+} from "../auth/refresh";
+import { readToken } from "../auth/tokenStore";
 import { eventBus } from "./EventBus";
 import { emitResync } from "../shared/resync";
 import { emitSessionExpired } from "../shared/session";
@@ -102,15 +106,62 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   const renewedForOutageRef = useRef(false);
   // Pending "this socket has stayed open long enough" timer (`ESTABLISHED_AFTER_MS`)
   const establishTimeoutRef = useRef<number | null>(null);
-  const { getToken } = useAuth();
+  // A renewal started by `connect` is in flight; a second `connect` (the retry
+  // timer, a manual `reconnect`) must not start another socket beside it.
+  const renewingRef = useRef(false);
+  // Bumped by every `disconnect` and by unmount. An async step that began
+  // before a stop (the 1008 renewal) compares it to the value it started with,
+  // so it cannot undo the stop by re-arming `shouldReconnectRef` and opening a
+  // socket for a provider that was told to stop (`SessionWatch` calls
+  // `disconnect` when the session expires).
+  const stopGenerationRef = useRef(0);
 
   const connect = useCallback((tokenOverride?: string) => {
-    if (isConnecting || wsRef.current) return;
+    if (isConnecting || wsRef.current || renewingRef.current) return;
 
-    // The override is the token a renewal just returned. Going through
-    // `getToken` instead would read React state that has not re-rendered yet,
-    // and reconnect with the token the gateway just refused.
-    const token = tokenOverride ?? getToken();
+    // The override is the token a renewal just returned (the 1008 path below).
+    //
+    // Otherwise the token is read from the cookie, which `tokenStore` writes on
+    // every sign-in and renewal, and never from `useAuth().getToken`. That reads
+    // React state, and this `connect` is the closure of the provider's *first*
+    // render: the mount effect calls it, and every later socket comes from its
+    // own `onclose` -> `scheduleReconnect` -> `connect`. So `getToken` handed
+    // out the page-load token forever. Once that passed its `exp`, the gateway
+    // refused the handshake before `accept` (the browser sees 1006, not 1008),
+    // the renewal below never ran, and after any restart, blip or 1013 the tab
+    // retried a dead token every 30 s until reloaded (review R2-H1).
+    const token = tokenOverride ?? readToken();
+
+    // Expired, about to, or gone (the cookie expires with the token). Renew
+    // first, unforced: if another tab or `SessionWatch` already renewed, this
+    // just returns the fresh cookie without a request, and nothing is rotated,
+    // so it does not touch the once-per-outage forced renewal used by 1008.
+    if (!tokenOverride && tokenNeedsRefresh(token)) {
+      renewingRef.current = true;
+      void refreshSession()
+        // `refreshSession` catches its own request errors; this only guards
+        // `renewingRef`, which left set would block every future connect.
+        .catch(() => null)
+        .then((renewed) => {
+          renewingRef.current = false;
+          // Unmounted or `disconnect`ed (signed out) while we waited.
+          if (!shouldReconnectRef.current) return;
+          if (renewed) {
+            connect(renewed);
+          } else if (sessionIsOver()) {
+            // The renewal was refused: the session really is over. Same ending
+            // as a refused renewal after 1008.
+            shouldReconnectRef.current = false;
+            emitSessionExpired();
+          } else {
+            // A 429, a 5xx or no answer: an outage, not an expiry. Back off and
+            // try again; the next attempt re-reads the cookie and renews again
+            // if it still needs to.
+            scheduleReconnect();
+          }
+        });
+      return;
+    }
     if (!token) {
       console.error("No token found");
       return;
@@ -183,6 +234,14 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
 
     newWs.onclose = (event) => {
       console.log("❌ WebSocket closed:", event.code, event.reason);
+      // A socket this provider has already let go of: `disconnect` cleared
+      // `wsRef` and closed it, and the close reports later, by which time a
+      // `reconnect` may have opened its replacement. Everything below is about
+      // the *current* socket — clearing `wsRef` would orphan the replacement
+      // (still open, receiving events, but invisible to `getWs` and never
+      // closed), the shared establish timer is the replacement's, and
+      // scheduling a reconnect would open a second live socket beside it.
+      if (wsRef.current !== newWs) return;
       // A close before `markEstablished` is a failed attempt: `retryCountRef`
       // was never reset, so `scheduleReconnect` keeps growing the delay.
       clearEstablishTimeout();
@@ -212,7 +271,12 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       if (event.code === WS_POLICY_VIOLATION && !renewedForOutageRef.current) {
         renewedForOutageRef.current = true;
         shouldReconnectRef.current = false;
+        const generation = stopGenerationRef.current;
         void refreshSession({ force: true }).then((renewed) => {
+          // `disconnect`ed (signed out, session expired) or unmounted while
+          // the renewal was in flight: stay stopped. Re-arming here opened a
+          // socket after the provider had been told to stop.
+          if (stopGenerationRef.current !== generation) return;
           shouldReconnectRef.current = true;
           if (!renewed) {
             if (sessionIsOver()) {
@@ -281,6 +345,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   const disconnect = useCallback(() => {
     console.log("🔌 Closing WebSocket connection");
     shouldReconnectRef.current = false;
+    stopGenerationRef.current++;
     retryCountRef.current = 0;
 
     if (retryTimeoutRef.current) {
@@ -293,6 +358,9 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     if (wsRef.current) {
+      // Its `onclose` reports later and, `wsRef` no longer pointing at it,
+      // ignores it (see `onclose`), so the gap is recorded here instead.
+      needsResyncRef.current = true;
       wsRef.current.close();
       wsRef.current = null;
     }
@@ -319,6 +387,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       console.log("Cleaning up WebSocket connection");
       shouldReconnectRef.current = false;
+      stopGenerationRef.current++;
 
       if (retryTimeoutRef.current) {
         clearTimeout(retryTimeoutRef.current);
