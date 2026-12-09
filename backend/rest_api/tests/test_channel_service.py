@@ -399,8 +399,26 @@ def test_a_read_mark_without_an_offset_is_utc():
 
     body = MarkRead(up_to="2026-12-05T10:00:00")
     assert body.up_to.tzinfo == timezone.utc
-    assert MarkRead(up_to="2026-12-05T10:00:00+02:00").up_to.utcoffset().seconds == 7200
+    aware = MarkRead(up_to="2026-12-05T10:00:00+02:00").up_to
+    assert aware.tzinfo == timezone.utc and aware.hour == 8
     assert MarkRead().up_to is None
+
+
+def test_a_read_mark_past_the_calendar_edge_is_refused():
+    """Converting to UTC left datetime's range in the driver, a 500."""
+    from datetime import datetime, timezone
+
+    from pydantic import ValidationError
+    from src.channel.schemas import MarkRead
+
+    assert MarkRead(up_to="0001-01-01T00:00:00").up_to == datetime(
+        1, 1, 1, tzinfo=timezone.utc
+    )
+    assert MarkRead(up_to="0001-01-01T00:00:00-01:00").up_to.hour == 1
+    assert MarkRead(up_to="9999-12-31T23:59:59+01:00").up_to.hour == 22
+    for edge in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-14:00"):
+        with pytest.raises(ValidationError):
+            MarkRead(up_to=edge)
 
 
 def test_a_read_mark_past_the_bigint_range_is_refused():

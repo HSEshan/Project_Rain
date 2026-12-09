@@ -132,7 +132,17 @@ class MarkRead(BaseModel):
     @classmethod
     def assume_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
         """A time without an offset is UTC. Comparing it with the server's
-        aware clock would otherwise raise, a 500 for a malformed body."""
-        if value is not None and value.tzinfo is None:
+        aware clock would otherwise raise, a 500 for a malformed body.
+
+        An aware time is converted to UTC here, because the driver does the
+        same when it binds a timestamptz: at the edges of the calendar
+        (`0001-01-01T00:00:00+14:00`) that shift leaves datetime's range and
+        raised OverflowError, also a 500. Refused here, it is a 422."""
+        if value is None:
+            return None
+        if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
-        return value
+        try:
+            return value.astimezone(timezone.utc)
+        except OverflowError:
+            raise ValueError("up_to is out of range") from None
