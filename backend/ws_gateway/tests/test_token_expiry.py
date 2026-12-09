@@ -95,6 +95,11 @@ class RecordingSocket:
         self._closed.set()
 
 
+# One event-loop clock tick (~16 ms on Windows) with room to spare, and still
+# far short of the two seconds a socket that ignored `exp` would be early by.
+EARLY_WAKE_SLACK = 0.1
+
+
 def user_expiring_in(seconds):
     return CurrentUser(
         id=USER,
@@ -207,7 +212,13 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
             self.fail("socket was still open two seconds after its token expired")
 
         self.assertEqual(socket.closed_with, 1008)
-        self.assertGreaterEqual(time.time(), exp)
+        # At `exp`, not seconds before it. Not `>= exp` exactly: asyncio fires
+        # a timer up to one clock tick early by design (`_run_once` runs
+        # anything due within `_clock_resolution`), and that tick is ~16 ms on
+        # Windows, so the close landed a few ms before `exp` about one run in
+        # three. Early is the safe side of "a socket may not outlive its
+        # token", so the gateway is left as it is and the test allows a tick.
+        self.assertGreaterEqual(time.time(), exp - EARLY_WAKE_SLACK)
         self.assertNotIn(USER, websocket_manager.clients)
         self.assertNotIn(USER, self.redis.user_endpoints)
         self.assertEqual(self.redis.channel_endpoints, {})

@@ -42,6 +42,79 @@ class StripQuery(unittest.TestCase):
         for value in ("/health", "127.0.0.1:5000", 200, None, "a?b", ("x",)):
             self.assertEqual(strip_query(value), value)
 
+    # The 2026-11-30 review (R-L1): a URL that is not the whole argument
+    def test_strips_a_full_url(self):
+        for url, kept in (
+            (f"ws://203.0.113.7:8000/ws/?token={TOKEN}", "ws://203.0.113.7:8000/ws/"),
+            (f"wss://voice.example.test/ws?token={TOKEN}&x=1", "wss://voice.example.test/ws"),
+            (f"http://host?token={TOKEN}", "http://host"),
+        ):
+            self.assertEqual(strip_query(url), kept)
+
+    def test_strips_a_path_inside_a_longer_string(self):
+        self.assertEqual(
+            strip_query(f'"GET /ws/?token={TOKEN} HTTP/1.1" 403'),
+            '"GET /ws/ HTTP/1.1" 403',
+        )
+        self.assertEqual(
+            strip_query(f"GET http://host/ws/?token={TOKEN} HTTP/1.1"),
+            "GET http://host/ws/ HTTP/1.1",
+        )
+        self.assertEqual(
+            strip_query(f"rejected 'ws://h/ws?token={TOKEN}', then /a?b=1 and /c?d"),
+            "rejected 'ws://h/ws', then /a and /c",
+        )
+
+    def test_leaves_unrelated_question_marks(self):
+        for value in (
+            "Is the socket open? yes",
+            "Retry /ws/? no",
+            "and/or?maybe",
+            "why?",
+            "ratio 3/4?x",
+            "expected one of a|b|c?",
+            "",
+        ):
+            self.assertEqual(strip_query(value), value)
+
+
+class FilterRecords(unittest.TestCase):
+    """`StripQueryStrings` on records shaped the ways the review listed."""
+
+    def record(self, msg, args):
+        return logging.LogRecord("uvicorn.error", logging.INFO, __file__, 1, msg, args, None)
+
+    def run_filter(self, record):
+        self.assertTrue(StripQueryStrings().filter(record))
+        return record.getMessage()
+
+    def test_query_formatted_into_the_message(self):
+        line = self.run_filter(self.record(f"connect to ws://h/ws/?token={TOKEN} failed", None))
+        self.assertEqual(line, "connect to ws://h/ws/ failed")
+
+    def test_message_query_with_args_is_formatted_first(self):
+        # The `%s` sits inside the query that goes: dropping it from the
+        # template alone would leave an argument with nowhere to go
+        record = self.record("%s - GET /ws/?token=%s done", ("203.0.113.7", TOKEN))
+        self.assertEqual(self.run_filter(record), "203.0.113.7 - GET /ws/ done")
+
+    def test_dict_args(self):
+        record = self.record("%(path)s %(code)d", None)
+        record.args = {"path": f"/ws/?token={TOKEN}", "code": 403}
+        self.assertEqual(self.run_filter(record), "/ws/ 403")
+
+    def test_tuple_keeps_its_shape(self):
+        record = self.record("%s %s %d", ("GET", f"http://host/ws/?token={TOKEN}", 200))
+        self.run_filter(record)
+        self.assertEqual(record.args, ("GET", "http://host/ws/", 200))
+
+    def test_unrelated_record_is_untouched(self):
+        args = ("someone", 3)
+        record = self.record("Is %s still there? attempt %d", args)
+        self.run_filter(record)
+        self.assertEqual(record.msg, "Is %s still there? attempt %d")
+        self.assertEqual(record.args, args)
+
 
 class UvicornLogLines(unittest.TestCase):
     """Through uvicorn's own logging config and formatters, as in the container."""
