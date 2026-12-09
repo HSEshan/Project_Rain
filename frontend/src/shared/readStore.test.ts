@@ -197,3 +197,69 @@ describe("a read in another tab", () => {
     expect(unread()).toBe(6);
   });
 });
+
+/** What the gateway delivers when a message is deleted. */
+function deleted(n: number, changeSeq: number, actor = OTHER) {
+  eventBus.emit({
+    event_id: `d${n}`,
+    event_type: EventType.MESSAGE_UPDATE,
+    sender_id: actor,
+    receiver_id: CHANNEL,
+    target_id: CHANNEL,
+    text: "",
+    metadata: {
+      action: EventAction.MESSAGE_DELETED,
+      message_id: `m${n}`,
+      seq: n,
+      change_seq: changeSeq,
+    },
+    timestamp: at(changeSeq),
+  });
+}
+
+describe("a deleted message", () => {
+  it("stops counting as unread", async () => {
+    // Review L4: the badge stayed at 1 for a message that no longer existed
+    getMessagePage.mockResolvedValueOnce({
+      messages: [msg(1), msg(2), msg(3)],
+      next_cursor: null,
+      head: 3,
+    });
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await serverSays({ last_read_seq: 1, last_message_seq: 3, unread_count: 2 });
+    deleted(3, 4);
+    expect(unread()).toBe(1);
+    expect(getReadStates).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing when it was already read", async () => {
+    getMessagePage.mockResolvedValueOnce({
+      messages: [msg(1), msg(2), msg(3)],
+      next_cursor: null,
+      head: 3,
+    });
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await serverSays({ last_read_seq: 2, last_message_seq: 3, unread_count: 1 });
+    deleted(1, 4);
+    expect(unread()).toBe(1);
+    expect(getReadStates).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the server when this tab does not hold the channel", async () => {
+    // Never opened here: the badge came from the server's count alone
+    await serverSays({ last_read_seq: 0, last_message_seq: 1, unread_count: 1 });
+    getReadStates.mockResolvedValueOnce([
+      {
+        channel_id: CHANNEL,
+        last_read_seq: 0,
+        last_message_seq: 1,
+        last_message_at: at(1),
+        unread_count: 0,
+      },
+    ]);
+    deleted(1, 2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getReadStates).toHaveBeenCalledTimes(2);
+    expect(unread()).toBe(0);
+  });
+});

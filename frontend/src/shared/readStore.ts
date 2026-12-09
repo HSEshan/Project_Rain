@@ -214,6 +214,47 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
   }));
 });
 
+/**
+ * Messages from others after `readSeq` that this tab holds, or undefined when
+ * it cannot know. History is paged, so this tab may hold only the newest page.
+ * If what it holds does not reach back to the read point, a count over it
+ * would be too low; the caller asks the server for the real one instead.
+ */
+function heldUnread(channelId: string, readSeq: number): number | undefined {
+  const messages = useMessageStore.getState();
+  if (!messages.holdsAfter(channelId, readSeq)) return undefined;
+  const selfId = useReadStore.getState().selfId;
+  return messages
+    .getChannelMessages(channelId)
+    .filter((m) => m.sender_id !== selfId && m.seq > readSeq).length;
+}
+
+// A deleted message is no longer unread. The server's count already leaves
+// tombstones out, so recount the way a read in another tab does. Registered
+// after messageStore's handler, so the message is gone from it by now.
+eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
+  const metadata = event.metadata as
+    | { action?: string; seq?: number }
+    | undefined;
+  if (metadata?.action !== EventAction.MESSAGE_DELETED) return;
+  const channelId = eventTargetId(event);
+  const store = useReadStore.getState();
+  const current = store.reads[channelId];
+  // Nothing counted, or the message was before the read point: no change
+  if (!current?.unread) return;
+  if (typeof metadata.seq === "number" && metadata.seq <= current.lastReadSeq) return;
+
+  const newer = heldUnread(channelId, current.lastReadSeq);
+  if (newer === undefined) {
+    void store.fetchReadStates();
+    return;
+  }
+  if (newer >= current.unread) return;
+  useReadStore.setState((state) => ({
+    reads: { ...state.reads, [channelId]: { ...current, unread: newer } },
+  }));
+});
+
 // Read in another tab: count only what this tab holds after that point.
 eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
   const metadata = event.metadata as
@@ -227,18 +268,11 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
   const current = store.reads[channelId];
   if (current && current.lastReadSeq >= readSeq) return;
 
-  // History is paged, so this tab may hold only the newest page. If what it
-  // holds does not reach back to the read point, a count over it would be too
-  // low; ask the server for the real one instead.
-  const messages = useMessageStore.getState();
-  if (!messages.holdsAfter(channelId, readSeq)) {
+  const newer = heldUnread(channelId, readSeq);
+  if (newer === undefined) {
     void store.fetchReadStates();
     return;
   }
-
-  const newer = messages
-    .getChannelMessages(channelId)
-    .filter((m) => m.sender_id !== store.selfId && m.seq > readSeq).length;
   useReadStore.setState((state) => ({
     reads: {
       ...state.reads,
