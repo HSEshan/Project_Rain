@@ -15,8 +15,15 @@ export type Message = {
   sender_id: string;
   channel_id: string;
   created_at: string;
+  /** Position in the channel. History is shown in this order. */
+  seq: number;
+  /** The number of this message's latest change: `seq` until it is edited.
+   * A copy with a lower number than the one held is older, and is ignored. */
+  change_seq: number;
   /** Null until someone edits it. */
   edited_at?: string | null;
+  /** Set only on a tombstone from the change feed. Never held. */
+  deleted_at?: string | null;
   /** In the order they were composed. Absent on messages from older clients. */
   attachments?: Attachment[];
 };

@@ -4,11 +4,11 @@ from fastapi import Depends
 from datetime import datetime, timezone
 
 from libs.db import Attachment, Channel, Message, allocate_seqs
-from sqlalchemy import delete, func, literal, select, tuple_
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
-from src.message.cursor import LegacyCursor, decode_cursor, encode_cursor
+from src.message.cursor import decode_cursor, encode_cursor
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.guild.permissions import GuildPermission, outranks
@@ -59,16 +59,14 @@ class MessageService(BaseService):
         """
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         limit = max(1, min(limit, MAX_PAGE_SIZE))
+        # Before the rows, for the reason `get_changes` gives
+        head = await self._head(channel_id)
 
         query = select(Message).where(
             Message.channel_id == channel_id, Message.deleted_at.is_(None)
         )
         if before is not None:
-            cursor = decode_cursor(before)
-            if isinstance(cursor, LegacyCursor):
-                cursor = await self._seq_at(channel_id, cursor)
-            if cursor is not None:
-                query = query.where(Message.seq < cursor)
+            query = query.where(Message.seq < decode_cursor(before))
         # Newest first so LIMIT keeps the right end, and one extra row to learn
         # whether anything older exists without a second query.
         result = await self.db.execute(
@@ -82,25 +80,8 @@ class MessageService(BaseService):
         return MessagePage(
             messages=await self._responses(rows),
             next_cursor=encode_cursor(rows[0].seq) if has_older else None,
+            head=head,
         )
-
-    async def _seq_at(self, channel_id: str, cursor: LegacyCursor) -> int | None:
-        """The seq a pre-A3 cursor stood for: the first message at or after it.
-
-        None when nothing is, meaning the cursor is past the newest message and
-        the page is simply the newest one. Remove with `LegacyCursor`.
-        """
-        result = await self.db.execute(
-            select(func.min(Message.seq)).where(
-                Message.channel_id == channel_id,
-                tuple_(Message.created_at, Message.id)
-                >= tuple_(
-                    literal(cursor.created_at, Message.created_at.type),
-                    literal(cursor.message_id, Message.id.type),
-                ),
-            )
-        )
-        return result.scalar_one_or_none()
 
     async def get_changes(
         self,
@@ -123,11 +104,7 @@ class MessageService(BaseService):
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         limit = max(1, min(limit, MAX_CHANGES_SIZE))
 
-        head = (
-            await self.db.execute(
-                select(Channel.last_seq).where(Channel.id == channel_id)
-            )
-        ).scalar_one()
+        head = await self._head(channel_id)
         if after > head:
             return ChangeFeed(changes=[], cursor=head, has_more=False, reload=True)
 
@@ -149,6 +126,13 @@ class MessageService(BaseService):
             cursor=rows[-1].change_seq if has_more else head,
             has_more=has_more,
         )
+
+    async def _head(self, channel_id: str) -> int:
+        """The channel's newest change number."""
+        result = await self.db.execute(
+            select(Channel.last_seq).where(Channel.id == channel_id)
+        )
+        return result.scalar_one()
 
     async def _responses(self, messages) -> list[MessageResponse]:
         """Messages as the client sees them, each with its images in order."""
@@ -174,7 +158,7 @@ class MessageService(BaseService):
                 channel_id=message.channel_id,
                 created_at=message.created_at,
                 seq=message.seq,
-                change_seq=_change_seq(message),
+                change_seq=message.change_seq,
                 edited_at=message.edited_at,
                 deleted_at=message.deleted_at,
                 attachments=by_message.get(str(message.id), []),
@@ -329,13 +313,6 @@ class MessageService(BaseService):
             raise ForbiddenException(
                 "You can only delete messages from people below you in this guild"
             )
-
-
-def _change_seq(message: Message) -> int:
-    """A row a gateway from before A3 inserted has no `change_seq` yet. It was
-    never changed, so its creation number is its latest. Goes away with the
-    A3b contract migration."""
-    return message.change_seq if message.change_seq is not None else message.seq
 
 
 def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:

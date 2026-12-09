@@ -2077,22 +2077,9 @@ run_probe(
     "sequence number probe",
 )
 # Everything above wrote messages through the socket, the demo seeder or the
-# SQL fixture helper. All of them must have numbered their rows, and no
-# counter may sit below a number already used (the next writer would collide).
-check(
-    "every message has a sequence number",
-    psql(
-        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM messages WHERE seq IS NULL) "
-        "THEN RAISE EXCEPTION 'unnumbered messages'; END IF; END $$"
-    ),
-)
-check(
-    "every message has a change number",
-    psql(
-        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM messages WHERE change_seq IS NULL) "
-        "THEN RAISE EXCEPTION 'messages without a change number'; END IF; END $$"
-    ),
-)
+# SQL fixture helper, and edited and deleted some over REST. No counter may sit
+# below a number already used, or the next writer would collide. (That every
+# row has its numbers is the columns' NOT NULL, not a check here.)
 check(
     "no channel's counter is below a number it has handed out",
     psql(

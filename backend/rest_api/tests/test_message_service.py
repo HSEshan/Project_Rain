@@ -5,8 +5,6 @@ over them in a guild, and is never possible in a DM. Anyone outside the channel
 is told the message does not exist.
 """
 
-import base64
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -20,7 +18,7 @@ from libs.db import (
     generate_id,
 )
 from sqlalchemy import select
-from src.message.cursor import LegacyCursor, decode_cursor, encode_cursor
+from src.message.cursor import encode_cursor
 from src.message.schemas import MessageEdit
 from src.message.service import MessageService
 from src.utils.exceptions import (
@@ -335,27 +333,6 @@ def test_in_a_dm_only_the_author_deletes(side_effects, kind):
     run(scenario())
 
 
-def test_a_cursor_from_before_seq_still_continues_where_it_was(side_effects):
-    # Tabs opened before A3 hold `(created_at, id)` cursors for one deploy.
-    async def scenario():
-        async with world() as w:
-            _, text, p = await guild_text(w)
-            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
-            ids = []
-            for i in range(5):
-                ids.append(
-                    await post(w, text, p["mem"], content=f"m{i}", created_at=start + timedelta(seconds=i))
-                )
-            legacy = base64.urlsafe_b64encode(
-                json.dumps({"t": (start + timedelta(seconds=3)).isoformat(), "i": ids[3]}).encode()
-            ).decode().rstrip("=")
-            assert isinstance(decode_cursor(legacy), LegacyCursor)
-            page = await w.call(MessageService, "get_message_page", p["mem2"], text, before=legacy)
-            assert [m.content for m in page.messages] == ["m0", "m1", "m2"]
-
-    run(scenario())
-
-
 def test_deleting_leaves_a_tombstone_out_of_history(side_effects):
     async def scenario():
         async with world() as w:
@@ -444,7 +421,8 @@ def test_page_cursors_name_a_position_and_refuse_anything_else(side_effects):
                 MessageService, "get_message_page", p["mem2"], text, before=encode_cursor(3)
             )
             assert [m.content for m in page.messages] == ["m0", "m1"]
-            for bad in (encode_cursor(0), "eyJzIjp0cnVlfQ", "eyJzIjoiMyJ9"):
+            legacy = "eyJ0IjoiMjAyNi0wMS0wMVQwMDowMDowMCswMDowMCIsImkiOiJ4In0"
+            for bad in (encode_cursor(0), "eyJzIjp0cnVlfQ", "eyJzIjoiMyJ9", legacy, "W10"):
                 with pytest.raises(BadRequestException):
                     await w.call(MessageService, "get_message_page", p["mem2"], text, before=bad)
 
@@ -475,5 +453,20 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
             unread, last, count = await state()
             assert unread == before[0] - 1 and count == before[2] - 1 == 0
             assert last.replace(tzinfo=timezone.utc) == earlier
+
+    run(scenario())
+
+
+def test_a_page_says_which_change_it_is_current_to(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            a = await post(w, text, p["mem"], content="a")
+            await post(w, text, p["mem"], content="b")
+            await w.call(MessageService, "edit_message", p["mem"], a, MessageEdit(content="a2"))
+            page = await w.call(MessageService, "get_message_page", p["mem2"], text)
+            # The edit took the newest number and belongs to no message's seq
+            assert page.head == await head(w, text) == max(m.change_seq for m in page.messages)
+            assert page.head > max(m.seq for m in page.messages)
 
     run(scenario())

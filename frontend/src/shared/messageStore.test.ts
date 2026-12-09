@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "./types";
-import type { MessagePage } from "./messageApiClient";
+import type { ChangeFeed, MessagePage } from "./messageApiClient";
+import { eventBus } from "../utils/EventBus";
+import { EventAction, EventType } from "../utils/eventType";
+import { emitResync } from "./resync";
 
-// The store talks to the server through this one function; every test decides
-// what the server answers.
+// The store talks to the server through these two functions; every test
+// decides what the server answers.
 const getMessagePage = vi.fn<(channelId: string, before?: string) => Promise<MessagePage>>();
+const getChanges = vi.fn<(channelId: string, after: number) => Promise<ChangeFeed>>();
 vi.mock("./messageApiClient", () => ({
-  getMessagePage: (channelId: string, before?: string) =>
-    getMessagePage(channelId, before),
+  getMessagePage: (channelId: string, before?: string) => getMessagePage(channelId, before),
+  getChanges: (channelId: string, after: number) => getChanges(channelId, after),
 }));
 
 const { useMessageStore } = await import("./messageStore");
@@ -15,40 +19,96 @@ const { useMessageStore } = await import("./messageStore");
 const CHANNEL = "c1";
 const T0 = Date.parse("2026-01-01T00:00:00Z");
 
-/** Message `n`, stamped `n` minutes after T0, so order follows the number. */
-function msg(n: number): Message {
+/** Message `n`: number n, stamped n minutes after T0, never edited. */
+function msg(n: number, changes: Partial<Message> = {}): Message {
   return {
     id: `m${n}`,
     content: `m${n}`,
     sender_id: "u1",
     channel_id: CHANNEL,
     created_at: new Date(T0 + n * 60_000).toISOString(),
+    seq: n,
+    change_seq: n,
+    ...changes,
   };
 }
 
-const page = (ns: number[], next_cursor: string | null): MessagePage => ({
-  messages: ns.map(msg),
+const page = (ns: number[], next_cursor: string | null, head?: number): MessagePage => ({
+  messages: ns.map((n) => msg(n)),
   next_cursor,
+  head: head ?? Math.max(0, ...ns),
+});
+
+const feed = (changes: Message[], cursor: number, extra: Partial<ChangeFeed> = {}): ChangeFeed => ({
+  changes,
+  cursor,
+  has_more: false,
+  reload: false,
+  ...extra,
 });
 
 const held = () =>
   useMessageStore
     .getState()
     .getChannelMessages(CHANNEL)
-    .map((m) => m.id);
+    .map((m) => m.content);
+const cursor = () => useMessageStore.getState().cursor[CHANNEL];
+
+/** What the gateway delivers for a new message. */
+function created(n: number) {
+  eventBus.emit({
+    event_id: `m${n}`,
+    event_type: EventType.MESSAGE,
+    sender_id: "u1",
+    receiver_id: CHANNEL,
+    target_id: CHANNEL,
+    text: `m${n}`,
+    metadata: { seq: n, change_seq: n, attachments: [] },
+    timestamp: new Date(T0 + n * 60_000).toISOString(),
+  });
+}
+
+/** What rest_api publishes for an edit or a delete. */
+function changed(n: number, changeSeq: number, text: string | null) {
+  eventBus.emit({
+    event_id: `e${changeSeq}`,
+    event_type: EventType.MESSAGE_UPDATE,
+    sender_id: "u1",
+    receiver_id: CHANNEL,
+    target_id: CHANNEL,
+    text: text ?? "",
+    metadata: {
+      action: text === null ? EventAction.MESSAGE_DELETED : EventAction.MESSAGE_EDITED,
+      message_id: `m${n}`,
+      seq: n,
+      change_seq: changeSeq,
+      edited_at: "2026-01-02T00:00:00Z",
+    },
+    timestamp: "2026-01-02T00:00:00Z",
+  });
+}
+
+/** Let promises started by an event handler settle. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function open(ns: number[], next_cursor: string | null = null, head?: number) {
+  getMessagePage.mockResolvedValueOnce(page(ns, next_cursor, head));
+  await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+}
 
 beforeEach(() => {
   useMessageStore.getState().clearAllMessages();
   getMessagePage.mockReset();
+  getChanges.mockReset();
 });
 
 describe("history pages", () => {
   it("loads the newest page, then older pages until the start", async () => {
     const store = useMessageStore.getState();
-    getMessagePage.mockResolvedValueOnce(page([3, 4], "before-3"));
-    await store.fetchChannelMessages(CHANNEL);
+    await open([3, 4], "before-3");
     expect(held()).toEqual(["m3", "m4"]);
     expect(useMessageStore.getState().older[CHANNEL]).toBe("before-3");
+    expect(cursor()).toBe(4);
 
     getMessagePage.mockResolvedValueOnce(page([1, 2], null));
     await store.fetchOlderMessages(CHANNEL);
@@ -61,59 +121,140 @@ describe("history pages", () => {
     expect(getMessagePage).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the older cursor when a refetch overlaps what is held", async () => {
-    const store = useMessageStore.getState();
-    getMessagePage.mockResolvedValueOnce(page([3, 4], "before-3"));
-    await store.fetchChannelMessages(CHANNEL);
-    getMessagePage.mockResolvedValueOnce(page([1, 2], "before-1"));
-    await store.fetchOlderMessages(CHANNEL);
-
-    // A resync: the newest page now starts at m4 and has one new message
-    getMessagePage.mockResolvedValueOnce(page([4, 5], "before-4"));
-    await store.fetchChannelMessages(CHANNEL);
-    expect(held()).toEqual(["m1", "m2", "m3", "m4", "m5"]);
-    // Still the cursor for what is older than m1, not the new page's
-    expect(useMessageStore.getState().older[CHANNEL]).toBe("before-1");
+  it("follows the page's head, not its newest message", async () => {
+    // Change 6 was an edit to a message older than this page
+    await open([3, 4], "before-3", 6);
+    expect(cursor()).toBe(6);
+    created(7);
+    expect(held()).toEqual(["m3", "m4", "m7"]);
+    expect(getChanges).not.toHaveBeenCalled();
   });
 
-  it("starts over when the newest page does not reach what is held", async () => {
+  it("knows whether it holds everything after a point", async () => {
     const store = useMessageStore.getState();
+    await open([3, 4], "before-3");
+    expect(store.holdsSince(CHANNEL, msg(3).created_at)).toBe(true);
+    expect(store.holdsSince(CHANNEL, msg(1).created_at)).toBe(false);
+
     getMessagePage.mockResolvedValueOnce(page([1, 2], null));
-    await store.fetchChannelMessages(CHANNEL);
+    await store.fetchOlderMessages(CHANNEL);
+    expect(store.holdsSince(CHANNEL, "2000-01-01T00:00:00Z")).toBe(true);
+  });
+});
 
-    // Back after a long time away: m3..m99 are unknown
-    getMessagePage.mockResolvedValueOnce(page([100, 101], "before-100"));
-    await store.fetchChannelMessages(CHANNEL);
-    expect(held()).toEqual(["m100", "m101"]);
-    expect(useMessageStore.getState().older[CHANNEL]).toBe("before-100");
+describe("live changes by number", () => {
+  it("applies the next change and drops copies of applied ones", async () => {
+    await open([1, 2]);
+    created(3);
+    changed(1, 4, "m1 edited");
+    expect(held()).toEqual(["m1 edited", "m2", "m3"]);
+    expect(cursor()).toBe(4);
+
+    // Delivered again: nothing changes, nothing is fetched
+    created(3);
+    changed(1, 4, "m1 edited");
+    expect(held()).toEqual(["m1 edited", "m2", "m3"]);
+    changed(2, 5, null);
+    expect(held()).toEqual(["m1 edited", "m3"]);
+    expect(cursor()).toBe(5);
+    expect(getChanges).not.toHaveBeenCalled();
   });
 
-  it("drops messages deleted while away, only inside the span the page covers", async () => {
-    const store = useMessageStore.getState();
-    getMessagePage.mockResolvedValueOnce(page([10, 11, 12, 13], "before-10"));
-    await store.fetchChannelMessages(CHANNEL);
-    getMessagePage.mockResolvedValueOnce(page([5, 6], null));
-    await store.fetchOlderMessages(CHANNEL);
+  it("catches up from the cursor when a change is missing", async () => {
+    await open([1, 2, 3]);
+    // 4 created m4, 5 edited m1, 6 deleted m2: this tab saw none of them
+    getChanges.mockResolvedValueOnce(
+      feed(
+        [
+          msg(4),
+          msg(1, { content: "m1 edited", change_seq: 5 }),
+          msg(2, { content: "", change_seq: 6, deleted_at: "2026-01-02T00:00:00Z" }),
+          msg(7),
+        ],
+        7
+      )
+    );
+    created(7);
+    // Shown at once, before the catch-up answers
+    expect(held()).toEqual(["m1", "m2", "m3", "m7"]);
+    expect(cursor()).toBe(3);
 
-    // m12 was deleted, and this page spans m11 to m20, so its absence means
-    // something. m10 and earlier lie before the span: the page says nothing
-    // about them, so they are kept.
-    getMessagePage.mockResolvedValueOnce(page([11, 13, 20], "before-11"));
-    await store.fetchChannelMessages(CHANNEL);
-    expect(held()).toEqual(["m5", "m6", "m10", "m11", "m13", "m20"]);
+    await settle();
+    expect(getChanges).toHaveBeenCalledWith(CHANNEL, 3);
+    expect(held()).toEqual(["m1 edited", "m3", "m4", "m7"]);
+    expect(cursor()).toBe(7);
+  });
+
+  it("does not let a stale copy undo a newer change", async () => {
+    await open([1, 2]);
+    changed(1, 3, "newer");
+    // An older copy of m1 (change 1) arrives on a page fetched earlier
+    useMessageStore.getState().applyMessage(msg(1));
+    expect(held()).toEqual(["newer", "m2"]);
+  });
+
+  it("does not bring back a deleted message from a late copy", async () => {
+    await open([1, 2]);
+    getChanges.mockResolvedValueOnce(feed([], 4));
+    changed(2, 4, null); // the delete arrives before change 3
+    expect(held()).toEqual(["m1"]);
+    useMessageStore.getState().applyMessage(msg(2));
+    expect(held()).toEqual(["m1"]);
+  });
+
+  it("ignores a channel it has not loaded, then catches up after loading", async () => {
+    created(5); // before the channel was ever opened
+    expect(held()).toEqual([]);
+
+    // The page was read before change 5 committed
+    getChanges.mockResolvedValueOnce(feed([msg(5)], 5));
+    await open([3, 4]);
+    await settle();
+    expect(getChanges).toHaveBeenCalledWith(CHANNEL, 4);
+    expect(held()).toEqual(["m3", "m4", "m5"]);
+  });
+
+  it("does not show an edited message older than what it holds", async () => {
+    await open([10, 11], "before-10");
+    // m2 was edited (change 12) and m12 created (13); m2 is not held
+    getChanges.mockResolvedValueOnce(
+      feed([msg(2, { content: "old, edited", change_seq: 12 }), msg(13)], 13)
+    );
+    created(13);
+    await settle();
+    expect(held()).toEqual(["m10", "m11", "m13"]);
+  });
+});
+
+describe("starting over", () => {
+  it("starts over when the server says the cursor cannot be caught up", async () => {
+    await open([1, 2]);
+    getChanges.mockResolvedValueOnce(feed([], 90, { reload: true }));
+    getMessagePage.mockResolvedValueOnce(page([80, 81], "before-80", 90));
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    expect(held()).toEqual(["m80", "m81"]);
+    expect(cursor()).toBe(90);
+    expect(useMessageStore.getState().older[CHANNEL]).toBe("before-80");
+  });
+
+  it("starts over rather than replaying more than a page of changes", async () => {
+    await open([1, 2]);
+    getChanges.mockResolvedValueOnce(feed([msg(3)], 3, { has_more: true }));
+    getMessagePage.mockResolvedValueOnce(page([500, 501], "before-500"));
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    expect(held()).toEqual(["m500", "m501"]);
+    expect(cursor()).toBe(501);
   });
 
   it("discards an older page that a fresh start made obsolete", async () => {
     const store = useMessageStore.getState();
-    getMessagePage.mockResolvedValueOnce(page([3, 4], "before-3"));
-    await store.fetchChannelMessages(CHANNEL);
+    await open([3, 4], "before-3");
 
     let answerOlder!: (value: MessagePage) => void;
-    getMessagePage.mockReturnValueOnce(
-      new Promise((resolve) => (answerOlder = resolve))
-    );
+    getMessagePage.mockReturnValueOnce(new Promise((resolve) => (answerOlder = resolve)));
     const older = store.fetchOlderMessages(CHANNEL);
 
+    getChanges.mockResolvedValueOnce(feed([], 101, { reload: true }));
     getMessagePage.mockResolvedValueOnce(page([100, 101], "before-100"));
     await store.fetchChannelMessages(CHANNEL);
     answerOlder(page([1, 2], null));
@@ -122,16 +263,35 @@ describe("history pages", () => {
     expect(held()).toEqual(["m100", "m101"]);
     expect(useMessageStore.getState().older[CHANNEL]).toBe("before-100");
   });
+});
 
-  it("knows whether it holds everything after a point", async () => {
-    const store = useMessageStore.getState();
-    getMessagePage.mockResolvedValueOnce(page([3, 4], "before-3"));
-    await store.fetchChannelMessages(CHANNEL);
-    expect(store.holdsSince(CHANNEL, msg(3).created_at)).toBe(true);
-    expect(store.holdsSince(CHANNEL, msg(1).created_at)).toBe(false);
+describe("reconnecting", () => {
+  it("catches each opened channel up from its own number", async () => {
+    await open([1, 2]);
+    getChanges.mockResolvedValueOnce(feed([msg(3)], 3));
+    emitResync();
+    await settle();
+    expect(getChanges).toHaveBeenCalledWith(CHANNEL, 2);
+    expect(getMessagePage).toHaveBeenCalledTimes(1);
+    expect(held()).toEqual(["m1", "m2", "m3"]);
+  });
 
+  it("keeps what it holds and its cursor when the catch-up fails", async () => {
+    await open([1, 2]);
+    getChanges.mockRejectedValueOnce(new Error("offline"));
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    expect(held()).toEqual(["m1", "m2"]);
+    expect(cursor()).toBe(2);
+  });
+});
+
+describe("opening", () => {
+  it("shares one request between two opens of the same channel", async () => {
     getMessagePage.mockResolvedValueOnce(page([1, 2], null));
-    await store.fetchOlderMessages(CHANNEL);
-    expect(store.holdsSince(CHANNEL, "2000-01-01T00:00:00Z")).toBe(true);
+    const store = useMessageStore.getState();
+    await Promise.all([store.fetchChannelMessages(CHANNEL), store.fetchChannelMessages(CHANNEL)]);
+    expect(getMessagePage).toHaveBeenCalledTimes(1);
+    expect(held()).toEqual(["m1", "m2"]);
   });
 });

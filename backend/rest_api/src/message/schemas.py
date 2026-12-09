@@ -55,10 +55,16 @@ class MessagePage(BaseModel):
 
     `next_cursor` fetches the page before this one, and is null once this page
     reaches the start of the channel. It is opaque: pass it back as `before`.
+
+    `head` is the channel's newest change number, read before the messages:
+    every change up to it is reflected in them, so a client that loads the
+    newest page can follow the channel from `head` on, live and through
+    `GET /channels/{id}/changes`.
     """
 
     messages: list[MessageResponse]
     next_cursor: Optional[str] = None
+    head: int
 
 
 class ChangeFeed(BaseModel):

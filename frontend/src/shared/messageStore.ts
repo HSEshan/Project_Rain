@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { Attachment, Message } from "./types";
-import { getMessagePage } from "./messageApiClient";
+import { getChanges, getMessagePage } from "./messageApiClient";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "./resync";
 import {
@@ -21,9 +21,30 @@ export type HistoryStatus = "loading" | "ready" | "error";
  * failed older page must not turn a conversation on screen into an error. */
 export type OlderStatus = "idle" | "loading" | "error";
 
+/**
+ * How this store stays correct, in one place.
+ *
+ * Every change in a channel has a number from one counter: a new message its
+ * `seq`, every edit and delete the next `change_seq`. `cursor[channel]` is the
+ * highest number up to which this tab is known to reflect every change. Each
+ * live event carries its number, so:
+ *
+ * - at or below the cursor, it is a copy of something already applied: drop it
+ * - exactly one above, it is the next change: apply it, move the cursor
+ * - further above, something in between was missed: apply it, and ask the
+ *   server for everything after the cursor (`catchUp`)
+ *
+ * Applying is idempotent per message as well: a copy of a message older than
+ * the one held (a lower `change_seq`) is ignored, and a deleted message is not
+ * brought back by a late copy of its creation. So applying a change twice, or
+ * out of order, cannot make the screen wrong, which is what lets the server
+ * deliver a change more than once (Phase 26 Stage B onwards).
+ *
+ * A reconnect catches up the same way instead of refetching and guessing.
+ */
 interface MessageStore {
   messages: Record<string, Message>; // messageId -> Message object
-  byChannel: Record<string, string[]>; // channelId -> [messageIds]
+  byChannel: Record<string, string[]>; // channelId -> [messageIds], by seq
   status: Record<string, HistoryStatus>; // channelId -> history status
   /**
    * channelId -> cursor for the page before the oldest message held. `null`
@@ -32,285 +53,400 @@ interface MessageStore {
    */
   older: Record<string, string | null>;
   olderStatus: Record<string, OlderStatus>;
+  /** channelId -> every change up to this number is reflected. Absent until
+   * the channel's newest page has loaded; live events are ignored until then,
+   * because that page will include them. */
+  cursor: Record<string, number>;
 
-  addMultipleMessages: (channelId: string, msgs: Message[]) => void;
-  addMessage: (msg: Message) => void;
   getChannelMessages: (channelId: string) => Message[];
-  updateMessage: (messageId: string, changes: Partial<Message>) => void;
+  /** Apply what the server says this message now is. Ignored if older than
+   * the copy held. A tombstone removes it. */
+  applyMessage: (msg: Message) => void;
+  /** Apply part of a change to a held message, such as an edit's new text.
+   * Ignored if the message is not held or the change is older. */
+  updateMessage: (
+    messageId: string,
+    changes: Partial<Message> & { change_seq: number }
+  ) => void;
   removeMessage: (messageId: string) => void;
   clearChannelMessages: (channelId: string) => void;
   clearAllMessages: () => void;
 
-  /** The newest page: on open, on retry, and on every resync. */
+  /** Bring a channel up to date: its newest page the first time, the changes
+   * since the cursor after that. On open, on retry, and on every resync. */
   fetchChannelMessages: (channelId: string) => Promise<void>;
   /** The page before the oldest message held, when scrolling up. */
   fetchOlderMessages: (channelId: string) => Promise<void>;
   /** Whether every message after `iso` in this channel is held, so a count
    * over held messages is a count over the channel. */
   holdsSince: (channelId: string, iso: string) => boolean;
+  /** A live change numbered `changeSeq`: `apply` runs unless it is a copy of
+   * something already applied, and a gap behind it starts a catch-up. */
+  receiveChange: (channelId: string, changeSeq: number, apply: () => void) => void;
 }
 
-const REFETCH_MARGIN_MS = 5000;
+const bySeq = (ids: string[], messages: Record<string, Message>) =>
+  [...ids].sort((a, b) => messages[a].seq - messages[b].seq);
 
-// created_at is an ISO string; ties are broken by id so ordering is stable
-const sortByCreatedAt = (ids: string[], messages: Record<string, Message>) =>
-  [...ids].sort((a, b) => {
-    const diff =
-      Date.parse(messages[a].created_at) - Date.parse(messages[b].created_at);
-    return diff !== 0 ? diff : messages[a].id.localeCompare(messages[b].id);
-  });
+/**
+ * Not React state: nothing renders from these.
+ *
+ * `deleted` remembers messages deleted in this session, so a late copy of a
+ * message's creation cannot bring it back. `seen` is the highest number any
+ * live event has carried per channel, including events that arrived before
+ * the channel's cursor existed or while a catch-up was out; after either, a
+ * `seen` past the cursor means there is more to fetch.
+ */
+const deleted = new Set<string>();
+const seen = new Map<string, number>();
+const catchingUp = new Map<string, Promise<void>>();
+/** First loads in flight, so two views opening one channel share a request. */
+const loading = new Map<string, Promise<void>>();
 
-export const useMessageStore = create<MessageStore>((set, get) => ({
-  messages: {},
-  byChannel: {},
-  status: {},
-  older: {},
-  olderStatus: {},
+/** A catch-up that keeps finding more stops after this many rounds; the next
+ * event or reconnect picks it up. Only reachable while a channel is very
+ * busy, since each round reads up to the server's newest number. */
+const MAX_CATCH_UP_ROUNDS = 3;
 
-  addMultipleMessages: (channelId, msgs) =>
+const note = (channelId: string, changeSeq: number) =>
+  seen.set(channelId, Math.max(seen.get(channelId) ?? 0, changeSeq));
+
+export const useMessageStore = create<MessageStore>((set, get) => {
+  const setStatus = (channelId: string, value: HistoryStatus) =>
+    set((state) => ({ status: { ...state.status, [channelId]: value } }));
+
+  const advance = (channelId: string, to: number) =>
+    set((state) =>
+      (state.cursor[channelId] ?? -1) >= to
+        ? {}
+        : { cursor: { ...state.cursor, [channelId]: to } }
+    );
+
+  /** Add the rows of a history page, keeping any held copy that is newer. */
+  const addPage = (channelId: string, rows: Message[]) =>
     set((state) => {
-      const newMessages = { ...state.messages };
-      const newByChannel = { ...state.byChannel };
-
-      msgs.forEach((m) => {
-        newMessages[m.id] = m;
-      });
-
-      const existingIds = newByChannel[channelId] ?? [];
-      const mergedIds = [
-        ...new Set([...existingIds, ...msgs.map((m) => m.id)]),
-      ];
-
-      newByChannel[channelId] = sortByCreatedAt(mergedIds, newMessages);
-
-      return { messages: newMessages, byChannel: newByChannel };
-    }),
-
-  addMessage: (msg) =>
-    set((state) => {
-      // REST hydration and the WS echo can both deliver the same message
-      if (state.messages[msg.id]) return state;
-
-      const newMessages = { ...state.messages, [msg.id]: msg };
-      const existingIds = state.byChannel[msg.channel_id] ?? [];
+      const messages = { ...state.messages };
+      const ids = new Set(state.byChannel[channelId] ?? []);
+      for (const row of rows) {
+        if (deleted.has(row.id)) continue;
+        const held = messages[row.id];
+        if (!held || held.change_seq < row.change_seq) messages[row.id] = row;
+        ids.add(row.id);
+      }
       return {
-        messages: newMessages,
-        byChannel: {
-          ...state.byChannel,
-          [msg.channel_id]: sortByCreatedAt(
-            [...existingIds, msg.id],
-            newMessages
-          ),
-        },
+        messages,
+        byChannel: { ...state.byChannel, [channelId]: bySeq([...ids], messages) },
       };
-    }),
-
-  getChannelMessages: (channelId) => {
-    const state = get();
-    const ids = state.byChannel[channelId] ?? [];
-    return ids.map((id) => state.messages[id]);
-  },
-
-  updateMessage: (messageId, changes) =>
-    set((state) => {
-      const message = state.messages[messageId];
-      if (!message) return state;
-      return {
-        messages: {
-          ...state.messages,
-          [messageId]: { ...message, ...changes },
-        },
-      };
-    }),
-
-  removeMessage: (messageId) =>
-    set((state) => {
-      const newMessages = { ...state.messages };
-      const msg = newMessages[messageId];
-      if (!msg) return state;
-
-      delete newMessages[messageId];
-
-      const newByChannel = { ...state.byChannel };
-      newByChannel[msg.channel_id] = (
-        newByChannel[msg.channel_id] ?? []
-      ).filter((id) => id !== messageId);
-
-      return { messages: newMessages, byChannel: newByChannel };
-    }),
-
-  clearChannelMessages: (channelId) => {
-    set((state) => {
-      const newByChannel = { ...state.byChannel };
-      const idsToDelete = newByChannel[channelId] ?? [];
-      const newMessages = { ...state.messages };
-
-      idsToDelete.forEach((id) => {
-        delete newMessages[id];
-      });
-
-      delete newByChannel[channelId];
-      const newOlder = { ...state.older };
-      delete newOlder[channelId];
-      return { messages: newMessages, byChannel: newByChannel, older: newOlder };
     });
-  },
 
-  clearAllMessages: () =>
-    set({ messages: {}, byChannel: {}, status: {}, older: {}, olderStatus: {} }),
+  /**
+   * Start the channel over from its newest page. Used the first time, and
+   * when catching up is impossible (`reload`) or more than one page of
+   * changes away: whatever was held is replaced, never merged across a hole.
+   */
+  const loadNewest = async (channelId: string) => {
+    const page = await getMessagePage(channelId);
+    get().clearChannelMessages(channelId);
+    addPage(channelId, page.messages);
+    set((state) => ({
+      older: { ...state.older, [channelId]: page.next_cursor },
+      cursor: { ...state.cursor, [channelId]: page.head },
+    }));
+  };
 
-  fetchChannelMessages: async (channel_id: string) => {
-    const setStatus = (value: HistoryStatus) =>
-      set((state) => ({ status: { ...state.status, [channel_id]: value } }));
-    const loadedBefore = get().status[channel_id] === "ready";
-    if (!loadedBefore) setStatus("loading");
+  /** Everything after the cursor, applied, until the cursor reaches what live
+   * events have shown exists. One at a time per channel. */
+  const catchUp = (channelId: string): Promise<void> => {
+    const running = catchingUp.get(channelId);
+    if (running) return running;
 
-    let page;
+    const run = (async () => {
+      try {
+        for (let round = 0; round < MAX_CATCH_UP_ROUNDS; round++) {
+          const after = get().cursor[channelId];
+          if (after === undefined) return;
+          const feed = await getChanges(channelId, after);
+          // The channel was started over while this was out
+          if (get().cursor[channelId] === undefined) return;
+          if (feed.reload || feed.has_more) {
+            await loadNewest(channelId);
+          } else {
+            for (const row of feed.changes) {
+              // Not held and created at or before the cursor: older than the
+              // history held, or deleted. Either way not this tab's to show.
+              const held = get().messages[row.id];
+              if (!held && row.seq <= after && !row.deleted_at) continue;
+              get().applyMessage(row);
+            }
+            advance(channelId, feed.cursor);
+          }
+          if ((seen.get(channelId) ?? 0) <= (get().cursor[channelId] ?? 0)) return;
+        }
+      } catch (error) {
+        // The cursor did not move, so the next event or reconnect tries again
+        console.error("Failed to catch up a channel", error);
+      } finally {
+        catchingUp.delete(channelId);
+      }
+    })();
+    catchingUp.set(channelId, run);
+    return run;
+  };
+
+  /**
+   * One live change, numbered `changeSeq`. `apply` is called unless it is a
+   * copy of something already applied.
+   */
+  const receive = (channelId: string, changeSeq: number, apply: () => void) => {
+    note(channelId, changeSeq);
+    const cursor = get().cursor[channelId];
+    // Not loaded yet: the newest page will include this. A load in flight
+    // read its head before this change, possibly, and `fetchChannelMessages`
+    // checks `seen` against the head when it lands.
+    if (cursor === undefined || changeSeq <= cursor) return;
+    apply();
+    if (changeSeq === cursor + 1) {
+      advance(channelId, changeSeq);
+      // A catch-up that has not yet answered may already be behind this; it
+      // checks `seen` when it does.
+    } else {
+      void catchUp(channelId);
+    }
+  };
+
+  const firstLoad = async (channelId: string) => {
+    const loadedBefore = get().status[channelId] === "ready";
+    if (!loadedBefore) setStatus(channelId, "loading");
     try {
-      page = await getMessagePage(channel_id);
+      await loadNewest(channelId);
     } catch (error) {
       console.error("Failed to fetch channel messages", error);
-      if (!loadedBefore) setStatus("error");
+      if (!loadedBefore) setStatus(channelId, "error");
       return;
     }
-    const fresh = page.messages;
-    const held = get().getChannelMessages(channel_id);
-    const oldestFresh = fresh[0];
-    const newestHeld = held[held.length - 1];
-
-    // The newest page does not reach back to anything held, and there is more
-    // before it: whatever lies between is unknown (a long time offline, or 50
-    // messages while the socket was down). Showing the old rows above the new
-    // page would present a hole as a continuous conversation, so start again
-    // from this page and let scrolling up fill in the rest.
-    const gap =
-      page.next_cursor !== null &&
-      !!oldestFresh &&
-      !!newestHeld &&
-      Date.parse(newestHeld.created_at) < Date.parse(oldestFresh.created_at);
-
-    if (gap) {
-      get().clearChannelMessages(channel_id);
-    } else if (fresh.length > 0) {
-      // Within the span this page covers, a held message it does not contain
-      // was deleted, most likely while the socket was down. The span starts
-      // strictly after the page's oldest row (a row stamped the same instant may
-      // sit on the page before) or at the start of the channel when this page
-      // reaches it. It ends a margin short of the newest row, because a live
-      // message landing as this was answered is absent for an innocent reason
-      // and is stamped at ingest where a row is stamped at insert. A deletion in
-      // the margin has its own event, or the next fetch.
-      const from =
-        page.next_cursor === null ? -Infinity : Date.parse(oldestFresh.created_at);
-      const cutoff =
-        Date.parse(fresh[fresh.length - 1].created_at) - REFETCH_MARGIN_MS;
-      const present = new Set(fresh.map((m) => m.id));
-      held
-        .filter((m) => {
-          const at = Date.parse(m.created_at);
-          return !present.has(m.id) && at > from && at < cutoff;
-        })
-        .forEach((m) => get().removeMessage(m.id));
-    } else if (page.next_cursor === null) {
-      // An empty channel: everything held before the margin is gone
-      const cutoff = Date.now() - REFETCH_MARGIN_MS;
-      held
-        .filter((m) => Date.parse(m.created_at) < cutoff)
-        .forEach((m) => get().removeMessage(m.id));
+    setStatus(channelId, "ready");
+    // Live events that arrived while the page was out were ignored, and the
+    // page may have been read before them
+    if ((seen.get(channelId) ?? 0) > (get().cursor[channelId] ?? 0)) {
+      void catchUp(channelId);
     }
+  };
 
-    get().addMultipleMessages(channel_id, fresh);
-    set((state) => {
-      // Overlapping a span already held, the cursor for what is older than that
-      // span is still right; only a fresh start, or a first load, takes this
-      // page's.
-      const keep = !gap && channel_id in state.older;
-      return keep ? {} : { older: { ...state.older, [channel_id]: page.next_cursor } };
-    });
-    setStatus("ready");
-  },
+  return {
+    messages: {},
+    byChannel: {},
+    status: {},
+    older: {},
+    olderStatus: {},
+    cursor: {},
 
-  fetchOlderMessages: async (channel_id: string) => {
-    const cursor = get().older[channel_id];
-    if (!cursor || get().olderStatus[channel_id] === "loading") return;
-    const setOlderStatus = (value: OlderStatus) =>
+    getChannelMessages: (channelId) => {
+      const state = get();
+      const ids = state.byChannel[channelId] ?? [];
+      return ids.map((id) => state.messages[id]);
+    },
+
+    applyMessage: (msg) => {
+      if (msg.deleted_at) {
+        get().removeMessage(msg.id);
+        return;
+      }
+      if (deleted.has(msg.id)) return;
+      set((state) => {
+        const held = state.messages[msg.id];
+        if (held && held.change_seq >= msg.change_seq) return {};
+        const messages = { ...state.messages, [msg.id]: msg };
+        if (held) return { messages };
+        const ids = state.byChannel[msg.channel_id] ?? [];
+        return {
+          messages,
+          byChannel: {
+            ...state.byChannel,
+            [msg.channel_id]: bySeq([...ids, msg.id], messages),
+          },
+        };
+      });
+    },
+
+    updateMessage: (messageId, changes) =>
+      set((state) => {
+        const message = state.messages[messageId];
+        if (!message || message.change_seq >= changes.change_seq) return {};
+        return {
+          messages: { ...state.messages, [messageId]: { ...message, ...changes } },
+        };
+      }),
+
+    removeMessage: (messageId) => {
+      deleted.add(messageId);
+      set((state) => {
+        const msg = state.messages[messageId];
+        if (!msg) return {};
+        const messages = { ...state.messages };
+        delete messages[messageId];
+        return {
+          messages,
+          byChannel: {
+            ...state.byChannel,
+            [msg.channel_id]: (state.byChannel[msg.channel_id] ?? []).filter(
+              (id) => id !== messageId
+            ),
+          },
+        };
+      });
+    },
+
+    clearChannelMessages: (channelId) =>
+      set((state) => {
+        const messages = { ...state.messages };
+        (state.byChannel[channelId] ?? []).forEach((id) => delete messages[id]);
+        const byChannel = { ...state.byChannel };
+        delete byChannel[channelId];
+        const older = { ...state.older };
+        delete older[channelId];
+        const cursor = { ...state.cursor };
+        delete cursor[channelId];
+        return { messages, byChannel, older, cursor };
+      }),
+
+    clearAllMessages: () => {
+      deleted.clear();
+      seen.clear();
+      set({
+        messages: {},
+        byChannel: {},
+        status: {},
+        older: {},
+        olderStatus: {},
+        cursor: {},
+      });
+    },
+
+    fetchChannelMessages: (channelId) => {
+      if (get().cursor[channelId] !== undefined) return catchUp(channelId);
+      const running = loading.get(channelId);
+      if (running) return running;
+      const run = firstLoad(channelId).finally(() => loading.delete(channelId));
+      loading.set(channelId, run);
+      return run;
+    },
+
+    fetchOlderMessages: async (channelId) => {
+      const cursor = get().older[channelId];
+      if (!cursor || get().olderStatus[channelId] === "loading") return;
+      const setOlderStatus = (value: OlderStatus) =>
+        set((state) => ({
+          olderStatus: { ...state.olderStatus, [channelId]: value },
+        }));
+
+      setOlderStatus("loading");
+      let page;
+      try {
+        page = await getMessagePage(channelId, cursor);
+      } catch (error) {
+        console.error("Failed to fetch older messages", error);
+        setOlderStatus("error");
+        return;
+      }
+      // The channel was started over while the request was out. This page
+      // belongs to the history that was thrown away.
+      if (get().older[channelId] !== cursor) {
+        setOlderStatus("idle");
+        return;
+      }
+      addPage(channelId, page.messages);
       set((state) => ({
-        olderStatus: { ...state.olderStatus, [channel_id]: value },
+        older: { ...state.older, [channelId]: page.next_cursor },
+        olderStatus: { ...state.olderStatus, [channelId]: "idle" },
       }));
+    },
 
-    setOlderStatus("loading");
-    let page;
-    try {
-      page = await getMessagePage(channel_id, cursor);
-    } catch (error) {
-      console.error("Failed to fetch older messages", error);
-      setOlderStatus("error");
-      return;
-    }
-    // A refetch that found a gap started this channel over while the request
-    // was out. This page belongs to the history that was thrown away.
-    if (get().older[channel_id] !== cursor) {
-      setOlderStatus("idle");
-      return;
-    }
-    get().addMultipleMessages(channel_id, page.messages);
-    set((state) => ({
-      older: { ...state.older, [channel_id]: page.next_cursor },
-      olderStatus: { ...state.olderStatus, [channel_id]: "idle" },
-    }));
-  },
+    receiveChange: receive,
 
-  holdsSince: (channelId, iso) => {
-    const state = get();
-    if (state.older[channelId] === null) return true;
-    const oldestId = state.byChannel[channelId]?.[0];
-    const oldest = oldestId ? state.messages[oldestId] : undefined;
-    return !!oldest && Date.parse(oldest.created_at) <= Date.parse(iso);
-  },
-}));
+    holdsSince: (channelId, iso) => {
+      const state = get();
+      if (state.older[channelId] === null) return true;
+      const oldestId = state.byChannel[channelId]?.[0];
+      const oldest = oldestId ? state.messages[oldestId] : undefined;
+      return !!oldest && Date.parse(oldest.created_at) <= Date.parse(iso);
+    },
+  };
+});
 
 eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
   // The gateway rewrites a message's metadata to carry exactly the attachments
-  // it claimed, as the same objects the history endpoint returns.
-  const metadata = event.metadata as { attachments?: Attachment[] } | undefined;
-  useMessageStore.getState().addMessage({
-    id: event.event_id,
-    content: event.text,
-    sender_id: event.sender_id,
-    channel_id: eventTargetId(event),
-    created_at: event.timestamp,
-    attachments: metadata?.attachments ?? [],
-  });
+  // it claimed, as the same objects the history endpoint returns, and the
+  // numbers the message took.
+  const metadata = event.metadata as
+    | { attachments?: Attachment[]; seq?: number; change_seq?: number }
+    | undefined;
+  const channelId = eventTargetId(event);
+  const { seq, change_seq } = metadata ?? {};
+  const store = useMessageStore.getState();
+  if (typeof seq !== "number" || typeof change_seq !== "number") {
+    // Unnumbered means a gateway from before Phase 26 A3; ask the server
+    void store.fetchChannelMessages(channelId);
+    return;
+  }
+  store.receiveChange(channelId, change_seq, () =>
+    store.applyMessage({
+      id: event.event_id,
+      content: event.text,
+      sender_id: event.sender_id,
+      channel_id: channelId,
+      created_at: event.timestamp,
+      seq,
+      change_seq,
+      attachments: metadata?.attachments ?? [],
+    })
+  );
 });
 
 eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
   const metadata = event.metadata as
-    | { action?: string; message_id?: string; edited_at?: string }
+    | {
+        action?: string;
+        message_id?: string;
+        edited_at?: string;
+        change_seq?: number;
+      }
     | undefined;
-  if (!metadata?.message_id) return;
+  const messageId = metadata?.message_id;
+  const changeSeq = metadata?.change_seq;
+  if (!messageId) return;
+  const channelId = eventTargetId(event);
+  const store = useMessageStore.getState();
+  if (typeof changeSeq !== "number") {
+    void store.fetchChannelMessages(channelId);
+    return;
+  }
 
   if (metadata.action === EventAction.MESSAGE_DELETED) {
-    useMessageStore.getState().removeMessage(metadata.message_id);
+    store.receiveChange(channelId, changeSeq, () => store.removeMessage(messageId));
   } else if (metadata.action === EventAction.MESSAGE_EDITED) {
-    useMessageStore.getState().updateMessage(metadata.message_id, {
-      content: event.text,
-      edited_at: metadata.edited_at,
-    });
+    store.receiveChange(channelId, changeSeq, () =>
+      store.updateMessage(messageId, {
+        content: event.text,
+        edited_at: metadata.edited_at,
+        change_seq: changeSeq,
+      })
+    );
   }
 });
 
 /**
- * Refetch every channel this session has actually opened. `byChannel` is the
+ * Bring every channel this session has opened up to date. `cursor` is the
  * right scope: it is exactly the set the user can currently see stale, and it
- * does not grow with the size of the account.
+ * does not grow with the size of the account. Each catches up from its own
+ * number, so a reconnect after a short drop costs one small request a channel.
  */
 onResync(() => {
   // Plus any whose first load failed: they have no rows yet, and are exactly
   // the ones showing an error.
-  const { byChannel, status } = useMessageStore.getState();
+  const { cursor, status } = useMessageStore.getState();
   const channelIds = [
     ...new Set([
-      ...Object.keys(byChannel),
+      ...Object.keys(cursor),
       ...Object.keys(status).filter((id) => status[id] === "error"),
     ]),
   ];

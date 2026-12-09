@@ -54,9 +54,7 @@ class Message(Base):
     seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
     # The number of this row's latest change: `seq` when created, a new number
     # on every edit and on delete. "What changed after N" is `change_seq > N`.
-    # Nullable only until the contract migration (Phase 26 A3b): a gateway
-    # from before this column could still insert while a deploy is rolling.
-    change_seq: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    change_seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
     # A deleted message is a tombstone: text cleared, images gone, the row
     # kept so a client catching up from an older number learns it was deleted.
     # Every read of visible messages filters on this.

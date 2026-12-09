@@ -160,6 +160,7 @@ function MessageEditor({
       updateMessage(message.id, {
         content: saved.content,
         edited_at: saved.edited_at,
+        change_seq: saved.change_seq,
       });
       onDone();
     } catch (err) {
