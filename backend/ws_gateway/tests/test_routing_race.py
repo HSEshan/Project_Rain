@@ -68,6 +68,23 @@ class FakeRedis:
             # Redis deletes an empty set on its own
             self.channel_endpoints.pop(channel_id, None)
 
+    # The pipelined forms. One call per command, each yielding, so the
+    # interleaving these tests depend on is at least as fine as the real
+    # pipeline's (one yield per chunk). Built on the single-key methods so a
+    # subclass that overrides those (TTL tracking) sees every write.
+    async def add_grpc_endpoint_to_channels(self, channel_ids, endpoint):
+        for channel_id in list(channel_ids):
+            await self.add_grpc_endpoint_to_channel(channel_id, endpoint)
+
+    async def remove_grpc_endpoint_from_channels(self, channel_ids, endpoint):
+        for channel_id in list(channel_ids):
+            await self.remove_grpc_endpoint_from_channel(channel_id, endpoint)
+
+    async def write_routes(self, routes, endpoint, ttl):
+        for user_id, channel_ids in list(routes):
+            await self.set_user_grpc_endpoint(user_id, endpoint, ttl)
+            await self.add_grpc_endpoint_to_channels(channel_ids, endpoint)
+
 
 class FakeSocket:
     async def accept(self):
