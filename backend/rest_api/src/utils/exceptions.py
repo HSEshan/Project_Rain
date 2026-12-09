@@ -64,7 +64,7 @@ class PayloadTooLargeException(HTTPException):
 
     def __init__(self, detail: str = "That file is too large"):
         super().__init__(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=detail
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=detail
         )
 
 
