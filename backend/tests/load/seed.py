@@ -13,7 +13,11 @@ whole run being refused. These accounts hold an unusable password hash, so
 nothing can sign in as them; they exist only behind the tokens minted here.
 
 Everything is named `loadtest_*`, and `cleanup` removes exactly that: the users,
-their guilds, channels, memberships, messages and any refresh tokens.
+their guilds, channels, memberships, messages and any refresh tokens. A test
+user is matched on the name prefix *and* the `@loadtest.invalid` email, which
+registration refuses, and a test room on its prefix, its "load test"
+description and a test-user owner. So a real user or guild that happens to be
+called "loadtester" is never touched (in SQL LIKE, `_` matches any character).
 """
 
 import asyncio
@@ -44,15 +48,33 @@ PREFIX = "loadtest_"
 DOMAIN = "loadtest.invalid"
 
 
+ROOM_DESCRIPTION = "load test"
+
+
 def username(i: int) -> str:
     return f"{PREFIX}{i:05d}"
+
+
+def is_test_user():
+    """Prefix and the reserved email domain; `autoescape` keeps `_` literal."""
+    return User.username.startswith(PREFIX, autoescape=True) & User.email.endswith(
+        f"@{DOMAIN}", autoescape=True
+    )
+
+
+def is_test_room():
+    return (
+        Guild.name.startswith(PREFIX, autoescape=True)
+        & (Guild.description == ROOM_DESCRIPTION)
+        & Guild.owner_id.in_(select(User.id).where(is_test_user()))
+    )
 
 
 async def seed(factory, count: int, room: int) -> None:
     async with factory() as db, db.begin():
         existing = set(
             (
-                await db.execute(select(User.username).where(User.username.like(f"{PREFIX}%")))
+                await db.execute(select(User.username).where(is_test_user()))
             ).scalars()
         )
         users = []
@@ -67,12 +89,12 @@ async def seed(factory, count: int, room: int) -> None:
         rows = (
             await db.execute(
                 select(User.id, User.username)
-                .where(User.username.like(f"{PREFIX}%"))
+                .where(is_test_user())
                 .order_by(User.username)
             )
         ).all()
         have_rooms = (
-            await db.execute(select(Guild.name).where(Guild.name.like(f"{PREFIX}%")))
+            await db.execute(select(Guild.name).where(is_test_room()))
         ).scalars()
         have_rooms = set(have_rooms)
 
@@ -81,7 +103,7 @@ async def seed(factory, count: int, room: int) -> None:
             if name in have_rooms:
                 continue
             members = rows[start : start + room]
-            guild = Guild(name=name, description="load test", owner_id=members[0].id)
+            guild = Guild(name=name, description=ROOM_DESCRIPTION, owner_id=members[0].id)
             db.add(guild)
             await db.flush()
             channel = Channel(name="general-text", type=ChannelType.GUILD_TEXT, guild_id=guild.id)
@@ -106,7 +128,7 @@ async def tokens(factory, count: int) -> None:
             await db.execute(
                 select(User.id, User.username, User.email, ChannelMember.channel_id)
                 .join(ChannelMember, ChannelMember.user_id == User.id)
-                .where(User.username.like(f"{PREFIX}%"))
+                .where(is_test_user())
                 .order_by(User.username)
                 .limit(count)
             )
@@ -122,16 +144,16 @@ async def tokens(factory, count: int) -> None:
 
 async def cleanup(factory) -> None:
     async with factory() as db, db.begin():
-        user_ids = select(User.id).where(User.username.like(f"{PREFIX}%"))
-        guild_ids = select(Guild.id).where(Guild.name.like(f"{PREFIX}%"))
+        user_ids = select(User.id).where(is_test_user())
+        guild_ids = select(Guild.id).where(is_test_room())
         channel_ids = select(Channel.id).where(Channel.guild_id.in_(guild_ids))
         n_msg = (await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))).rowcount
         await db.execute(delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids)))
         await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
         await db.execute(delete(GuildMember).where(GuildMember.guild_id.in_(guild_ids)))
-        n_guild = (await db.execute(delete(Guild).where(Guild.name.like(f"{PREFIX}%")))).rowcount
+        n_guild = (await db.execute(delete(Guild).where(Guild.id.in_(guild_ids)))).rowcount
         await db.execute(delete(RefreshToken).where(RefreshToken.user_id.in_(user_ids)))
-        n_user = (await db.execute(delete(User).where(User.username.like(f"{PREFIX}%")))).rowcount
+        n_user = (await db.execute(delete(User).where(User.id.in_(user_ids)))).rowcount
     print(f"removed: {n_user} users, {n_guild} rooms, {n_msg} messages", file=sys.stderr)
 
 

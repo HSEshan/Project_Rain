@@ -108,3 +108,8 @@ devnotes.archive.md
 
 # unslop-anything design reviews (local)
 .unslop-anything/
+
+# load-test outputs (tokens are live access tokens)
+backend/tests/load/tokens*.json
+backend/tests/load/u[0-9]*.json
+backend/tests/load/monitor.log
