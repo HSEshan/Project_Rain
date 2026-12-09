@@ -19,6 +19,10 @@ from src.utils.exceptions import BadRequestException
 
 INVALID = "That page cursor is not valid. Load the conversation again."
 
+# `messages.seq` is a BIGINT. A larger number is refused by the driver, which
+# would surface as a 500 rather than as a bad cursor.
+MAX_SEQ = 2**63 - 1
+
 
 def encode_cursor(seq: int) -> str:
     raw = json.dumps({"s": seq}, separators=(",", ":"))
@@ -31,7 +35,7 @@ def decode_cursor(cursor: str) -> int:
         padded = cursor + "=" * (-len(cursor) % 4)
         seq = json.loads(base64.urlsafe_b64decode(padded.encode()))["s"]
         # bool is an int to Python, and is not a position
-        if type(seq) is not int or seq < 1:
+        if type(seq) is not int or not 1 <= seq <= MAX_SEQ:
             raise ValueError
     except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError):
         raise BadRequestException(INVALID)

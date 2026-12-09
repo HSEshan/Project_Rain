@@ -401,3 +401,15 @@ def test_a_read_mark_without_an_offset_is_utc():
     assert body.up_to.tzinfo == timezone.utc
     assert MarkRead(up_to="2026-12-05T10:00:00+02:00").up_to.utcoffset().seconds == 7200
     assert MarkRead().up_to is None
+
+
+def test_a_read_mark_past_the_bigint_range_is_refused():
+    """Past int64 the driver refused the bind, a 500 instead of a 422."""
+    from pydantic import ValidationError
+    from src.channel.schemas import MarkRead
+
+    assert MarkRead(seq=2**63 - 1).seq == 2**63 - 1
+    with pytest.raises(ValidationError):
+        MarkRead(seq=2**63)
+    with pytest.raises(ValidationError):
+        MarkRead(seq=99999999999999999999)

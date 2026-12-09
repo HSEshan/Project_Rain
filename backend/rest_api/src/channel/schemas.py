@@ -124,7 +124,8 @@ class MarkRead(BaseModel):
     are sent.
     """
 
-    seq: Optional[int] = Field(default=None, ge=0)
+    # `last_read_seq` is a BIGINT: past that the driver refuses the value, a 500.
+    seq: Optional[int] = Field(default=None, ge=0, le=2**63 - 1)
     up_to: Optional[datetime] = None
 
     @field_validator("up_to")

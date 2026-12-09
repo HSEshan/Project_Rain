@@ -471,3 +471,13 @@ def test_a_page_says_which_change_it_is_current_to(side_effects):
             assert page.head > max(m.seq for m in page.messages)
 
     run(scenario())
+
+
+def test_a_cursor_past_the_bigint_range_is_a_bad_request():
+    """Postgres' driver refuses a bind past int64, which surfaced as a 500."""
+    from src.message.cursor import MAX_SEQ, decode_cursor
+
+    assert decode_cursor(encode_cursor(MAX_SEQ)) == MAX_SEQ
+    for seq in (MAX_SEQ + 1, 10**20, 0, -1):
+        with pytest.raises(BadRequestException):
+            decode_cursor(encode_cursor(seq))
