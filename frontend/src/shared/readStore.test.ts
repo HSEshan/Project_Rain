@@ -66,7 +66,6 @@ function readElsewhere(seq: number) {
       action: EventAction.READ_STATE_UPDATED,
       channel_id: CHANNEL,
       last_read_seq: seq,
-      last_read_at: at(seq),
     },
     timestamp: at(seq),
   });

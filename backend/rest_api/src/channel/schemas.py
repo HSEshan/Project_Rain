@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from libs.db import DIRECT_CHANNEL_TYPES, MAX_GROUP_DM_MEMBERS, ChannelType
@@ -102,14 +102,10 @@ class ReadState(BaseModel):
     `last_message_at` are the newest visible message, anyone's (0 and null when
     there is none): the time orders the conversation list, and the number lets
     a client tell a message it has already counted from a new one.
-
-    `last_read_at` is the time-based position this replaced, kept for one
-    deploy for clients from before it.
     """
 
     channel_id: str
     last_read_seq: int
-    last_read_at: datetime
     last_message_seq: int = 0
     last_message_at: Optional[datetime] = None
     unread_count: int
@@ -119,30 +115,8 @@ class MarkRead(BaseModel):
     """`seq` is the newest message the client has shown. Omitted, everything.
 
     Read up to what was seen rather than up to the moment of the request, so a
-    message that lands while this is in flight stays unread. `up_to`, a time,
-    is the deprecated form and is translated to a number; `seq` wins if both
-    are sent.
+    message that lands while this is in flight stays unread.
     """
 
     # `last_read_seq` is a BIGINT: past that the driver refuses the value, a 500.
     seq: Optional[int] = Field(default=None, ge=0, le=2**63 - 1)
-    up_to: Optional[datetime] = None
-
-    @field_validator("up_to")
-    @classmethod
-    def assume_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
-        """A time without an offset is UTC. Comparing it with the server's
-        aware clock would otherwise raise, a 500 for a malformed body.
-
-        An aware time is converted to UTC here, because the driver does the
-        same when it binds a timestamptz: at the edges of the calendar
-        (`0001-01-01T00:00:00+14:00`) that shift leaves datetime's range and
-        raised OverflowError, also a 500. Refused here, it is a 422."""
-        if value is None:
-            return None
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        try:
-            return value.astimezone(timezone.utc)
-        except OverflowError:
-            raise ValueError("up_to is out of range") from None

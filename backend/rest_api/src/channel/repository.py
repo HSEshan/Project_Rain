@@ -1,7 +1,5 @@
 from collections import defaultdict
 
-from datetime import datetime
-
 from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from libs.db import Channel, ChannelMember, ChannelType, Message, User
@@ -147,7 +145,6 @@ class ChannelRepository:
                 select(
                     ChannelMember.channel_id,
                     ChannelMember.last_read_seq,
-                    func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at),
                 ).where(ChannelMember.user_id == user_id)
             )
         ).all()
@@ -200,61 +197,39 @@ class ChannelRepository:
             {
                 "channel_id": str(channel_id),
                 "last_read_seq": read_seq,
-                "last_read_at": read_at,
                 "last_message_seq": newest.get(channel_id, (0, None))[0],
                 "last_message_at": newest.get(channel_id, (0, None))[1],
                 "unread_count": unread.get(channel_id, 0),
             }
-            for channel_id, read_seq, read_at in members
+            for channel_id, read_seq in members
         ]
 
     @staticmethod
     async def mark_read(
-        db: AsyncSession,
-        user_id: str,
-        channel_id: str,
-        *,
-        up_to_seq: int | None,
-        at: datetime,
-    ) -> tuple[int, datetime] | None:
+        db: AsyncSession, user_id: str, channel_id: str, *, up_to_seq: int | None
+    ) -> int | None:
         """Move the read position forward to `up_to_seq`, never back.
 
         Capped at the channel's counter, so a client cannot read messages that
         do not exist yet; None reads everything there is. One conditional
         UPDATE, so two tabs marking at once cannot move it backwards between a
-        read and a write. `at` keeps the deprecated `last_read_at` moving for
-        the old client. None when the caller is not a member.
+        read and a write. Returns the position, or None when the caller is not
+        a member.
         """
         counter = (
             select(Channel.last_seq).where(Channel.id == channel_id).scalar_subquery()
         )
         target = counter if up_to_seq is None else func.least(up_to_seq, counter)
-        read_at = func.coalesce(ChannelMember.last_read_at, ChannelMember.joined_at)
         result = await db.execute(
             update(ChannelMember)
             .where(
                 ChannelMember.user_id == user_id,
                 ChannelMember.channel_id == channel_id,
             )
-            .values(
-                last_read_seq=func.greatest(ChannelMember.last_read_seq, target),
-                last_read_at=func.greatest(read_at, at),
-            )
-            .returning(ChannelMember.last_read_seq, ChannelMember.last_read_at)
+            .values(last_read_seq=func.greatest(ChannelMember.last_read_seq, target))
+            .returning(ChannelMember.last_read_seq)
         )
-        row = result.one_or_none()
-        return (row[0], row[1]) if row else None
-
-    @staticmethod
-    async def seq_at(db: AsyncSession, channel_id: str, at: datetime) -> int:
-        """The newest message number created by `at`: what a time meant as a
-        read position. Only for the deprecated `up_to`."""
-        result = await db.execute(
-            select(func.coalesce(func.max(Message.seq), 0)).where(
-                Message.channel_id == channel_id, Message.created_at <= at
-            )
-        )
-        return result.scalar_one()
+        return result.scalar_one_or_none()
 
     @staticmethod
     async def count_unread(

@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from fastapi import Depends
 from libs.db import (
     MAX_GROUP_DM_MEMBERS,
@@ -174,21 +172,12 @@ class ChannelService(BaseService):
     async def mark_read(
         self, user: CurrentUser, channel_id: str, body: MarkRead
     ) -> ReadState:
-        now = datetime.now(timezone.utc)
-        # The deprecated time form is never ahead of the server's clock: a
-        # client clock running fast would otherwise mark messages read before
-        # they were written. A number needs no such cap; the counter is one.
-        at = min(body.up_to, now) if body.up_to else now
         async with self.db.begin():
-            up_to_seq = body.seq
-            if up_to_seq is None and body.up_to is not None:
-                up_to_seq = await ChannelRepository.seq_at(self.db, channel_id, at)
-            position = await ChannelRepository.mark_read(
-                self.db, str(user.id), channel_id, up_to_seq=up_to_seq, at=at
+            last_read_seq = await ChannelRepository.mark_read(
+                self.db, str(user.id), channel_id, up_to_seq=body.seq
             )
-            if position is None:
+            if last_read_seq is None:
                 raise NotFoundException("You are not a member of this channel")
-            last_read_seq, last_read_at = position
             # Counted, not assumed zero: the position can be behind messages
             # that already exist, and those are still unread.
             unread = await ChannelRepository.count_unread(
@@ -197,17 +186,11 @@ class ChannelService(BaseService):
 
         await realtime_publisher.publish(
             events.read_state_updated(
-                user_id=str(user.id),
-                channel_id=channel_id,
-                last_read_seq=last_read_seq,
-                last_read_at=last_read_at.isoformat(),
+                user_id=str(user.id), channel_id=channel_id, last_read_seq=last_read_seq
             )
         )
         return ReadState(
-            channel_id=channel_id,
-            last_read_seq=last_read_seq,
-            last_read_at=last_read_at,
-            unread_count=unread,
+            channel_id=channel_id, last_read_seq=last_read_seq, unread_count=unread
         )
 
     async def get_channel_participants(

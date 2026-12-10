@@ -390,37 +390,6 @@ def test_a_guild_channel_typed_group_dm_is_not_a_group_dm(side_effects):
     run(scenario())
 
 
-def test_a_read_mark_without_an_offset_is_utc():
-    """A naive `up_to` used to reach `min()` against the aware server clock
-    and raise, a 500 for a malformed body."""
-    from datetime import timezone
-
-    from src.channel.schemas import MarkRead
-
-    body = MarkRead(up_to="2026-12-05T10:00:00")
-    assert body.up_to.tzinfo == timezone.utc
-    aware = MarkRead(up_to="2026-12-05T10:00:00+02:00").up_to
-    assert aware.tzinfo == timezone.utc and aware.hour == 8
-    assert MarkRead().up_to is None
-
-
-def test_a_read_mark_past_the_calendar_edge_is_refused():
-    """Converting to UTC left datetime's range in the driver, a 500."""
-    from datetime import datetime, timezone
-
-    from pydantic import ValidationError
-    from src.channel.schemas import MarkRead
-
-    assert MarkRead(up_to="0001-01-01T00:00:00").up_to == datetime(
-        1, 1, 1, tzinfo=timezone.utc
-    )
-    assert MarkRead(up_to="0001-01-01T00:00:00-01:00").up_to.hour == 1
-    assert MarkRead(up_to="9999-12-31T23:59:59+01:00").up_to.hour == 22
-    for edge in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-14:00"):
-        with pytest.raises(ValidationError):
-            MarkRead(up_to=edge)
-
-
 def test_a_read_mark_past_the_bigint_range_is_refused():
     """Past int64 the driver refused the bind, a 500 instead of a 422."""
     from pydantic import ValidationError

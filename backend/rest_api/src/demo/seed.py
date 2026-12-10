@@ -41,7 +41,7 @@ from libs.db import (
     generate_id,
     generate_timestamp,
 )
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.channel.repository import ChannelRepository
 from src.demo.data import (
@@ -563,7 +563,6 @@ async def _seed_read_state(
             last_read_seq=select(Channel.last_seq)
             .where(Channel.id == ChannelMember.channel_id)
             .scalar_subquery(),
-            last_read_at=func.now(),
         )
     )
     from_others = [
@@ -580,10 +579,7 @@ async def _seed_read_state(
             ChannelMember.user_id == demo_user.id,
             ChannelMember.channel_id == newest.channel_id,
         )
-        .values(
-            last_read_seq=newest.seq - 1,
-            last_read_at=newest.created_at - timedelta(seconds=1),
-        )
+        .values(last_read_seq=newest.seq - 1)
     )
 
 

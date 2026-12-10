@@ -209,7 +209,7 @@ async def main() -> int:
                 meta.get("action") == "read_state_updated"
                 and meta.get("channel_id") == dm_channel_id
                 and isinstance(meta.get("last_read_seq"), int)
-                and bool(meta.get("last_read_at"))
+                and "last_read_at" not in meta
             )
 
         report(

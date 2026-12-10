@@ -86,11 +86,6 @@ class ChannelMember(Base):
     # No default on purpose: a membership built without one fails its insert
     # instead of starting with everything unread.
     last_read_seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    # The time-based read position `last_read_seq` replaced. Still written and
-    # served for one deploy, for tabs running the client from before it.
-    last_read_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
 
     @classmethod
     def joining(cls, channel_id, user_id) -> "ChannelMember":

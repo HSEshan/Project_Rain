@@ -1671,14 +1671,10 @@ check(
     bool((state or {}).get("last_message_at")),
     str(state),
 )
-status, body = call(
-    "POST", f"/channels/{mc}/read", {"up_to": "2000-01-01T00:00:00Z"},
-    token=rs_reader["token"],
-)
 check(
-    "reading up to an old time moves nothing back and counts honestly",
-    status == 200 and (body or {}).get("unread_count") == 2,
-    f"{status} {body}",
+    "a read state carries no time-based position (removed in A5b)",
+    state is not None and "last_read_at" not in state,
+    str(state),
 )
 one_seq = in_history(first_unread, rs_reader)["seq"]
 status, body = call(

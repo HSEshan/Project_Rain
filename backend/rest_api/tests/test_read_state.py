@@ -5,8 +5,6 @@ count is other people's visible messages after it. A number cannot run ahead of
 the server's clock or tie with another message, which is why it replaced a time.
 """
 
-from datetime import datetime, timedelta, timezone
-
 import pytest
 from libs.db import ChannelMember, Message
 from libs.event.schema import EventAction
@@ -102,18 +100,19 @@ def test_a_position_past_the_counter_is_capped(side_effects):
     run(scenario())
 
 
-def test_the_deprecated_time_reads_up_to_the_messages_before_it(side_effects):
+def test_a_time_from_an_old_tab_is_ignored(side_effects):
+    """`up_to` was removed in A5b. A tab from before A5 still sends it, and it
+    is dropped like any unknown field, so that tab reads everything: what it
+    meant, give or take a message that landed in flight. Refusing it instead
+    would leave that tab unable to clear an unread mark at all."""
+
     async def scenario():
         async with world() as w:
             _, text, p = await guild_text(w)
-            then = datetime(2026, 1, 1, tzinfo=timezone.utc)
-            await post(w, text, p["mem"], content="old", created_at=then)
-            await post(w, text, p["mem"], content="new")
-            read = await mark(w, p["mem2"], text, up_to=then + timedelta(seconds=1))
-            assert (read.last_read_seq, read.unread_count) == (1, 1)
-            # Both forms sent: the number wins
-            both = await mark(w, p["mem2"], text, seq=2, up_to=then)
-            assert both.last_read_seq == 2
+            await post(w, text, p["mem"], content="a")
+            await post(w, text, p["mem"], content="b")
+            read = await mark(w, p["mem2"], text, up_to="2000-01-01T00:00:00Z")
+            assert (read.last_read_seq, read.unread_count) == (2, 0)
 
     run(scenario())
 

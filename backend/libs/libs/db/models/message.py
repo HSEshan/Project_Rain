@@ -7,7 +7,6 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     ForeignKey,
-    Index,
     String,
     UniqueConstraint,
 )
@@ -22,14 +21,10 @@ MAX_MESSAGE_LENGTH = 4000
 class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
-        # Unread counts and last activity read `created_at` within a channel
-        # (until Phase 26 A5 moves read positions to seq). Its leftmost column
-        # also serves every plain `channel_id =` lookup, which is why there is
-        # no index on that alone.
-        Index("ix_messages_channel_id_created_at_id", "channel_id", "created_at", "id"),
         # Two messages with one number would make "after seq N" ambiguous. The
         # allocator makes that impossible; these make a bug in it loud. They
-        # are also the indexes history pages and the change feed read.
+        # are also the indexes history pages, the change feed, unread counts
+        # and every plain `channel_id =` lookup read (channel_id leads both).
         UniqueConstraint("channel_id", "seq"),
         UniqueConstraint("channel_id", "change_seq"),
     )
