@@ -450,7 +450,7 @@ def test_banning_a_non_member_clears_their_open_invite(side_effects):
     run(scenario())
 
 
-def test_banning_a_non_member_still_needs_kick_and_a_real_user(side_effects):
+def test_banning_a_non_member_still_needs_kick(side_effects):
     async def scenario():
         async with world() as w:
             guild_id, p = await a_guild(w)
@@ -460,22 +460,33 @@ def test_banning_a_non_member_still_needs_kick_and_a_real_user(side_effects):
                 await w.call(
                     GuildService, "remove_guild_member", plain, guild_id, p["out"].id, ban=True
                 )
-            with pytest.raises(NotFoundException):
+            with pytest.raises(NotFoundException, match="not a member of this guild"):
                 await w.call(
                     GuildService, "remove_guild_member", p["out"], guild_id, plain.id, ban=True
                 )
-            with pytest.raises(NotFoundException):
-                await w.call(
-                    GuildService,
-                    "remove_guild_member",
-                    p["mod"],
-                    guild_id,
-                    "00000000-0000-4000-8000-000000000000",
-                    ban=True,
-                )
             # A plain kick of a non-member is still a 404
-            with pytest.raises(NotFoundException):
+            with pytest.raises(NotFoundException, match="Member not found"):
                 await w.call(GuildService, "remove_guild_member", p["mod"], guild_id, p["out"].id)
+            assert await w.scalar(select(GuildBan.user_id)) is None
+
+    run(scenario())
+
+
+def test_banning_an_id_that_is_no_account_says_nothing_and_writes_nothing(side_effects):
+    """Same answer as a real ban, so the route is no oracle for which user ids
+    exist (anyone can make a guild and hold KICK). Old code: 404 for both."""
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            assert await w.call(
+                GuildService,
+                "remove_guild_member",
+                p["mod"],
+                guild_id,
+                "00000000-0000-4000-8000-000000000000",
+                ban=True,
+            ) is True
             assert await w.scalar(select(GuildBan.user_id)) is None
 
     run(scenario())

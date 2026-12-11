@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 from datetime import datetime, timezone
 
 import structlog
@@ -29,6 +30,8 @@ USER_ROUTE_TTL_SECONDS = 90
 # reconnect need a handful; without a ceiling one signed-in script could open
 # sockets without limit, and every event for that user fans out to each one.
 MAX_SOCKETS_PER_USER = 10
+# Users per Postgres query in the membership recheck.
+RECHECK_QUERY_CHUNK = 500
 
 # Connects one user may make per minute, across every gateway (the counter is
 # in Redis). The socket cap bounds what a user holds at once; this bounds the
@@ -67,6 +70,12 @@ class WebsocketManager:
         # once (see `reassert_routes`); two passes taking them in different
         # orders could deadlock each other.
         self._reassert_lock = asyncio.Lock()
+        # When each connected user's routing was last rebuilt (a connect or an
+        # event refresh), from one counter. The membership recheck reads
+        # Postgres with no lock held and skips anyone stamped since, so it
+        # never applies a read older than what the user already has.
+        self._stamps: dict[str, int] = {}
+        self._stamp_counter = itertools.count(1)
         self.grpc_endpoint: str | None = None
         self.redis_manager: RedisManager | None = None
         self.user_mapping: UserMapping = UserMapping()
@@ -192,6 +201,7 @@ class WebsocketManager:
     async def _register(self, current_user: CurrentUser, websocket: WebSocket):
         sockets = self.clients.setdefault(current_user.id, set())
         sockets.add(websocket)
+        self._stamp(current_user.id)
 
         await self.redis_manager.set_user_grpc_endpoint(
             current_user.id, self.grpc_endpoint, USER_ROUTE_TTL_SECONDS
@@ -229,7 +239,8 @@ class WebsocketManager:
             await self._refresh(user_id)
 
     async def recheck_memberships(self) -> int:
-        """Re-read every connected user's channels from Postgres; returns how many.
+        """Re-read every connected user's channels from Postgres; returns how
+        many users were brought up to date.
 
         `refresh_user_channels` normally runs only when a `channels_changed`
         event reaches this gateway, and that event is best effort: rest_api
@@ -237,29 +248,62 @@ class WebsocketManager:
         unsent after a long outage. A kicked or banned user whose event was lost
         kept receiving the guild's channel events on their open socket until
         their token expired (authz review 2026-12-09, L1). Run periodically by
-        `core.setup.reassert_loop`, this caps that at one recheck interval.
+        `core.setup.recheck_loop`, its own task, this caps that at one interval.
 
-        One user lock at a time, never several, so it cannot deadlock with a
-        reassert pass (which flushes before waiting on a taken lock) and a
-        user's Postgres query never keeps anyone else waiting. One indexed
-        `channel_members` read per connected user, plus Redis writes only for
-        channels that actually changed.
+        One Postgres query per `RECHECK_QUERY_CHUNK` users, made with no lock
+        held; then each user's mapping is corrected under that user's lock, one
+        lock at a time, so it cannot deadlock with a reassert pass. The channel
+        cache is not touched, so a recheck cannot put back a membership rest_api
+        has just invalidated. A user whose routing changed between the query and
+        their lock (an event refresh, a connect, a disconnect) is skipped: what
+        was read may already be older than what they have. An error for one
+        user is counted and the pass goes on; a Postgres error ends the pass.
         """
-        rechecked = 0
-        for user_id in list(self.clients):
-            async with self._lock(user_id):
-                if user_id not in self.clients:
-                    continue
-                await self._refresh(user_id, periodic=True)
-                rechecked += 1
+        rechecked = failed = 0
+        users = list(self.clients)
+        for start in range(0, len(users), RECHECK_QUERY_CHUNK):
+            chunk = users[start : start + RECHECK_QUERY_CHUNK]
+            stamps = {user_id: self._stamps.get(user_id) for user_id in chunk}
+            channels = await self.redis_manager.query_channels_for_users(chunk)
+            for user_id in chunk:
+                async with self._lock(user_id):
+                    if user_id not in self.clients:
+                        continue
+                    if self._stamps.get(user_id) != stamps[user_id]:
+                        continue
+                    try:
+                        await self._apply_channels(
+                            user_id, channels.get(user_id, []), periodic=True
+                        )
+                    except Exception:
+                        failed += 1
+                        continue
+                    rechecked += 1
+        if failed:
+            logger.warning(
+                "Membership recheck failed for some users",
+                failed=failed,
+                rechecked=rechecked,
+            )
         return rechecked
 
-    async def _refresh(self, user_id: str, periodic: bool = False):
+    def _stamp(self, user_id: str) -> None:
+        """Mark that this user's routing was just rebuilt from fresher data."""
+        self._stamps[user_id] = next(self._stamp_counter)
+
+    async def _refresh(self, user_id: str):
         if user_id not in self.clients:
             return
 
+        self._stamp(user_id)
         await self.redis_manager.delete_user_channels(user_id)
         channel_ids = await self.redis_manager.get_user_channel_ids(user_id)
+        await self._apply_channels(user_id, channel_ids)
+
+    async def _apply_channels(
+        self, user_id: str, channel_ids: list[str], periodic: bool = False
+    ):
+        """Make this user's mapping and channel routes match `channel_ids`."""
         known_channel_ids = set(self.user_mapping.get_user_channel_ids(user_id))
 
         added_channel_ids = [c for c in channel_ids if c not in known_channel_ids]
@@ -325,6 +369,7 @@ class WebsocketManager:
             return
 
         del self.clients[client_id]
+        self._stamps.pop(client_id, None)
         empty_channel_ids = self.user_mapping.remove_user_from_channels(client_id)
         await self.redis_manager.remove_grpc_endpoint_from_channels(
             empty_channel_ids, self.grpc_endpoint

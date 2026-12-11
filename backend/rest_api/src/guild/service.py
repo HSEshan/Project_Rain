@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import Depends, UploadFile
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from libs.db import (
@@ -315,12 +316,14 @@ class GuildService(BaseService):
                 # or anyone could dodge a ban by leaving and come back through
                 # any live invite link. There is no standing to outrank, so
                 # `KICK` alone decides; no channels or rooms to take them out of.
+                # An id that is no account answers the same 204 and writes
+                # nothing: anyone can make a guild and hold `KICK`, so a 404
+                # here would tell them which user ids exist.
                 exists = await self.db.execute(
                     select(User.id).where(User.id == member_id)
                 )
-                if exists.scalar_one_or_none() is None:
-                    raise NotFoundException("User not found")
-                await self._ban(guild_id, member_id, banned_by=user.id)
+                if exists.scalar_one_or_none() is not None:
+                    await self._ban(guild_id, member_id, banned_by=user.id)
                 return True
             if not outranks(actor, target):
                 raise ForbiddenException(
@@ -352,9 +355,10 @@ class GuildService(BaseService):
         """Record a ban; banning someone already banned changes nothing.
 
         Select-then-insert rather than a dialect upsert, so the service tests'
-        SQLite runs the same code. Two moderators banning the same person in
-        the same instant can still collide on the primary key (a 500 for the
-        second, the ban itself stands). Callers hold the transaction.
+        SQLite runs the same code. The insert is in a savepoint, so two
+        moderators banning the same person at the same instant both succeed:
+        the second one's primary-key collision rolls back only the savepoint.
+        Callers hold the transaction.
         """
         existing = await self.db.execute(
             select(GuildBan.user_id).where(
@@ -362,7 +366,13 @@ class GuildService(BaseService):
             )
         )
         if existing.scalar_one_or_none() is None:
-            self.db.add(GuildBan(guild_id=guild_id, user_id=user_id, banned_by=banned_by))
+            try:
+                async with self.db.begin_nested():
+                    self.db.add(
+                        GuildBan(guild_id=guild_id, user_id=user_id, banned_by=banned_by)
+                    )
+            except IntegrityError:
+                pass  # banned by someone else a moment ago: the ban stands
         # An open invite would only fail when accepted
         await self.db.execute(
             delete(GuildInvite).where(

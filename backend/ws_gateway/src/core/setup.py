@@ -32,11 +32,11 @@ HEARTBEAT_INTERVAL_SECONDS = 5
 # consumer pruned by mistake, or that a Redis restart lost, comes back within
 # it (plus the length of a pass). `USER_ROUTE_TTL_SECONDS` is three of these.
 REASSERT_INTERVAL_SECONDS = 30
-# Every this many reassert passes, also re-read every connected user's channels
-# from Postgres (`WebsocketManager.recheck_memberships`), so a removal whose
-# `channels_changed` event was lost stops delivering within about a minute
-# rather than when the token expires. One indexed query per connected user.
-MEMBERSHIP_RECHECK_EVERY = 2
+# Pause between two membership rechecks (`WebsocketManager.recheck_memberships`):
+# a removal whose `channels_changed` event was lost stops delivering within about
+# this long, rather than when the token expires. Its own task, not part of the
+# reassert pass, so a slow Postgres can never delay route writes past their TTL.
+MEMBERSHIP_RECHECK_INTERVAL_SECONDS = 60
 
 
 async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
@@ -63,10 +63,7 @@ async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
 
 
-async def reassert_loop(
-    interval: float = REASSERT_INTERVAL_SECONDS,
-    recheck_every: int = MEMBERSHIP_RECHECK_EVERY,
-) -> None:
+async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
     """Re-write this gateway's routes every `interval` seconds until cancelled.
     Never raises; see `WebsocketManager.reassert_routes`.
 
@@ -74,15 +71,9 @@ async def reassert_loop(
     is measured from the end of a pass, so passes never overlap however slow
     one is. Same failure rule as the heartbeat: a Redis error (a 5 s socket
     timeout included) is logged and the next pass tries again.
-
-    Every `recheck_every`-th pass (0 = never) is followed by a membership
-    recheck, with its own failure handling, so a failed reassert does not skip
-    it and a failed recheck does not stop the loop.
     """
-    passes = 0
     while True:
         await asyncio.sleep(interval)
-        passes += 1
         started = time.monotonic()
         try:
             await websocket_manager.reassert_routes()
@@ -90,17 +81,34 @@ async def reassert_loop(
             raise
         except Exception:
             logger.exception("Route reassert failed")
-        if recheck_every and passes % recheck_every == 0:
-            try:
-                await websocket_manager.recheck_memberships()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("Membership recheck failed")
+            continue
         elapsed = time.monotonic() - started
         if elapsed > interval:
             logger.warning(
                 "Route reassert took longer than its interval",
+                seconds=round(elapsed, 1),
+                users=len(websocket_manager.clients),
+            )
+
+
+async def recheck_loop(interval: float = MEMBERSHIP_RECHECK_INTERVAL_SECONDS) -> None:
+    """Re-read every connected user's channels every `interval` seconds until
+    cancelled. Never raises; same failure rule as `reassert_loop`: an error is
+    logged and the next pass tries again. Waits first, like the reassert."""
+    while True:
+        await asyncio.sleep(interval)
+        started = time.monotonic()
+        try:
+            await websocket_manager.recheck_memberships()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Membership recheck failed")
+            continue
+        elapsed = time.monotonic() - started
+        if elapsed > interval:
+            logger.warning(
+                "Membership recheck took longer than its interval",
                 seconds=round(elapsed, 1),
                 users=len(websocket_manager.clients),
             )
@@ -132,6 +140,7 @@ async def lifespan(app: FastAPI):
         heartbeat_loop(redis_manager, settings.GRPC_ENDPOINT)
     )
     reassert_task = asyncio.create_task(reassert_loop())
+    recheck_task = asyncio.create_task(recheck_loop())
     event_queue.set_event_dispatcher(event_dispatcher)
     event_dispatcher.set_redis_manager(redis_manager)
     event_dispatcher.set_websocket_manager(websocket_manager)
@@ -148,7 +157,7 @@ async def lifespan(app: FastAPI):
     # Both stopped, and waited for, before the heartbeat is deleted: a beat
     # still in flight could otherwise land after the DELETE and advertise a
     # gateway that is going away for another TTL.
-    await stop_tasks(heartbeat_task, reassert_task)
+    await stop_tasks(heartbeat_task, reassert_task, recheck_task)
     try:
         # Sockets have closed by now, and each close removed its user's routes.
         # Dropping the heartbeat as well means that if anything was left

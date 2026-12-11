@@ -210,7 +210,8 @@ async def ban_guild_member(
     """Remove someone you outrank, and keep them out.
 
     Also works on someone who is not in the guild (left, kicked, or never
-    joined), so leaving is no way to dodge a ban. Banning twice is a no-op.
+    joined), so leaving is no way to dodge a ban. Banning twice is a no-op,
+    and an id that is no account gets the same 204 (no row written).
     """
     await guild_service.remove_guild_member(
         user=user, member_id=member_id, guild_id=guild_id, ban=True
