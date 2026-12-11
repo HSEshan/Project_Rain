@@ -207,7 +207,11 @@ async def ban_guild_member(
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
-    """Remove someone you outrank, and keep them out."""
+    """Remove someone you outrank, and keep them out.
+
+    Also works on someone who is not in the guild (left, kicked, or never
+    joined), so leaving is no way to dodge a ban. Banning twice is a no-op.
+    """
     await guild_service.remove_guild_member(
         user=user, member_id=member_id, guild_id=guild_id, ban=True
     )

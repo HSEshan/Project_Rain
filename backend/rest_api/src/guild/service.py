@@ -309,7 +309,19 @@ class GuildService(BaseService):
             )
             target = await GuildRepository.get_standing(self.db, guild_id, member_id)
             if target is None:
-                raise NotFoundException("Member not found")
+                if not ban:
+                    raise NotFoundException("Member not found")
+                # Not in the guild (left, kicked, or never joined): ban anyway,
+                # or anyone could dodge a ban by leaving and come back through
+                # any live invite link. There is no standing to outrank, so
+                # `KICK` alone decides; no channels or rooms to take them out of.
+                exists = await self.db.execute(
+                    select(User.id).where(User.id == member_id)
+                )
+                if exists.scalar_one_or_none() is None:
+                    raise NotFoundException("User not found")
+                await self._ban(guild_id, member_id, banned_by=user.id)
+                return True
             if not outranks(actor, target):
                 raise ForbiddenException(
                     "You can only remove people below you in this guild"
@@ -318,16 +330,7 @@ class GuildService(BaseService):
             rooms = await self._voice_rooms(guild_id)
             await self._drop_member(guild_id, member_id)
             if ban:
-                self.db.add(
-                    GuildBan(guild_id=guild_id, user_id=member_id, banned_by=user.id)
-                )
-                # An open invite would only fail when accepted
-                await self.db.execute(
-                    delete(GuildInvite).where(
-                        GuildInvite.guild_id == guild_id,
-                        GuildInvite.user_id == member_id,
-                    )
-                )
+                await self._ban(guild_id, member_id, banned_by=user.id)
             remaining = await self._member_ids(guild_id)
 
         await realtime_publisher.invalidate_user_channels(member_id)
@@ -344,6 +347,29 @@ class GuildService(BaseService):
         )
         await remove_from_rooms(rooms, member_id)
         return True
+
+    async def _ban(self, guild_id: str, user_id: str, banned_by: str) -> None:
+        """Record a ban; banning someone already banned changes nothing.
+
+        Select-then-insert rather than a dialect upsert, so the service tests'
+        SQLite runs the same code. Two moderators banning the same person in
+        the same instant can still collide on the primary key (a 500 for the
+        second, the ban itself stands). Callers hold the transaction.
+        """
+        existing = await self.db.execute(
+            select(GuildBan.user_id).where(
+                GuildBan.guild_id == guild_id, GuildBan.user_id == user_id
+            )
+        )
+        if existing.scalar_one_or_none() is None:
+            self.db.add(GuildBan(guild_id=guild_id, user_id=user_id, banned_by=banned_by))
+        # An open invite would only fail when accepted
+        await self.db.execute(
+            delete(GuildInvite).where(
+                GuildInvite.guild_id == guild_id,
+                GuildInvite.user_id == user_id,
+            )
+        )
 
     async def list_bans(
         self, user: CurrentUser, guild_id: str
