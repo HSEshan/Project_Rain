@@ -1925,8 +1925,28 @@ status, body = call("POST", f"/guilds/{bg}/bans/{bn_owner['id']}", token=bn_admi
 check("an admin cannot ban the owner (403)", status == 403, f"{status} {body}")
 status, body = call("POST", f"/guilds/{bg}/bans/{bn_mod['id']}", token=bn_mod["token"])
 check("nobody can ban themselves (403)", status == 403, f"{status} {body}")
-status, body = call("POST", f"/guilds/{bg}/bans/{outsider['id']}", token=bn_owner["token"])
-check("banning a non-member is a 404", status == 404, f"{status} {body}")
+# Leaving is no way to dodge a ban (authz review 2026-12-09 M1): someone who
+# already left can be banned, and then cannot come back through a live link.
+bn_leaver = register("bn_leaver")
+join(bn_leaver, bg, bn_owner)
+status, body = call("DELETE", f"/guilds/{bg}/members/me", token=bn_leaver["token"])
+check("a member can leave", status in (200, 204), f"{status} {body}")
+status, body = call("POST", f"/guilds/{bg}/bans/{bn_leaver['id']}", token=bn_mod["token"])
+check("someone who left can still be banned", status == 204, f"{status} {body}")
+status, body = call("POST", f"/invites/{bn_link['code']}/accept", token=bn_leaver["token"])
+check("and cannot come back by link (403)", status == 403, f"{status} {body}")
+status, body = call("POST", f"/guilds/{bg}/bans/{bn_leaver['id']}", token=bn_mod["token"])
+check("banning twice is a no-op (204)", status == 204, f"{status} {body}")
+status, body = call(
+    "POST", f"/guilds/{bg}/bans/00000000-0000-4000-8000-000000000000", token=bn_owner["token"]
+)
+check("an id that is no account answers like a ban (204)", status == 204, f"{status} {body}")
+status, body = call("POST", f"/guilds/{bg}/bans/not-a-uuid", token=bn_owner["token"])
+check("a malformed id is a 422", status == 422, f"{status} {body}")
+status, body = call("POST", f"/guilds/{bg}/bans/{outsider['id']}", token=bn_member["token"])
+check("banning a non-member still needs KICK (403)", status == 403, f"{status} {body}")
+# Lifted again, so the ban list below holds only the troll
+call("DELETE", f"/guilds/{bg}/bans/{bn_leaver['id']}", token=bn_owner["token"])
 
 status, body = call("POST", f"/guilds/{bg}/bans/{bn_troll['id']}", token=bn_mod["token"])
 check("a moderator can ban a member", status == 204, f"{status} {body}")
