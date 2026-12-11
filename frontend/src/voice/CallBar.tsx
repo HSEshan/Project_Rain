@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import {
   FiMic,
   FiMicOff,
+  FiMonitor,
   FiPhone,
   FiPhoneOff,
   FiVideo,
@@ -13,9 +14,9 @@ import { useAuth } from "../auth/AuthContext";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import { useUserStore } from "../shared/userStore";
-import { VideoTile } from "./VideoView";
+import { ScreenTile, VideoTile } from "./VideoView";
 import VolumeControl from "./VolumeControl";
-import { useVoiceStore } from "./voiceStore";
+import { canShareScreen, useVoiceStore } from "./voiceStore";
 
 /**
  * Calling inside a DM or a group DM, in two pieces.
@@ -119,10 +120,13 @@ export default function CallBar({ channelId }: { channelId: string }) {
     toggleMute,
     toggleDeafen,
     toggleCamera,
+    toggleScreenShare,
     muted,
     deafened,
     cameraOn,
+    sharing,
     videos,
+    screens,
     error,
     speaking,
   } = useVoiceStore();
@@ -137,17 +141,37 @@ export default function CallBar({ channelId }: { channelId: string }) {
   // Cameras that are on, in roster order. Only ever populated while we are in
   // the call: video comes from the room, and outside it there is none to show.
   const onCamera = roster.filter((userId) => videos[userId]);
+  const sharers = roster.filter((userId) => screens[userId]);
+  const tiles = onCamera.length + sharers.length;
+  // One screen is what everyone is looking at, so it gets a row of its own;
+  // two or more sit side by side like cameras do
+  const soloScreen = sharers.length === 1;
 
   return (
     <div className="shrink-0 px-3 pt-2 sm:px-6">
       {/* A DM call has no view of its own, so video gets a stage above the
           strip, capped in height so the conversation stays readable under it. */}
-      {inThisCall && onCamera.length > 0 && (
+      {inThisCall && tiles > 0 && (
         <div
           className={`mb-2 grid max-h-[45dvh] gap-2 overflow-y-auto ${
-            onCamera.length === 1 ? "grid-cols-1 justify-items-center" : "grid-cols-2"
+            tiles === 1 ? "grid-cols-1 justify-items-center" : "grid-cols-2"
           }`}
         >
+          {sharers.map((userId) => (
+            <ScreenTile
+              key={`screen-${userId}`}
+              userId={userId}
+              track={screens[userId]}
+              isSelf={userId === selfId}
+              // As wide as fits the stage's height, so the whole screen shows
+              // without scrolling inside the stage
+              className={
+                soloScreen
+                  ? "col-span-full w-[min(100%,48rem,calc(45dvh*16/9))] justify-self-center"
+                  : "w-full"
+              }
+            />
+          ))}
           {onCamera.map((userId) => (
             <VideoTile
               key={userId}
@@ -155,7 +179,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
               track={videos[userId]}
               isSelf={userId === selfId}
               muted={userId === selfId && muted}
-              className={onCamera.length === 1 ? "w-full max-w-xl" : "w-full"}
+              className={tiles === 1 ? "w-full max-w-xl" : "w-full"}
             />
           ))}
         </div>
@@ -230,6 +254,20 @@ export default function CallBar({ channelId }: { channelId: string }) {
             >
               {cameraOn ? <FiVideo size={15} /> : <FiVideoOff size={15} />}
             </button>
+            {canShareScreen && (
+              <button
+                onClick={() => void toggleScreenShare()}
+                title={sharing ? "Stop sharing your screen" : "Share your screen"}
+                aria-label={sharing ? "Stop sharing your screen" : "Share your screen"}
+                className={`${circle} ${
+                  sharing
+                    ? "bg-white text-ink-950 hover:bg-ink-100"
+                    : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+                }`}
+              >
+                <FiMonitor size={15} />
+              </button>
+            )}
             <VolumeControl compact />
             <button
               onClick={() => void leave()}

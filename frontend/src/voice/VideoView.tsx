@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { VideoTrack } from "livekit-client";
-import { FiMicOff } from "react-icons/fi";
+import { FiMicOff, FiMonitor } from "react-icons/fi";
 import { useUserStore } from "../shared/userStore";
 import { useVoiceStore } from "./voiceStore";
 
@@ -80,6 +80,38 @@ export function VideoTile({
       <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-ink-950/70 px-2 py-1 text-xs text-ink-100 backdrop-blur-sm">
         <span className="truncate">{isSelf ? `${name} (you)` : name}</span>
         {muted && <FiMicOff size={12} className="shrink-0 text-red-400" />}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A shared screen. Letterboxed rather than cropped, because the edges of a
+ * screen are usually where the text is, and labelled as a screen so it is
+ * never mistaken for its owner's camera. Never mirrored, ours included:
+ * mirrored text cannot be read.
+ */
+export function ScreenTile({
+  userId,
+  track,
+  isSelf,
+  className = "",
+}: {
+  userId: string;
+  track: VideoTrack;
+  isSelf: boolean;
+  className?: string;
+}) {
+  const name = useUserStore((state) => state.users[userId]?.username) ?? "…";
+
+  return (
+    <div
+      className={`relative aspect-video overflow-hidden rounded-2xl border-2 border-white/[0.07] bg-black ${className}`}
+    >
+      <VideoView track={track} fit="contain" />
+      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-ink-950/70 px-2 py-1 text-xs text-ink-100 backdrop-blur-sm">
+        <FiMonitor size={12} className="shrink-0" />
+        <span className="truncate">{isSelf ? "Your screen" : `${name}'s screen`}</span>
       </span>
     </div>
   );

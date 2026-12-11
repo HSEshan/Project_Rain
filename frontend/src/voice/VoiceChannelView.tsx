@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import {
   FiMic,
   FiMicOff,
+  FiMonitor,
   FiPhoneOff,
   FiVideo,
   FiVideoOff,
@@ -14,9 +15,9 @@ import type { Channel } from "../shared/types";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import ViewHeader from "../shared/ViewHeader";
-import { VideoTile } from "./VideoView";
+import { ScreenTile, VideoTile } from "./VideoView";
 import VolumeControl from "./VolumeControl";
-import { useVoiceStore } from "./voiceStore";
+import { canShareScreen, useVoiceStore } from "./voiceStore";
 
 function ParticipantTile({
   userId,
@@ -75,17 +76,21 @@ function ControlBar({
   muted,
   deafened,
   cameraOn,
+  sharing,
   onMute,
   onDeafen,
   onCamera,
+  onShare,
   onLeave,
 }: {
   muted: boolean;
   deafened: boolean;
   cameraOn: boolean;
+  sharing: boolean;
   onMute: () => void;
   onDeafen: () => void;
   onCamera: () => void;
+  onShare: () => void;
   onLeave: () => void;
 }) {
   const circle =
@@ -129,6 +134,20 @@ function ControlBar({
       >
         {cameraOn ? <FiVideo size={17} /> : <FiVideoOff size={17} />}
       </button>
+      {canShareScreen && (
+        <button
+          onClick={onShare}
+          title={sharing ? "Stop sharing your screen" : "Share your screen"}
+          aria-label={sharing ? "Stop sharing your screen" : "Share your screen"}
+          className={`${circle} ${
+            sharing
+              ? "bg-white text-ink-950 hover:bg-ink-100"
+              : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+          }`}
+        >
+          <FiMonitor size={17} />
+        </button>
+      )}
       <VolumeControl />
       <button
         onClick={onLeave}
@@ -156,11 +175,14 @@ export default function VoiceChannelView({
     muted,
     deafened,
     cameraOn,
+    sharing,
+    screens,
     join,
     leave,
     toggleMute,
     toggleDeafen,
     toggleCamera,
+    toggleScreenShare,
     fetchRoster,
     getRoster,
   } = useVoiceStore();
@@ -170,6 +192,8 @@ export default function VoiceChannelView({
   const connected = activeChannelId === channel.id;
   const participants = getRoster(channel.id);
   const currentUserId = getCurrentUser()?.id;
+  // Screens in roster order, only ever while we are in the room
+  const sharers = participants.filter((userId) => screens[userId]);
 
   // The roster is server state; anyone can be in here before we arrive
   useEffect(() => {
@@ -193,13 +217,35 @@ export default function VoiceChannelView({
         actions={actions}
       />
 
-      <div className="relative flex flex-1 flex-col items-center justify-center gap-10 overflow-y-auto p-6">
+      {/* `safe center`: a shared screen can make this taller than the view, and
+          plain centering would then push its top out of reach of the scroll */}
+      <div className="relative flex flex-1 flex-col items-center gap-10 overflow-y-auto p-6 [justify-content:safe_center]">
         {/* Soft stage light behind the roster while a call is live */}
         {connected && (
           <div
             aria-hidden
             className="pointer-events-none absolute left-1/2 top-1/3 h-96 w-96 max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-full bg-rain-500/10 blur-[100px]"
           />
+        )}
+
+        {/* A screen is something to read, so it gets the stage and the roster
+            sits under it */}
+        {connected && sharers.length > 0 && (
+          <div
+            className={`relative grid w-full max-w-6xl gap-3 ${
+              sharers.length > 1 ? "lg:grid-cols-2" : ""
+            }`}
+          >
+            {sharers.map((userId) => (
+              <ScreenTile
+                key={userId}
+                userId={userId}
+                track={screens[userId]}
+                isSelf={userId === currentUserId}
+                className="w-full"
+              />
+            ))}
+          </div>
         )}
 
         {participants.length > 0 ? (
@@ -239,9 +285,11 @@ export default function VoiceChannelView({
               muted={muted}
               deafened={deafened}
               cameraOn={cameraOn}
+              sharing={sharing}
               onMute={() => void toggleMute()}
               onDeafen={() => void toggleDeafen()}
               onCamera={() => void toggleCamera()}
+              onShare={() => void toggleScreenShare()}
               onLeave={() => void leave()}
             />
           ) : (

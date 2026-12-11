@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import {
   FiMic,
   FiMicOff,
+  FiMonitor,
   FiPhoneOff,
   FiVideo,
   FiVolume2,
@@ -39,6 +40,8 @@ export default function CallDock() {
     deafened,
     cameraOn,
     toggleCamera,
+    sharing,
+    toggleScreenShare,
     speaking,
     error,
     toggleMute,
@@ -167,6 +170,17 @@ export default function CallDock() {
               className={`${circle} bg-white text-ink-950 hover:bg-ink-100`}
             >
               <FiVideo size={15} />
+            </button>
+          )}
+          {/* Same rule as the camera: from here you can only stop sharing */}
+          {sharing && (
+            <button
+              onClick={() => void toggleScreenShare()}
+              title="You are sharing your screen. Stop sharing"
+              aria-label="Stop sharing your screen"
+              className={`${circle} bg-white text-ink-950 hover:bg-ink-100`}
+            >
+              <FiMonitor size={15} />
             </button>
           )}
           <VolumeControl compact />

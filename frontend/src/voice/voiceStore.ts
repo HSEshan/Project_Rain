@@ -70,6 +70,14 @@ type VoiceStore = {
    * room and the UI. Only ever the room we are in, like `speaking`.
    */
   videos: Record<string, VideoTrack>;
+  /** Whether we are sharing our screen (or a window or tab). */
+  sharing: boolean;
+  /**
+   * Shared screens by user id, ours included, the same contract as `videos`.
+   * Kept apart from cameras because someone can share and show their face at
+   * once, and the two are drawn differently: a screen is read, not glanced at.
+   */
+  screens: Record<string, VideoTrack>;
   /** Not in React state: mutating a Room does not re-render anything. */
   room: Room | null;
 
@@ -80,6 +88,7 @@ type VoiceStore = {
   toggleMute: () => Promise<void>;
   toggleDeafen: () => Promise<void>;
   toggleCamera: () => Promise<void>;
+  toggleScreenShare: () => Promise<void>;
   setOutputVolume: (volume: number) => void;
   setUserVolume: (userId: string, volume: number) => void;
   reset: () => void;
@@ -206,20 +215,40 @@ function audibleUserIds(): string[] {
   return [...new Set([...audioElements.values()].map((entry) => entry.userId))];
 }
 
-function setVideo(userId: string, track: VideoTrack | null) {
+function setTrack(
+  kind: "videos" | "screens",
+  userId: string,
+  track: VideoTrack | null
+) {
   useVoiceStore.setState((state) => {
-    if (track ? state.videos[userId] === track : !state.videos[userId]) return state;
-    const videos = { ...state.videos };
-    if (track) videos[userId] = track;
-    else delete videos[userId];
-    return { videos };
+    const current = state[kind];
+    if (track ? current[userId] === track : !current[userId]) return state;
+    const next = { ...current };
+    if (track) next[userId] = track;
+    else delete next[userId];
+    return { [kind]: next };
   });
 }
 
-/** The camera, as opposed to a microphone or (later) a screen share. */
+const setVideo = (userId: string, track: VideoTrack | null) =>
+  setTrack("videos", userId, track);
+const setScreen = (userId: string, track: VideoTrack | null) =>
+  setTrack("screens", userId, track);
+
+/** The camera, as opposed to a microphone or a screen share. */
 function isCamera(publication: TrackPublication): boolean {
   return publication.source === livekitModule?.Track.Source.Camera;
 }
+
+/** The picture of a shared screen. Its sound, if any, is an audio track. */
+function isScreen(publication: TrackPublication): boolean {
+  return publication.source === livekitModule?.Track.Source.ScreenShare;
+}
+
+/** Where `getDisplayMedia` does not exist (phones), there is nothing to offer. */
+export const canShareScreen =
+  typeof navigator !== "undefined" &&
+  typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
 function attachTrack(
   track: RemoteTrack,
@@ -234,6 +263,8 @@ function attachTrack(
   if (track.kind === livekitModule.Track.Kind.Video) {
     if (isCamera(publication) && !publication.isMuted) {
       setVideo(participant.identity, track as VideoTrack);
+    } else if (isScreen(publication)) {
+      setScreen(participant.identity, track as VideoTrack);
     }
     return;
   }
@@ -261,6 +292,7 @@ function detachTrack(
 ) {
   if (track.kind === livekitModule?.Track.Kind.Video) {
     if (isCamera(publication)) setVideo(participant.identity, null);
+    else if (isScreen(publication)) setScreen(participant.identity, null);
     return;
   }
   track.detach().forEach((element) => element.remove());
@@ -333,6 +365,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   audible: [],
   cameraOn: false,
   videos: {},
+  sharing: false,
+  screens: {},
   outputVolume: readStoredOutputVolume(),
   userVolumes: readStoredUserVolumes(),
   room: null,
@@ -389,7 +423,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       const room = new Room({ adaptiveStream: true, dynacast: true });
       // Cleared before connecting, not after: remote cameras are subscribed
       // while `connect` runs, and clearing afterwards would drop them.
-      set({ videos: {}, cameraOn: false });
+      set({ videos: {}, cameraOn: false, screens: {}, sharing: false });
 
       room
         .on(RoomEvent.TrackSubscribed, attachTrack)
@@ -433,6 +467,14 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
           }
           setVideo(participant.identity, publication.track as VideoTrack);
         })
+        // Sharing ends without us when the browser's own "Stop sharing" is
+        // used, or the shared window closes: LiveKit unpublishes the track, and
+        // this is the only place we hear about it.
+        .on(RoomEvent.LocalTrackUnpublished, (publication, participant) => {
+          if (get().room !== room || !isScreen(publication)) return;
+          setScreen(participant.identity, null);
+          set({ sharing: false });
+        })
         .on(RoomEvent.Disconnected, () => {
           // Server-side kick, network loss, or our own leave() — either way the
           // session is over and the UI must stop claiming we are connected.
@@ -451,6 +493,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
             audible: [],
             cameraOn: false,
             videos: {},
+            sharing: false,
+            screens: {},
           });
         });
 
@@ -492,6 +536,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         room: null,
         cameraOn: false,
         videos: {},
+        sharing: false,
+        screens: {},
         error:
           error instanceof Error ? error.message : "Could not join voice channel",
       });
@@ -520,6 +566,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       audible: [],
       cameraOn: false,
       videos: {},
+      sharing: false,
+      screens: {},
       // Whatever went wrong applied to the session that just ended
       error: null,
     });
@@ -614,6 +662,50 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     set({ cameraOn: next, error: null });
   },
 
+  toggleScreenShare: async () => {
+    const { room, sharing } = get();
+    if (!room || !livekitModule) return;
+    const { Track, ScreenSharePresets } = livekitModule;
+    const next = !sharing;
+    try {
+      // 1080p at 15 frames: sharp enough to read code or a document, and a
+      // quarter of the frames of a 60 fps capture through the one VPS. Tab or
+      // system audio when the browser offers it, as its own track.
+      await room.localParticipant.setScreenShareEnabled(
+        next,
+        next
+          ? {
+              audio: true,
+              resolution: ScreenSharePresets.h1080fps15.resolution,
+              contentHint: "detail",
+            }
+          : undefined,
+        next
+          ? { screenShareEncoding: ScreenSharePresets.h1080fps15.encoding }
+          : undefined
+      );
+    } catch (error) {
+      // Cancelling the browser's picker lands here too, as NotAllowedError.
+      // That is a choice, not a failure, so it gets no message.
+      const cancelled =
+        error instanceof DOMException && error.name === "NotAllowedError";
+      if (!cancelled) console.warn("Could not change screen sharing", error);
+      set({
+        sharing: false,
+        error: cancelled ? get().error : "Could not share your screen.",
+      });
+      return;
+    }
+    const publication = room.localParticipant.getTrackPublication(
+      Track.Source.ScreenShare
+    );
+    setScreen(
+      room.localParticipant.identity,
+      next && publication?.track ? (publication.track as VideoTrack) : null
+    );
+    set({ sharing: next, error: null });
+  },
+
   setOutputVolume: (volume) => {
     const next = clampVolume(volume);
     set({ outputVolume: next });
@@ -644,6 +736,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       audible: [],
       cameraOn: false,
       videos: {},
+      sharing: false,
+      screens: {},
       room: null,
       // `outputVolume` and `userVolumes` deliberately survive. They are a
       // property of these speakers in this room, not of the account that

@@ -19,6 +19,17 @@ def _issue() -> dict:
     return jwt.decode(token, SECRET, algorithms=["HS256"])
 
 
+def test_token_allows_exactly_mic_camera_and_screen_share() -> None:
+    """LiveKit enforces this list, so it is the whole publishing policy: a
+    source missing here cannot be published even by a modified client."""
+    assert sorted(_issue()["video"]["canPublishSources"]) == [
+        "camera",
+        "microphone",
+        "screen_share",
+        "screen_share_audio",
+    ]
+
+
 def test_ttl_setting_defaults_to_six_hours(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LIVEKIT_TOKEN_TTL_SECONDS", raising=False)
     fresh = SettingsFactory(_env_file=None, **_required_fields())
