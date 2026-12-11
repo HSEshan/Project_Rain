@@ -7,8 +7,9 @@ table rather than a nullable column on that one.
 **The code is the credential**: whoever holds it can join. So it is random, long
 enough that guessing is not a plan, and the routes that take one are rate limited.
 
-There is no ban list, so someone removed from a guild can come back through any
-link they still hold. `GuildMemberStatus.BANNED` exists and nothing reads it.
+Bans are enforced at the door: `GuildRepository.join_guild` refuses anyone in
+`guild_bans`, so a banned user cannot come back through a link they still hold.
+A ban can land on someone who has already left (`remove_guild_member`).
 """
 
 import secrets

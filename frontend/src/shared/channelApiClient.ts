@@ -1,4 +1,5 @@
 import apiClient from "../utils/apiClientBase";
+import { chunked } from "./bulk";
 import type { Channel, ChannelMember } from "./types";
 
 /**
@@ -18,11 +19,13 @@ export const getChannelParticipants = async (
   channelIds: string[]
 ): Promise<ChannelParticipantResponse> => {
   try {
-    const response = await apiClient.post(
-      `/channels/bulk/participants`,
-      channelIds
+    // One request per slice the server accepts (someone with many DMs).
+    const pages = await Promise.all(
+      chunked(channelIds).map((slice) =>
+        apiClient.post(`/channels/bulk/participants`, slice)
+      )
     );
-    return response.data;
+    return Object.assign({}, ...pages.map((response) => response.data));
   } catch (error) {
     console.error(" Failed to fetch channel participants", error);
     return {};

@@ -15,6 +15,7 @@ from src.user.schemas import (
     UserUpdate,
 )
 from src.user.service import UserService, get_user_service
+from src.utils.ids import PathId, QueryId
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 # ORM `User`, which carries `email` and `password_hash`. See UserResponse.
 @router.get("/", response_model=UserResponse)
 async def get_user_by_id(
-    user_id: str,
+    user_id: QueryId,
     current_user: user_dependency,
     user_service: UserService = Depends(get_user_service),
 ):
@@ -87,7 +88,7 @@ async def clear_my_avatar(
 
 @router.get("/{user_id}/profile", response_model=UserProfile)
 async def get_user_profile(
-    user_id: str,
+    user_id: PathId,
     current_user: user_dependency,
     user_service: UserService = Depends(get_user_service),
 ):

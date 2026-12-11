@@ -396,6 +396,102 @@ def test_ban_list_and_unban_need_kick(side_effects):
     run(scenario())
 
 
+def test_leaving_does_not_dodge_a_ban(side_effects):
+    """M1 (authz review 12-09): a ban used to 404 once the target had left."""
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            link = await w.call(
+                InviteLinkService, "create_link", p["owner"], guild_id, InviteLinkCreate()
+            )
+            await w.call(GuildService, "leave_guild", p["mem"], guild_id)
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id, ban=True
+            )
+            with pytest.raises(ForbiddenException):
+                await w.call(InviteLinkService, "accept", p["mem"], link.code)
+            assert not await is_member(w, guild_id, p["mem"])
+            bans = await w.call(GuildService, "list_bans", p["mod"], guild_id)
+            assert [b.user_id for b in bans] == [p["mem"].id]
+
+    run(scenario())
+
+
+def test_kick_then_ban_works_and_banning_twice_is_a_no_op(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            await w.call(GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id)
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id, ban=True
+            )
+            await w.call(
+                GuildService, "remove_guild_member", p["admin"], guild_id, p["mem"].id, ban=True
+            )
+            bans = await w.scalars(select(GuildBan.banned_by))
+            assert bans == [p["mod"].id]  # one row, the first ban's author kept
+
+    run(scenario())
+
+
+def test_banning_a_non_member_clears_their_open_invite(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            await w.call(GuildService, "create_guild_invite", p["admin"], guild_id, p["out"].id)
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, p["out"].id, ban=True
+            )
+            assert await w.scalar(
+                select(GuildInvite.invite_id).where(GuildInvite.user_id == p["out"].id)
+            ) is None
+
+    run(scenario())
+
+
+def test_banning_a_non_member_still_needs_kick(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            plain = await w.user("plain")
+            await w.member(guild_id, plain, MEMBER)
+            with pytest.raises(ForbiddenException):
+                await w.call(
+                    GuildService, "remove_guild_member", plain, guild_id, p["out"].id, ban=True
+                )
+            with pytest.raises(NotFoundException, match="not a member of this guild"):
+                await w.call(
+                    GuildService, "remove_guild_member", p["out"], guild_id, plain.id, ban=True
+                )
+            # A plain kick of a non-member is still a 404
+            with pytest.raises(NotFoundException, match="Member not found"):
+                await w.call(GuildService, "remove_guild_member", p["mod"], guild_id, p["out"].id)
+            assert await w.scalar(select(GuildBan.user_id)) is None
+
+    run(scenario())
+
+
+def test_banning_an_id_that_is_no_account_says_nothing_and_writes_nothing(side_effects):
+    """Same answer as a real ban, so the route is no oracle for which user ids
+    exist (anyone can make a guild and hold KICK). Old code: 404 for both."""
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            assert await w.call(
+                GuildService,
+                "remove_guild_member",
+                p["mod"],
+                guild_id,
+                "00000000-0000-4000-8000-000000000000",
+                ban=True,
+            ) is True
+            assert await w.scalar(select(GuildBan.user_id)) is None
+
+    run(scenario())
+
+
 def test_unban_lets_them_back_by_invite_but_does_not_bring_them_back(side_effects):
     async def scenario():
         async with world() as w:

@@ -1,6 +1,7 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, status
 from src.auth.utils import user_dependency
 from src.channel.schemas import (
     ChannelMembers,
@@ -14,6 +15,7 @@ from src.channel.schemas import (
     ReadState,
 )
 from src.channel.service import ChannelService, get_channel_service
+from src.utils.ids import MAX_BULK_IDS, Id, PathId
 
 router = APIRouter(prefix="/channels", tags=["channels"])
 
@@ -61,7 +63,7 @@ async def mark_channel_read(
 
 @router.post("/bulk/participants", status_code=status.HTTP_200_OK)
 async def get_channel_participants(
-    channel_ids: list[str],
+    channel_ids: Annotated[list[Id], Body(max_length=MAX_BULK_IDS)],
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
 ):
@@ -97,7 +99,7 @@ async def create_group_dm(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_guild_channel(
-    guild_id: str,
+    guild_id: PathId,
     channel_create: GuildChannelCreate,
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
@@ -110,7 +112,7 @@ async def create_guild_channel(
 )
 async def get_channel_by_id(
     user: user_dependency,
-    channel_id: str,
+    channel_id: PathId,
     channel_service: ChannelService = Depends(get_channel_service),
 ):
     return await channel_service.get_channel_by_id(user, channel_id)
@@ -122,7 +124,7 @@ async def get_channel_by_id(
     status_code=status.HTTP_200_OK,
 )
 async def get_channel_members(
-    channel_id: str,
+    channel_id: PathId,
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
 ):
@@ -134,7 +136,7 @@ async def get_channel_members(
     "/{channel_id}", response_model=ChannelResponse, status_code=status.HTTP_200_OK
 )
 async def update_group_dm(
-    channel_id: str,
+    channel_id: PathId,
     update: GroupDMUpdate,
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
@@ -145,7 +147,7 @@ async def update_group_dm(
 
 @router.delete("/{channel_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_guild_channel(
-    channel_id: str,
+    channel_id: PathId,
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
 ):
@@ -159,7 +161,7 @@ async def delete_guild_channel(
     status_code=status.HTTP_201_CREATED,
 )
 async def add_group_dm_member(
-    channel_id: str,
+    channel_id: PathId,
     member_add: GroupDMMemberAdd,
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
@@ -169,7 +171,7 @@ async def add_group_dm_member(
 
 @router.delete("/{channel_id}/members/me", status_code=status.HTTP_204_NO_CONTENT)
 async def leave_group_dm(
-    channel_id: str,
+    channel_id: PathId,
     user: user_dependency,
     channel_service: ChannelService = Depends(get_channel_service),
 ):

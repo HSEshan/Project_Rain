@@ -4,11 +4,12 @@ from enum import Enum
 from typing import Optional
 
 from libs.db import BIO_MAX_LENGTH
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
+from src.utils.ids import MAX_BULK_IDS, Id
 
 
 class BulkUserRequest(BaseModel):
-    ids: list[str]
+    ids: list[Id] = Field(max_length=MAX_BULK_IDS)
 
 
 class UserResponse(BaseModel):

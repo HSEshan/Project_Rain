@@ -7,7 +7,7 @@ from libs.event.schema import Event
 from libs.event.shards import register_shard_count
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from src.core.config import settings
 from src.database.config import AsyncSessionLocal
 
@@ -210,6 +210,27 @@ class RedisManager:
 
     async def batch_push_events_to_streams(self, batch: List[Event]):
         await self.publisher.publish_many(batch)
+
+    async def query_channels_for_users(
+        self, user_ids: Sequence[str]
+    ) -> dict[str, List[str]]:
+        """Every listed user's channel ids, from Postgres, in one query.
+
+        For the periodic membership recheck: the cache is neither read nor
+        written, so a recheck can never put back a membership rest_api has just
+        invalidated. A user with no channels maps to an empty list.
+        """
+        found: dict[str, List[str]] = {str(user_id): [] for user_id in user_ids}
+        if not found:
+            return found
+        sql = text(
+            "SELECT user_id, channel_id FROM channel_members WHERE user_id IN :ids"
+        ).bindparams(bindparam("ids", expanding=True))
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(sql, {"ids": list(found)})
+            for user_id, channel_id in result.fetchall():
+                found.setdefault(str(user_id), []).append(str(channel_id))
+        return found
 
     async def query_user_channels_from_db(self, user_id: str) -> List[str]:
         async with AsyncSessionLocal() as session:

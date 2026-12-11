@@ -53,9 +53,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
     }
 
     try {
-      const response = await getUsers(missingIds);
-      get().mergeUsers(response.data.users);
-      console.log("Users fetched and merged:", response.data.users);
+      get().mergeUsers(await getUsers(missingIds));
     } catch (error) {
       console.error("Failed to fetch users:", error);
     }

@@ -12,6 +12,7 @@ from src.message.service import (
     MessageService,
     get_message_service,
 )
+from src.utils.ids import PathId
 
 router = APIRouter(prefix="/messages", tags=["messages"])
 
@@ -72,7 +73,7 @@ async def get_changes(
     dependencies=[Depends(limit_user(MESSAGE_WRITE_USER))],
 )
 async def edit_message(
-    message_id: str,
+    message_id: PathId,
     edit: MessageEdit,
     user: user_dependency,
     message_service: MessageService = Depends(get_message_service),
@@ -87,7 +88,7 @@ async def edit_message(
     dependencies=[Depends(limit_user(MESSAGE_WRITE_USER))],
 )
 async def delete_message(
-    message_id: str,
+    message_id: PathId,
     user: user_dependency,
     message_service: MessageService = Depends(get_message_service),
 ):

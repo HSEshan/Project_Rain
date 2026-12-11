@@ -7,6 +7,7 @@ from src.utils.exceptions import UnauthorizedException
 from src.voice.schemas import VoiceJoinResponse, VoiceParticipants
 from src.voice.service import VoiceService, get_voice_service
 from src.voice.webhooks import WebhookVerificationError, verify
+from src.utils.ids import PathId
 
 logger = structlog.get_logger()
 
@@ -22,7 +23,7 @@ webhook_router = APIRouter(prefix="/voice", tags=["voice"])
     status_code=status.HTTP_200_OK,
 )
 async def join_voice_channel(
-    channel_id: str,
+    channel_id: PathId,
     user: user_dependency,
     voice_service: VoiceService = Depends(get_voice_service),
 ):
@@ -35,7 +36,7 @@ async def join_voice_channel(
     status_code=status.HTTP_200_OK,
 )
 async def get_voice_participants(
-    channel_id: str,
+    channel_id: PathId,
     user: user_dependency,
     voice_service: VoiceService = Depends(get_voice_service),
 ):
