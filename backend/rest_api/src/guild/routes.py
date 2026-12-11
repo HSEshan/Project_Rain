@@ -27,6 +27,7 @@ from src.guild.schemas import (
     InviteLinkResponse,
 )
 from src.guild.service import GuildService, get_guild_service
+from src.utils.ids import PathId
 
 router = APIRouter(prefix="/guilds", tags=["guilds"])
 # Its own prefix: holding a code is the whole point, so the guild is not in the path
@@ -56,7 +57,7 @@ async def get_user_guild_invites(
 
 @router.get("/{guild_id}", response_model=GuildResponse, status_code=status.HTTP_200_OK)
 async def get_guild_by_id(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -65,7 +66,7 @@ async def get_guild_by_id(
 
 @router.patch("/{guild_id}", response_model=GuildResponse)
 async def update_guild(
-    guild_id: str,
+    guild_id: PathId,
     update: GuildUpdate,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
@@ -76,7 +77,7 @@ async def update_guild(
 
 @router.delete("/{guild_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_guild(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -90,7 +91,7 @@ async def delete_guild(
     status_code=status.HTTP_200_OK,
 )
 async def get_guild_members(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -113,7 +114,7 @@ async def create_guild(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_guild_invite(
-    guild_id: str,
+    guild_id: PathId,
     invite: GuildMemberInvite,
     current_user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
@@ -132,7 +133,7 @@ async def create_guild_invite(
     status_code=status.HTTP_201_CREATED,
 )
 async def accept_guild_invite(
-    invite_id: str,
+    invite_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -143,7 +144,7 @@ async def accept_guild_invite(
     "/{guild_id}/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT
 )
 async def decline_guild_invite(
-    invite_id: str,
+    invite_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -152,7 +153,7 @@ async def decline_guild_invite(
 
 @router.post("/{guild_id}/transfer", response_model=GuildResponse)
 async def transfer_guild(
-    guild_id: str,
+    guild_id: PathId,
     transfer: GuildTransfer,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
@@ -164,7 +165,7 @@ async def transfer_guild(
 # Declared before `/{member_id}` so the literal path wins the match
 @router.delete("/{guild_id}/members/me", status_code=status.HTTP_204_NO_CONTENT)
 async def leave_guild(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -174,8 +175,8 @@ async def leave_guild(
 
 @router.patch("/{guild_id}/members/{member_id}", response_model=GuildMemberResponse)
 async def update_guild_member_role(
-    guild_id: str,
-    member_id: str,
+    guild_id: PathId,
+    member_id: PathId,
     update: GuildMemberRoleUpdate,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
@@ -190,8 +191,8 @@ async def update_guild_member_role(
     "/{guild_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT
 )
 async def remove_guild_member(
-    guild_id: str,
-    member_id: str,
+    guild_id: PathId,
+    member_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -202,8 +203,8 @@ async def remove_guild_member(
 
 @router.post("/{guild_id}/bans/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def ban_guild_member(
-    guild_id: str,
-    member_id: str,
+    guild_id: PathId,
+    member_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -220,7 +221,7 @@ async def ban_guild_member(
 
 @router.get("/{guild_id}/bans", response_model=list[GuildBanResponse])
 async def list_guild_bans(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -229,8 +230,8 @@ async def list_guild_bans(
 
 @router.delete("/{guild_id}/bans/{banned_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_guild_ban(
-    guild_id: str,
-    banned_id: str,
+    guild_id: PathId,
+    banned_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
@@ -244,7 +245,7 @@ async def remove_guild_ban(
     dependencies=[Depends(limit_user(INVITE_LINK_USER))],
 )
 async def create_invite_link(
-    guild_id: str,
+    guild_id: PathId,
     create: InviteLinkCreate,
     user: user_dependency,
     links: InviteLinkService = Depends(get_invite_link_service),
@@ -254,7 +255,7 @@ async def create_invite_link(
 
 @router.get("/{guild_id}/invite-links", response_model=list[InviteLinkResponse])
 async def list_invite_links(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     links: InviteLinkService = Depends(get_invite_link_service),
 ):
@@ -266,7 +267,7 @@ async def list_invite_links(
     "/{guild_id}/invite-links/{code}", status_code=status.HTTP_204_NO_CONTENT
 )
 async def revoke_invite_link(
-    guild_id: str,
+    guild_id: PathId,
     code: str,
     user: user_dependency,
     links: InviteLinkService = Depends(get_invite_link_service),
@@ -306,7 +307,7 @@ async def accept_invite_link(
     dependencies=[Depends(limit_ip(UPLOAD_IP)), Depends(limit_user(UPLOAD_USER))],
 )
 async def set_guild_icon(
-    guild_id: str,
+    guild_id: PathId,
     file: UploadFile,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
@@ -317,7 +318,7 @@ async def set_guild_icon(
 
 @router.delete("/{guild_id}/icon", response_model=GuildResponse)
 async def clear_guild_icon(
-    guild_id: str,
+    guild_id: PathId,
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):

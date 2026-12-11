@@ -3,6 +3,7 @@ from src.auth.utils import user_dependency
 from src.friendship.schemas import FriendRequestResponse
 from src.friendship.service import FriendshipService, get_friendship_service
 from src.user.schemas import UserResponse
+from src.utils.ids import PathId
 
 router = APIRouter(prefix="/friendship", tags=["friendship"])
 
@@ -63,7 +64,7 @@ async def create_friend_request(
     "/friends/request/{friend_request_id}/accept", status_code=status.HTTP_200_OK
 )
 async def accept_friend_request(
-    friend_request_id: str,
+    friend_request_id: PathId,
     current_user: user_dependency,
     friendship_service: FriendshipService = Depends(get_friendship_service),
 ):
@@ -76,7 +77,7 @@ async def accept_friend_request(
     "/friends/request/{friend_request_id}/reject", status_code=status.HTTP_200_OK
 )
 async def reject_friend_request(
-    friend_request_id: str,
+    friend_request_id: PathId,
     current_user: user_dependency,
     friendship_service: FriendshipService = Depends(get_friendship_service),
 ):
