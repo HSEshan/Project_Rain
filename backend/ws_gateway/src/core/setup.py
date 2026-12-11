@@ -32,6 +32,11 @@ HEARTBEAT_INTERVAL_SECONDS = 5
 # consumer pruned by mistake, or that a Redis restart lost, comes back within
 # it (plus the length of a pass). `USER_ROUTE_TTL_SECONDS` is three of these.
 REASSERT_INTERVAL_SECONDS = 30
+# Every this many reassert passes, also re-read every connected user's channels
+# from Postgres (`WebsocketManager.recheck_memberships`), so a removal whose
+# `channels_changed` event was lost stops delivering within about a minute
+# rather than when the token expires. One indexed query per connected user.
+MEMBERSHIP_RECHECK_EVERY = 2
 
 
 async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
@@ -58,7 +63,10 @@ async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
 
 
-async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
+async def reassert_loop(
+    interval: float = REASSERT_INTERVAL_SECONDS,
+    recheck_every: int = MEMBERSHIP_RECHECK_EVERY,
+) -> None:
     """Re-write this gateway's routes every `interval` seconds until cancelled.
     Never raises; see `WebsocketManager.reassert_routes`.
 
@@ -66,9 +74,15 @@ async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
     is measured from the end of a pass, so passes never overlap however slow
     one is. Same failure rule as the heartbeat: a Redis error (a 5 s socket
     timeout included) is logged and the next pass tries again.
+
+    Every `recheck_every`-th pass (0 = never) is followed by a membership
+    recheck, with its own failure handling, so a failed reassert does not skip
+    it and a failed recheck does not stop the loop.
     """
+    passes = 0
     while True:
         await asyncio.sleep(interval)
+        passes += 1
         started = time.monotonic()
         try:
             await websocket_manager.reassert_routes()
@@ -76,7 +90,13 @@ async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
             raise
         except Exception:
             logger.exception("Route reassert failed")
-            continue
+        if recheck_every and passes % recheck_every == 0:
+            try:
+                await websocket_manager.recheck_memberships()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Membership recheck failed")
         elapsed = time.monotonic() - started
         if elapsed > interval:
             logger.warning(

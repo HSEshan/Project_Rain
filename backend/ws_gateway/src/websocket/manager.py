@@ -228,7 +228,33 @@ class WebsocketManager:
         async with self._lock(user_id):
             await self._refresh(user_id)
 
-    async def _refresh(self, user_id: str):
+    async def recheck_memberships(self) -> int:
+        """Re-read every connected user's channels from Postgres; returns how many.
+
+        `refresh_user_channels` normally runs only when a `channels_changed`
+        event reaches this gateway, and that event is best effort: rest_api
+        drops it during a Redis outage, and the consumer acks old notifications
+        unsent after a long outage. A kicked or banned user whose event was lost
+        kept receiving the guild's channel events on their open socket until
+        their token expired (authz review 2026-12-09, L1). Run periodically by
+        `core.setup.reassert_loop`, this caps that at one recheck interval.
+
+        One user lock at a time, never several, so it cannot deadlock with a
+        reassert pass (which flushes before waiting on a taken lock) and a
+        user's Postgres query never keeps anyone else waiting. One indexed
+        `channel_members` read per connected user, plus Redis writes only for
+        channels that actually changed.
+        """
+        rechecked = 0
+        for user_id in list(self.clients):
+            async with self._lock(user_id):
+                if user_id not in self.clients:
+                    continue
+                await self._refresh(user_id, periodic=True)
+                rechecked += 1
+        return rechecked
+
+    async def _refresh(self, user_id: str, periodic: bool = False):
         if user_id not in self.clients:
             return
 
@@ -253,7 +279,17 @@ class WebsocketManager:
             emptied_channel_ids, self.grpc_endpoint
         )
 
-        logger.info(f"Refreshed channels for {user_id}: {channel_ids}")
+        if not periodic:
+            logger.info(f"Refreshed channels for {user_id}: {channel_ids}")
+        elif added_channel_ids or removed_channel_ids:
+            # The periodic recheck found what an event should have told us:
+            # a `channels_changed` was lost somewhere. Ids only, no names.
+            logger.warning(
+                "Membership recheck changed a user's channels",
+                user=user_id,
+                added=len(added_channel_ids),
+                removed=len(removed_channel_ids),
+            )
 
     async def remove_client(self, client_id: str, websocket: WebSocket | None = None):
         """

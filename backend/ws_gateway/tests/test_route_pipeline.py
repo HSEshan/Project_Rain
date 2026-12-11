@@ -465,6 +465,9 @@ class SlowReassert:
         await self.release.wait()
         self.finished += 1
 
+    async def recheck_memberships(self):
+        return 0
+
 
 class CountingHeartbeat:
     def __init__(self, failures=0):
