@@ -172,6 +172,11 @@ class InviteLinkService(GuildService):
             if not guild_id:
                 raise NotFoundException(INVALID_LINK)
             guild_id = str(guild_id)
+            # Guild row before the link row, the order a ban takes them in
+            # (a ban drops the target's links under the guild lock). The other
+            # way round, a ban of a link's creator and a join through that link
+            # could deadlock. `join_guild` takes it again, which is a no-op.
+            await GuildRepository.lock_guild(self.db, guild_id)
 
             # Before the use is counted: following a link into a guild you are
             # already in should take you there, and should not spend a use.

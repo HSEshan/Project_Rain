@@ -515,6 +515,179 @@ def test_unban_lets_them_back_by_invite_but_does_not_bring_them_back(side_effect
     run(scenario())
 
 
+def test_a_moderator_cannot_lift_a_ban_placed_above_them(side_effects):
+    """L2 (authz review 12-09): unbanning needed only KICK, so a moderator could
+    undo the owner's or an admin's ban. Old code: the moderator's unban worked."""
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            for banner in ("owner", "admin"):
+                target = await w.user(f"by-{banner}")
+                await w.member(guild_id, target, MEMBER)
+                await w.call(
+                    GuildService, "remove_guild_member", p[banner], guild_id, target.id, ban=True
+                )
+                with pytest.raises(ForbiddenException, match="placed by people below you"):
+                    await w.call(GuildService, "remove_ban", p["mod"], guild_id, target.id)
+                assert await w.scalar(
+                    select(GuildBan.user_id).where(GuildBan.user_id == target.id)
+                ) == target.id
+            # The owner outranks the admin, so may lift the admin's ban
+            by_admin = await w.scalar(
+                select(GuildBan.user_id).where(GuildBan.banned_by == p["admin"].id)
+            )
+            await w.call(GuildService, "remove_ban", p["owner"], guild_id, by_admin)
+            assert await w.scalar(
+                select(GuildBan.user_id).where(GuildBan.user_id == by_admin)
+            ) is None
+
+    run(scenario())
+
+
+def test_equals_cannot_lift_each_others_bans_but_anyone_can_lift_their_own(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            mod2 = await w.user("mod2")
+            await w.member(guild_id, mod2, MODERATOR)
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id, ban=True
+            )
+            with pytest.raises(ForbiddenException):
+                await w.call(GuildService, "remove_ban", mod2, guild_id, p["mem"].id)
+            # An admin outranks the moderator who placed it
+            await w.call(GuildService, "remove_ban", p["admin"], guild_id, p["mem"].id)
+            # And the author may always lift their own
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id, ban=True
+            )
+            await w.call(GuildService, "remove_ban", p["mod"], guild_id, p["mem"].id)
+            assert await w.scalar(select(GuildBan.user_id)) is None
+
+    run(scenario())
+
+
+def test_a_ban_whose_author_left_can_be_lifted_by_any_moderator(side_effects):
+    """No standing left to outrank, the same rule as banning a non-member."""
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            await w.call(
+                GuildService, "remove_guild_member", p["admin"], guild_id, p["mem"].id, ban=True
+            )
+            await w.call(GuildService, "leave_guild", p["admin"], guild_id)
+            await w.call(GuildService, "remove_ban", p["mod"], guild_id, p["mem"].id)
+            assert await w.scalar(select(GuildBan.user_id)) is None
+
+    run(scenario())
+
+
+# --------------------------------------------------------------------------
+# Ban vs join: both take the guild row lock before they read
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def lock_trace(monkeypatch):
+    """Records, in order, the guild lock and the reads a ban or a join decides
+    on. SQLite cannot show a real race, so the tests pin the order instead: a
+    read before the lock is the READ COMMITTED window (authz review 12-11, Low 4)."""
+    from src.guild.repository import GuildRepository
+
+    trace: list[tuple[str, str]] = []
+    real = {
+        name: getattr(GuildRepository, name)
+        for name in ("lock_guild", "get_standing", "is_banned")
+    }
+
+    def spy(name):
+        async def wrapped(db, guild_id, *rest):
+            trace.append((name, str(rest[0]) if rest else ""))
+            return await real[name](db, guild_id, *rest)
+
+        return staticmethod(wrapped)
+
+    for name in real:
+        monkeypatch.setattr(GuildRepository, name, spy(name))
+    return trace
+
+
+def test_a_ban_locks_the_guild_before_reading_the_target(side_effects, lock_trace):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            for target in (p["out"], p["mem"]):  # non-member and member paths
+                lock_trace.clear()
+                await w.call(
+                    GuildService, "remove_guild_member", p["mod"], guild_id, target.id, ban=True
+                )
+                assert ("lock_guild", "") in lock_trace
+                assert lock_trace.index(("lock_guild", "")) < lock_trace.index(
+                    ("get_standing", target.id)
+                )
+
+    run(scenario())
+
+
+def test_a_join_locks_the_guild_before_checking_bans(side_effects, lock_trace):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            link = await w.call(
+                InviteLinkService, "create_link", p["owner"], guild_id, InviteLinkCreate()
+            )
+            lock_trace.clear()
+            await w.call(InviteLinkService, "accept", p["out"], link.code)
+            first_lock = lock_trace.index(("lock_guild", ""))
+            assert first_lock < lock_trace.index(("get_standing", p["out"].id))
+            assert first_lock < lock_trace.index(("is_banned", p["out"].id))
+
+            joiner = await w.user("joiner")
+            await w.call(GuildService, "create_guild_invite", p["mem"], guild_id, joiner.id)
+            invite_id = await w.scalar(
+                select(GuildInvite.invite_id).where(GuildInvite.user_id == joiner.id)
+            )
+            lock_trace.clear()
+            await w.call(GuildService, "accept_guild_invite", joiner, invite_id)
+            assert lock_trace.index(("lock_guild", "")) < lock_trace.index(
+                ("is_banned", joiner.id)
+            )
+
+    run(scenario())
+
+
+def test_the_guild_lock_is_no_key_update_and_refuses_a_missing_guild():
+    """`FOR NO KEY UPDATE` serialises bans and joins without blocking foreign
+    key inserts that only reference the guild."""
+    from sqlalchemy.dialects import postgresql
+    from src.guild.repository import GuildRepository
+
+    class FakeResult:
+        def __init__(self, value):
+            self.value = value
+
+        def scalar_one_or_none(self):
+            return self.value
+
+    class FakeDb:
+        def __init__(self, value):
+            self.value, self.statements = value, []
+
+        async def execute(self, statement):
+            self.statements.append(statement)
+            return FakeResult(self.value)
+
+    db = FakeDb("g")
+    run(GuildRepository.lock_guild(db, "00000000-0000-4000-8000-000000000001"))
+    sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
+    assert "FROM guilds" in sql and sql.rstrip().endswith("FOR NO KEY UPDATE")
+
+    with pytest.raises(NotFoundException, match="Guild not found"):
+        run(GuildRepository.lock_guild(FakeDb(None), "00000000-0000-4000-8000-000000000001"))
+
+
 # --------------------------------------------------------------------------
 # Leaving, transfer, roles, settings, deletion
 # --------------------------------------------------------------------------
