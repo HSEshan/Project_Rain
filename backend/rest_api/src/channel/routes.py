@@ -3,10 +3,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, status
 from src.auth.utils import user_dependency
+from src.core.rate_limit import GROUP_DM_USER, MARK_READ_USER, limit_user
 from src.channel.schemas import (
     ChannelMembers,
     ChannelResponse,
-    DMChannelCreate,
     GroupDMCreate,
     GroupDMMemberAdd,
     GroupDMUpdate,
@@ -47,6 +47,7 @@ async def get_read_states(
     # Marking reads no messages, so the newest one is not in the answer
     response_model_exclude_unset=True,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(limit_user(MARK_READ_USER))],
 )
 async def mark_channel_read(
     # Typed, so a malformed id is a 422 rather than a database error
@@ -71,18 +72,10 @@ async def get_channel_participants(
 
 
 @router.post(
-    "/dm", response_model=ChannelResponse, status_code=status.HTTP_201_CREATED
-)
-async def create_dm_channel(
-    channel_create: DMChannelCreate,
-    user: user_dependency,
-    channel_service: ChannelService = Depends(get_channel_service),
-):
-    return await channel_service.create_dm_channel(user, channel_create)
-
-
-@router.post(
-    "/group", response_model=ChannelResponse, status_code=status.HTTP_201_CREATED
+    "/group",
+    response_model=ChannelResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_user(GROUP_DM_USER))],
 )
 async def create_group_dm(
     group_create: GroupDMCreate,
@@ -159,6 +152,7 @@ async def delete_guild_channel(
     "/{channel_id}/members",
     response_model=ChannelMembers,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_user(GROUP_DM_USER))],
 )
 async def add_group_dm_member(
     channel_id: PathId,

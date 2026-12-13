@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, UploadFile, status
 from src.auth.utils import user_dependency
 from src.core.rate_limit import (
+    GUILD_INVITE_USER,
     INVITE_ACCEPT_USER,
     INVITE_LINK_USER,
     INVITE_PREVIEW_IP,
@@ -112,6 +113,7 @@ async def create_guild(
     "/{guild_id}/invite",
     response_model=GuildInviteResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_user(GUILD_INVITE_USER))],
 )
 async def create_guild_invite(
     guild_id: PathId,
