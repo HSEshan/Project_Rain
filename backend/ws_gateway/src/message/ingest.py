@@ -19,6 +19,7 @@ This checks what the frame *is*. Whether the sender may post in that channel nee
 Postgres and is decided per batch, see `MessageEventDispatcher.authorized`.
 """
 
+import json
 from typing import Any
 from uuid import UUID
 
@@ -35,6 +36,31 @@ from src.message.dispatcher import ATTACHMENT_IDS_KEY
 # A person typing does not reach this. Someone pasting a list of lines one at a
 # time might, and a script certainly does.
 MESSAGE_RATE = RateLimit("ws:message", 20, 10)
+
+
+def parse_client_frame(data: str) -> Any:
+    """A client's text frame as JSON, or `ValueError` if it is not JSON.
+
+    Stdlib `json`, not orjson, on purpose: orjson's `loads` caches object keys
+    by a 64-bit hash, and two keys sharing a hash share the cache entry
+    (CVE-2026-111182, no fixed release as of 2026-12-14). The cache lives for
+    the whole process, so one user who crafts colliding keys could rename or
+    drop fields in other users' frames. Server-built data is still encoded with
+    orjson. Frames are a few hundred bytes and rate limited before this runs, so
+    the slower parser costs about a microsecond per message (2 us at the
+    4000-character limit, measured 2026-12-14), not per delivery.
+
+    `NaN` and `Infinity` are not JSON; orjson refused them and so does this.
+    """
+    return _FRAME_DECODER.decode(data)
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not valid JSON")
+
+
+# Built once: `json.loads` with any keyword builds a new decoder per call.
+_FRAME_DECODER = json.JSONDecoder(parse_constant=_reject_constant)
 
 
 def build_client_event(frame: Any, sender_id: str) -> Event | None:

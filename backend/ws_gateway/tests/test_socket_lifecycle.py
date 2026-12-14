@@ -13,15 +13,18 @@ gateway without bound.
 """
 
 import asyncio
+import json
 import sys
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import jwt  # noqa: E402
+from src.api import router  # noqa: E402
 from src.api.router import websocket_endpoint  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.websocket.manager import (  # noqa: E402
@@ -129,6 +132,39 @@ class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
         )
         await run(socket)
 
+        self.assertIsNone(socket.closed_with)
+        self.assert_unrouted()
+
+    async def test_frames_are_parsed_without_orjson(self):
+        # CVE-2026-111182: orjson.loads shares a process-wide key cache, so a
+        # client frame must not go through it. A valid message is still
+        # queued; NaN is still junk, ignored without closing the socket.
+        channel = str(uuid4())
+        message = json.dumps(
+            {"event_type": "message", "target_id": channel, "text": "hi"}
+        )
+        nan = '{"event_type": "message", "target_id": "%s", "text": "x", "n": NaN}'
+        queued = []
+
+        async def enqueue(event):
+            queued.append(event)
+
+        socket = ScriptedSocket(
+            [
+                {"type": "websocket.receive", "text": nan % channel},
+                {"type": "websocket.receive", "text": message},
+                client_disconnect(),
+            ]
+        )
+        with (
+            patch("orjson.loads", side_effect=AssertionError("orjson.loads")),
+            patch.object(router.event_queue, "enqueue_event", enqueue),
+            # The limiter needs real Redis; it is covered by its own tests.
+            patch.object(settings, "RATE_LIMIT_ENABLED", False),
+        ):
+            await run(socket)
+
+        self.assertEqual([(e.target_id, e.text) for e in queued], [(channel, "hi")])
         self.assertIsNone(socket.closed_with)
         self.assert_unrouted()
 

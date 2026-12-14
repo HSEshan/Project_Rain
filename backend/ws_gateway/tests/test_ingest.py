@@ -10,9 +10,11 @@ frame here is something the UI never sends.
 """
 
 import asyncio
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,7 +23,11 @@ from libs.db import MAX_ATTACHMENTS_PER_MESSAGE, MAX_MESSAGE_LENGTH  # noqa: E40
 from libs.event.schema import EventType, TargetType  # noqa: E402
 from sqlalchemy.exc import IntegrityError  # noqa: E402
 from src.message.dispatcher import MessageEventDispatcher  # noqa: E402
-from src.message.ingest import build_client_event, rate_limited_frame  # noqa: E402
+from src.message.ingest import (  # noqa: E402
+    build_client_event,
+    parse_client_frame,
+    rate_limited_frame,
+)
 
 SENDER = str(uuid4())
 CHANNEL = str(uuid4())
@@ -133,6 +139,36 @@ class WhatIsIgnored(unittest.TestCase):
         self.assertEqual(
             event.metadata["attachment_ids"], ids[:MAX_ATTACHMENTS_PER_MESSAGE]
         )
+
+
+class ParsingAFrame(unittest.TestCase):
+    """Client frames are parsed with stdlib json, not orjson (CVE-2026-111182:
+    orjson's key cache can mix one frame's keys into another's)."""
+
+    def test_a_frame_parses_to_what_was_sent(self):
+        sent = frame(metadata={"attachment_ids": [str(uuid4())]})
+        self.assertEqual(parse_client_frame(json.dumps(sent)), sent)
+
+    def test_escaped_unicode_survives(self):
+        # JSON escapes, a surrogate pair included, decode as orjson decoded them
+        self.assertEqual(
+            parse_client_frame(r'{"text": "h\u00e9 \ud83d\ude00"}'),
+            {"text": "h\u00e9 \U0001f600"},
+        )
+
+    def test_what_is_not_json_raises_value_error(self):
+        for data in ("not json", "", "{", '{"a": 1}x', "{'a': 1}", '{"a": 1,}'):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                parse_client_frame(data)
+
+    def test_nan_and_infinity_are_refused_as_orjson_refused_them(self):
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant), self.assertRaises(ValueError):
+                parse_client_frame(f'{{"text": "hi", "x": {constant}}}')
+
+    def test_orjson_is_not_used(self):
+        with patch("orjson.loads", side_effect=AssertionError("orjson.loads")):
+            self.assertEqual(parse_client_frame('{"a": 1}'), {"a": 1})
 
 
 class RateLimitedFrame(unittest.TestCase):
