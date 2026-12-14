@@ -14,7 +14,6 @@ from src.channel.repository import ChannelRepository
 from src.channel.schemas import (
     ChannelMemberResponse,
     ChannelMembers,
-    DMChannelCreate,
     GroupDMCreate,
     GroupDMMemberAdd,
     GroupDMUpdate,
@@ -39,32 +38,6 @@ from src.utils.exceptions import (
 
 
 class ChannelService(BaseService):
-    async def create_dm_channel(
-        self, user: CurrentUser, channel_create: DMChannelCreate
-    ) -> Channel:
-        if str(user.id) not in (
-            str(channel_create.user_id),
-            str(channel_create.user_id2),
-        ):
-            raise ForbiddenException("You cannot create a DM you are not part of")
-
-        other_id = (
-            channel_create.user_id2
-            if str(channel_create.user_id) == str(user.id)
-            else channel_create.user_id
-        )
-
-        async with self.db.begin():
-            # Same rule as group DMs: a private conversation is only with a friend
-            await self._require_friend(
-                user.id, other_id, "You can only message your friends"
-            )
-            new_channel = await ChannelRepository.create_dm_channel(
-                self.db, channel_create
-            )
-
-        return new_channel
-
     async def create_guild_channel(
         self, user: CurrentUser, guild_id: str, channel_create: GuildChannelCreate
     ) -> Channel:

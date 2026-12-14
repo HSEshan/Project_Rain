@@ -4,7 +4,9 @@
 nothing, and removing one from a route's `dependencies` is a one-line diff that
 no other test would notice. The table below is AGENTS.md's list ("login
 (address and account), register, refresh, demo login, uploads, PATCH /users/me
-and websocket messages", plus the invite-link routes and message writes).
+and websocket messages", plus the invite-link routes, message writes, and the
+social actions that land on someone else: friend requests, guild invites by
+username, group-DM create/add, and marking a channel read).
 """
 
 import pytest
@@ -13,15 +15,20 @@ from fastapi.testclient import TestClient
 from main import app
 from src.auth.schemas import Token
 from src.auth.service import IssuedSession, get_auth_service
+from src.auth.utils import CurrentUser, get_current_user
 from src.core import rate_limit
 from src.core.rate_limit import (
     DEMO_IP,
+    FRIEND_REQUEST_USER,
+    GROUP_DM_USER,
+    GUILD_INVITE_USER,
     INVITE_ACCEPT_USER,
     INVITE_LINK_USER,
     INVITE_PREVIEW_IP,
     LOGIN_ACCOUNT,
     LOGIN_ACCOUNT_IP,
     LOGIN_IP,
+    MARK_READ_USER,
     MESSAGE_WRITE_USER,
     PROFILE_USER,
     REFRESH_IP,
@@ -30,6 +37,7 @@ from src.core.rate_limit import (
     UPLOAD_USER,
     limit_login_account,
 )
+from src.friendship.service import get_friendship_service
 from src.utils.exceptions import UnauthorizedException
 from tests.conftest import override_dependency
 
@@ -47,6 +55,11 @@ EXPECTED = {
     ("PUT", "/users/me/avatar"): {UPLOAD_IP.name, UPLOAD_USER.name},
     ("PUT", "/guilds/{guild_id}/icon"): {UPLOAD_IP.name, UPLOAD_USER.name},
     ("POST", "/uploads/attachments"): {UPLOAD_IP.name, UPLOAD_USER.name},
+    ("POST", "/friendship/friends/request"): {FRIEND_REQUEST_USER.name},
+    ("POST", "/guilds/{guild_id}/invite"): {GUILD_INVITE_USER.name},
+    ("POST", "/channels/group"): {GROUP_DM_USER.name},
+    ("POST", "/channels/{channel_id}/members"): {GROUP_DM_USER.name},
+    ("POST", "/channels/{channel_id}/read"): {MARK_READ_USER.name},
 }
 
 
@@ -171,3 +184,50 @@ def test_the_account_is_never_stored_in_the_clear(limited, test_client):
     login(test_client, "victim@example.test", "198.51.100.1")
     assert limited.counts
     assert not any("victim" in key for key in limited.counts)
+
+
+# --------------------------------------------------------------------------
+# Social actions, keyed on the account
+# --------------------------------------------------------------------------
+
+
+class AcceptsEveryRequest:
+    async def create_friend_request(self, user, to_username):
+        from libs.db import generate_id, generate_timestamp
+
+        return {
+            "id": generate_id(),
+            "from_user_id": user.id,
+            "to_user_id": generate_id(),
+            "status": "pending",
+            "created_at": generate_timestamp(),
+        }
+
+
+def signed_in_as(user_id: str):
+    override_dependency(
+        get_current_user,
+        lambda: CurrentUser(email=f"{user_id}@example.test", name=user_id, id=user_id),
+    )
+
+
+def befriend(client: TestClient, ip: str = "198.51.100.1"):
+    return client.post(
+        "/friendship/friends/request",
+        params={"to_username": "victim"},
+        headers={"X-Real-IP": ip},
+    )
+
+
+def test_a_friend_request_loop_is_cut_off_per_account(limited, test_client):
+    override_dependency(get_friendship_service, lambda: AcceptsEveryRequest())
+    signed_in_as("spammer")
+    codes = [befriend(test_client).status_code for _ in range(FRIEND_REQUEST_USER.limit + 1)]
+    assert codes[:-1] == [201] * FRIEND_REQUEST_USER.limit
+    assert codes[-1] == 429
+    # A new address does not reset it: the key is the account
+    assert befriend(test_client, ip="203.0.113.9").status_code == 429
+
+    # and it is that account's bucket alone
+    signed_in_as("someone-else")
+    assert befriend(test_client).status_code == 201

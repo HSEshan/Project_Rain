@@ -44,6 +44,18 @@ MESSAGE_WRITE_USER = RateLimit("message-write:user", 30, 60)
 INVITE_LINK_USER = RateLimit("invite-link:user", 20, 3600)
 INVITE_PREVIEW_IP = RateLimit("invite-preview:ip", 60, 60)
 INVITE_ACCEPT_USER = RateLimit("invite-accept:user", 30, 60)
+# Social actions that land on someone else: each is a realtime notification to
+# them, or puts them in a conversation, and they have no way to block it. An
+# hour, because the harm is the volume over time, not the burst.
+FRIEND_REQUEST_USER = RateLimit("friend-request:user", 20, 3600)
+GUILD_INVITE_USER = RateLimit("guild-invite:user", 20, 3600)
+# Creating a group and adding to one share a bucket. The client adds one person
+# per request, so filling a group to its cap of ten takes nine of these.
+GROUP_DM_USER = RateLimit("group-dm:user", 30, 3600)
+# Cheap, but otherwise an unbounded write. The client coalesces marks to one per
+# channel every 1.5 s (40 a minute) plus one per channel opened, so a person
+# with a few tabs open never comes near this.
+MARK_READ_USER = RateLimit("mark-read:user", 240, 60)
 
 
 def client_address(request: Request) -> str:
