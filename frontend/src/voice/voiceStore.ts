@@ -250,6 +250,9 @@ export const canShareScreen =
   typeof navigator !== "undefined" &&
   typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
+/** Rooms with a screen-share start or stop still in flight. See `toggleScreenShare`. */
+const screenShareRequests = new WeakSet<Room>();
+
 function attachTrack(
   track: RemoteTrack,
   publication: RemoteTrackPublication,
@@ -664,9 +667,14 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
 
   toggleScreenShare: async () => {
     const { room, sharing } = get();
-    if (!room || !livekitModule) return;
+    // One request per room at a time. The browser's picker can stay open for
+    // as long as the person likes, and a second click meanwhile would start a
+    // second request that settles on its own schedule and overwrites `sharing`.
+    if (!room || !livekitModule || screenShareRequests.has(room)) return;
     const { Track, ScreenSharePresets } = livekitModule;
     const next = !sharing;
+    screenShareRequests.add(room);
+    let failure: string | null = null;
     try {
       // 1080p at 15 frames: sharp enough to read code or a document, and a
       // quarter of the frames of a 60 fps capture through the one VPS. Tab or
@@ -689,21 +697,31 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // That is a choice, not a failure, so it gets no message.
       const cancelled =
         error instanceof DOMException && error.name === "NotAllowedError";
-      if (!cancelled) console.warn("Could not change screen sharing", error);
-      set({
-        sharing: false,
-        error: cancelled ? get().error : "Could not share your screen.",
-      });
-      return;
+      if (!cancelled) {
+        console.warn("Could not change screen sharing", error);
+        failure = next
+          ? "Could not share your screen."
+          : "Could not stop sharing your screen.";
+      }
+    } finally {
+      screenShareRequests.delete(room);
     }
-    const publication = room.localParticipant.getTrackPublication(
+    // Left, or moved to another room, while the picker was open. Publishing to
+    // the closed room failed and LiveKit stopped the capture (it waits up to
+    // 15 s for a connection first). The session this belonged to is gone, and
+    // writing to the store now would paint it onto the next one.
+    if (get().room !== room) return;
+    // What is actually published, not what was asked for: a failed stop is
+    // still sharing, and the button and the dock must keep saying so.
+    const track = room.localParticipant.getTrackPublication(
       Track.Source.ScreenShare
-    );
-    setScreen(
-      room.localParticipant.identity,
-      next && publication?.track ? (publication.track as VideoTrack) : null
-    );
-    set({ sharing: next, error: null });
+    )?.track;
+    setScreen(room.localParticipant.identity, track ? (track as VideoTrack) : null);
+    set((state) => ({
+      sharing: Boolean(track),
+      // A cancelled picker is a choice, so it leaves any earlier message alone
+      error: failure ?? (track || !next ? null : state.error),
+    }));
   },
 
   setOutputVolume: (volume) => {
