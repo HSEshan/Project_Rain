@@ -1,13 +1,17 @@
 import asyncio
 
-import orjson
 import structlog
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 from libs.rate_limit import hit
 from src.auth.service import get_current_user_ws
 from src.core.config import settings
 from src.event.event_queue import event_queue
-from src.message.ingest import MESSAGE_RATE, build_client_event, rate_limited_frame
+from src.message.ingest import (
+    MESSAGE_RATE,
+    build_client_event,
+    parse_client_frame,
+    rate_limited_frame,
+)
 from src.websocket.manager import seconds_until, websocket_manager
 
 logger = structlog.get_logger()
@@ -82,7 +86,7 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
                             rate_limited_frame(current_user.id, decision.retry_after)
                         )
                         continue
-                event = build_client_event(orjson.loads(data), current_user.id)
+                event = build_client_event(parse_client_frame(data), current_user.id)
                 if event is None:
                     continue
                 logger.debug("Received event", event_id=event.event_id)
