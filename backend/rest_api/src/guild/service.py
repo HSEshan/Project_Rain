@@ -308,6 +308,9 @@ class GuildService(BaseService):
             actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.KICK
             )
+            # Before reading the target: a join racing this ban waits, or is
+            # waited for, so the standing read next is never stale.
+            await GuildRepository.lock_guild(self.db, guild_id)
             target = await GuildRepository.get_standing(self.db, guild_id, member_id)
             if target is None:
                 if not ban:
@@ -404,11 +407,34 @@ class GuildService(BaseService):
     async def remove_ban(
         self, user: CurrentUser, guild_id: str, banned_id: str
     ) -> None:
-        """Lets them back in by invite. Does not bring them back."""
+        """Lets them back in by invite. Does not bring them back.
+
+        The rank rule applies to whoever placed the ban: you may lift your own,
+        or one placed by someone below you, so a moderator cannot undo the
+        owner's or an admin's ban. Once its author has left the guild (or their
+        account is gone) there is no standing to outrank, and `KICK` decides.
+        """
         async with self.db.begin():
-            await GuildRepository.require_permission(
+            actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.KICK
             )
+            ban = await self.db.execute(
+                select(GuildBan.banned_by).where(
+                    GuildBan.guild_id == guild_id, GuildBan.user_id == banned_id
+                )
+            )
+            ban = ban.one_or_none()
+            if ban is None:
+                raise NotFoundException("That user is not banned")
+            banned_by = ban.banned_by
+            if banned_by is not None and str(banned_by) != str(user.id):
+                author = await GuildRepository.get_standing(
+                    self.db, guild_id, str(banned_by)
+                )
+                if author is not None and not outranks(actor, author):
+                    raise ForbiddenException(
+                        "You can only lift bans placed by people below you in this guild"
+                    )
             result = await self.db.execute(
                 delete(GuildBan)
                 .where(GuildBan.guild_id == guild_id, GuildBan.user_id == banned_id)

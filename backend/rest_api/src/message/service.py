@@ -3,7 +3,7 @@ from collections import defaultdict
 from fastapi import Depends
 from datetime import datetime, timezone
 
-from libs.db import Attachment, Channel, Message, allocate_seqs
+from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
@@ -177,16 +177,27 @@ class MessageService(BaseService):
         an edit that read the row before the delete committed would then write
         its text onto the tombstone. With it, the second waits and then sees the
         row as the first left it.
+
+        Membership is part of the locking statement, not a check after it: a
+        non-member never locks the row, and a missing, deleted or someone
+        else's message all read the same "Message not found" (authz review
+        12-09, L5: the old two-step answer told a non-member the id existed).
         """
         result = await self.db.execute(
-            select(Message).where(Message.id == message_id).with_for_update()
+            select(Message)
+            .where(
+                Message.id == message_id,
+                Message.channel_id.in_(
+                    select(ChannelMember.channel_id).where(
+                        ChannelMember.user_id == user.id
+                    )
+                ),
+            )
+            .with_for_update(of=Message)
         )
         message = result.scalar_one_or_none()
         if not message or message.deleted_at is not None:
             raise NotFoundException("Message not found")
-        await ChannelRepository.check_channel_member(
-            self.db, user.id, str(message.channel_id)
-        )
         return message
 
     async def _next_change_seq(self, message: Message) -> int:
