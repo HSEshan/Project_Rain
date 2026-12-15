@@ -52,6 +52,12 @@ export interface GuildStore {
   reset: () => void;
 }
 
+/**
+ * Bumped when the list changes locally, so a fetch that was already on its way
+ * is asked again rather than undoing the change.
+ */
+let guildsRevision = 0;
+
 export const useGuildStore = create<GuildStore>((set, get) => ({
   guilds: [],
   guildsLoaded: false,
@@ -64,20 +70,26 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   getGuild: (guildId) => get().guilds.find((guild) => guild.id === guildId),
   getMembers: (guildId) => get().members[guildId] ?? [],
   setGuilds: (guilds) => set({ guilds }),
-  addGuild: (guild) =>
+  addGuild: (guild) => {
+    guildsRevision += 1;
     set((state) =>
       state.guilds.some((g) => g.id === guild.id)
         ? state
         : { guilds: [...state.guilds, guild] }
-    ),
-  replaceGuild: (guild) =>
+    );
+  },
+  replaceGuild: (guild) => {
+    guildsRevision += 1;
     set((state) => ({
       guilds: state.guilds.map((g) => (g.id === guild.id ? guild : g)),
-    })),
-  removeGuild: (guildId) =>
+    }));
+  },
+  removeGuild: (guildId) => {
+    guildsRevision += 1;
     set((state) => ({
       guilds: state.guilds.filter((g) => g.id !== guildId),
-    })),
+    }));
+  },
   setMember: (member) =>
     set((state) => ({
       members: {
@@ -108,7 +120,12 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   setSettingsModalGuildId: (guildId) => set({ settingsModalGuildId: guildId }),
   fetchUserGuilds: async () => {
     try {
-      const guilds = await getUserGuilds();
+      let revision: number;
+      let guilds: Guild[];
+      do {
+        revision = guildsRevision;
+        guilds = await getUserGuilds();
+      } while (revision !== guildsRevision);
       set({ guilds, guildsLoaded: true, guildsError: false });
     } catch (error) {
       console.error("Failed to fetch guilds:", error);
