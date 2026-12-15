@@ -39,7 +39,7 @@ class Message(Base):
     )
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     content: Mapped[str] = mapped_column(String, nullable=False)
     sender_id: Mapped[str] = mapped_column(

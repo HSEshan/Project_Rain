@@ -14,7 +14,7 @@ class Guild(Base):
     __tablename__ = "guilds"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     name: Mapped[str] = mapped_column(String, index=True)
     description: Mapped[str] = mapped_column(String, index=True)
@@ -55,7 +55,7 @@ class GuildMember(Base):
     __tablename__ = "guild_members"
 
     guild_id: Mapped[str] = mapped_column(
-        UUID, ForeignKey("guilds.id", ondelete="CASCADE"), index=True, primary_key=True
+        UUID, ForeignKey("guilds.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True, primary_key=True
@@ -73,7 +73,7 @@ class GuildInvite(Base):
 
     invite_id: Mapped[str] = mapped_column(UUID, index=True, default=generate_id)
     guild_id: Mapped[str] = mapped_column(
-        UUID, ForeignKey("guilds.id", ondelete="CASCADE"), index=True, primary_key=True
+        UUID, ForeignKey("guilds.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True, primary_key=True

@@ -38,7 +38,7 @@ class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True

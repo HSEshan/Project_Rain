@@ -41,7 +41,7 @@ class Channel(Base):
     __tablename__ = "channels"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     name: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
     type: Mapped[ChannelType] = mapped_column(SQLAlchemyEnum(ChannelType), index=True)
@@ -76,7 +76,7 @@ class ChannelMember(Base):
     __tablename__ = "channel_members"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     channel_id: Mapped[str] = mapped_column(UUID, ForeignKey("channels.id"), index=True)
     user_id: Mapped[str] = mapped_column(UUID, ForeignKey("users.id"), index=True)
