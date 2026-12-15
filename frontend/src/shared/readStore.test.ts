@@ -262,3 +262,64 @@ describe("a deleted message", () => {
     expect(unread()).toBe(0);
   });
 });
+
+describe("live messages and read state refreshes", () => {
+  it("counts distinct messages delivered out of order", async () => {
+    await serverSays({ last_read_seq: 2, last_message_seq: 2 });
+    arrives(4);
+    expect(unread()).toBe(1);
+    arrives(3);
+    expect(unread()).toBe(2);
+  });
+
+  it("counts a duplicate delivery only once during a refresh", async () => {
+    await serverSays({ last_read_seq: 2, last_message_seq: 2 });
+    const pending = serverSays({ last_read_seq: 2, last_message_seq: 2 });
+    arrives(3);
+    expect(unread()).toBe(1);
+    arrives(3);
+    await pending;
+    expect(unread()).toBe(1);
+    arrives(3);
+    expect(unread()).toBe(1);
+  });
+
+  it("adds only arrivals the response has not counted", async () => {
+    const pending = serverSays({ last_read_seq: 2, last_message_seq: 3, unread_count: 1 });
+    arrives(4);
+    arrives(3);
+    await pending;
+    expect(unread()).toBe(2);
+    expect(useReadStore.getState().reads[CHANNEL].lastMessageAt).toBe(at(4));
+  });
+
+  it("keeps a local read and counts what arrived after it", async () => {
+    const pending = serverSays({ last_message_seq: 3, unread_count: 3 });
+    useReadStore.getState().markRead(CHANNEL, 3);
+    arrives(4);
+    await pending;
+    expect(unread()).toBe(1);
+    expect(useReadStore.getState().reads[CHANNEL].lastReadSeq).toBe(3);
+  });
+
+  it("uses the latest refresh when requests overlap", async () => {
+    const first = serverSays({ last_message_seq: 4, unread_count: 4 });
+    const second = serverSays({ last_read_seq: 4, last_message_seq: 4 });
+    arrives(5);
+    await first;
+    expect(unread()).toBe(1);
+    await second;
+    expect(unread()).toBe(1);
+    expect(useReadStore.getState().reads[CHANNEL].lastReadSeq).toBe(4);
+  });
+
+  it("ignores a refresh from the previous account", async () => {
+    const pending = serverSays({ last_message_seq: 3, unread_count: 3 });
+    arrives(4);
+    useReadStore.getState().reset();
+    await pending;
+    expect(useReadStore.getState().reads).toEqual({});
+    arrives(4);
+    expect(unread()).toBe(1);
+  });
+});

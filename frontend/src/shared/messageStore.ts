@@ -64,10 +64,7 @@ interface MessageStore {
   applyMessage: (msg: Message) => void;
   /** Apply part of a change to a held message, such as an edit's new text.
    * Ignored if the message is not held or the change is older. */
-  updateMessage: (
-    messageId: string,
-    changes: Partial<Message> & { change_seq: number }
-  ) => void;
+  updateMessage: (messageId: string, changes: Edit) => void;
   removeMessage: (messageId: string) => void;
   clearChannelMessages: (channelId: string) => void;
   clearAllMessages: () => void;
@@ -102,6 +99,21 @@ const seen = new Map<string, number>();
 const catchingUp = new Map<string, Promise<void>>();
 /** First loads in flight, so two views opening one channel share a request. */
 const loading = new Map<string, Promise<void>>();
+
+// A request started before a reconnect may have missed the whole outage.
+// One more read covers every reconnect up to the moment it starts.
+const resync = new Set<string>();
+let account = 0;
+
+type Edit = Partial<Message> & { change_seq: number };
+const olderEdits = new Map<string, Map<string, Edit>>();
+
+function rememberEdit(channelId: string, id: string, edit: Edit) {
+  const edits = olderEdits.get(channelId);
+  if (edits && (edits.get(id)?.change_seq ?? -1) < edit.change_seq) {
+    edits.set(id, edit);
+  }
+}
 
 /** A catch-up that keeps finding more stops after this many rounds; the next
  * event or reconnect picks it up. Only reachable while a channel is very
@@ -144,8 +156,10 @@ export const useMessageStore = create<MessageStore>((set, get) => {
    * when catching up is impossible (`reload`) or more than one page of
    * changes away: whatever was held is replaced, never merged across a hole.
    */
-  const loadNewest = async (channelId: string) => {
+  const loadNewest = async (channelId: string, session: number) => {
+    resync.delete(channelId);
     const page = await getMessagePage(channelId);
+    if (session !== account) return;
     get().clearChannelMessages(channelId);
     addPage(channelId, page.messages);
     set((state) => ({
@@ -160,22 +174,28 @@ export const useMessageStore = create<MessageStore>((set, get) => {
     const running = catchingUp.get(channelId);
     if (running) return running;
 
+    const session = account;
     const run = (async () => {
       try {
         for (let round = 0; round < MAX_CATCH_UP_ROUNDS; round++) {
+          resync.delete(channelId);
           const after = get().cursor[channelId];
           if (after === undefined) return;
           const feed = await getChanges(channelId, after);
           // The channel was started over while this was out
-          if (get().cursor[channelId] === undefined) return;
+          if (session !== account || get().cursor[channelId] === undefined) return;
           if (feed.reload || feed.has_more) {
-            await loadNewest(channelId);
+            await loadNewest(channelId, session);
+            if (session !== account) return;
           } else {
             for (const row of feed.changes) {
               // Not held and created at or before the cursor: older than the
               // history held, or deleted. Either way not this tab's to show.
               const held = get().messages[row.id];
-              if (!held && row.seq <= after && !row.deleted_at) continue;
+              if (!held && row.seq <= after && !row.deleted_at) {
+                rememberEdit(channelId, row.id, row);
+                continue;
+              }
               get().applyMessage(row);
             }
             advance(channelId, feed.cursor);
@@ -186,7 +206,10 @@ export const useMessageStore = create<MessageStore>((set, get) => {
         // The cursor did not move, so the next event or reconnect tries again
         console.error("Failed to catch up a channel", error);
       } finally {
-        catchingUp.delete(channelId);
+        if (session === account) {
+          catchingUp.delete(channelId);
+          if (resync.has(channelId)) void catchUp(channelId);
+        }
       }
     })();
     catchingUp.set(channelId, run);
@@ -214,12 +237,14 @@ export const useMessageStore = create<MessageStore>((set, get) => {
     }
   };
 
-  const firstLoad = async (channelId: string) => {
+  const firstLoad = async (channelId: string, session: number) => {
     const loadedBefore = get().status[channelId] === "ready";
     if (!loadedBefore) setStatus(channelId, "loading");
     try {
-      await loadNewest(channelId);
+      await loadNewest(channelId, session);
+      if (session !== account) return;
     } catch (error) {
+      if (session !== account) return;
       console.error("Failed to fetch channel messages", error);
       if (!loadedBefore) setStatus(channelId, "error");
       return;
@@ -310,6 +335,11 @@ export const useMessageStore = create<MessageStore>((set, get) => {
       }),
 
     clearAllMessages: () => {
+      account++;
+      loading.clear();
+      catchingUp.clear();
+      resync.clear();
+      olderEdits.clear();
       deleted.clear();
       seen.clear();
       set({
@@ -326,7 +356,12 @@ export const useMessageStore = create<MessageStore>((set, get) => {
       if (get().cursor[channelId] !== undefined) return catchUp(channelId);
       const running = loading.get(channelId);
       if (running) return running;
-      const run = firstLoad(channelId).finally(() => loading.delete(channelId));
+      const session = account;
+      const run = firstLoad(channelId, session).finally(() => {
+        if (session !== account) return;
+        loading.delete(channelId);
+        if (resync.has(channelId)) void get().fetchChannelMessages(channelId);
+      });
       loading.set(channelId, run);
       return run;
     },
@@ -339,14 +374,21 @@ export const useMessageStore = create<MessageStore>((set, get) => {
           olderStatus: { ...state.olderStatus, [channelId]: value },
         }));
 
+      // Only this page can have read an old copy before an edit arrived.
+      const edits = new Map<string, Edit>();
+      olderEdits.set(channelId, edits);
       setOlderStatus("loading");
       let page;
       try {
         page = await getMessagePage(channelId, cursor);
+        if (olderEdits.get(channelId) !== edits) return;
       } catch (error) {
+        if (olderEdits.get(channelId) !== edits) return;
         console.error("Failed to fetch older messages", error);
         setOlderStatus("error");
         return;
+      } finally {
+        if (olderEdits.get(channelId) === edits) olderEdits.delete(channelId);
       }
       // The channel was started over while the request was out. This page
       // belongs to the history that was thrown away.
@@ -354,7 +396,10 @@ export const useMessageStore = create<MessageStore>((set, get) => {
         setOlderStatus("idle");
         return;
       }
-      addPage(channelId, page.messages);
+      addPage(channelId, page.messages.map((row) => {
+        const edit = edits.get(row.id);
+        return edit && edit.change_seq > row.change_seq ? { ...row, ...edit } : row;
+      }));
       set((state) => ({
         older: { ...state.older, [channelId]: page.next_cursor },
         olderStatus: { ...state.olderStatus, [channelId]: "idle" },
@@ -427,13 +472,15 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
   if (metadata.action === EventAction.MESSAGE_DELETED) {
     store.receiveChange(channelId, changeSeq, () => store.removeMessage(messageId));
   } else if (metadata.action === EventAction.MESSAGE_EDITED) {
-    store.receiveChange(channelId, changeSeq, () =>
-      store.updateMessage(messageId, {
+    store.receiveChange(channelId, changeSeq, () => {
+      const edit = {
         content: event.text,
         edited_at: metadata.edited_at,
         change_seq: changeSeq,
-      })
-    );
+      };
+      if (store.messages[messageId]) store.updateMessage(messageId, edit);
+      else rememberEdit(channelId, messageId, edit);
+    });
   }
 });
 
@@ -444,16 +491,17 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
  * number, so a reconnect after a short drop costs one small request a channel.
  */
 onResync(() => {
-  // Plus any whose first load failed: they have no rows yet, and are exactly
-  // the ones showing an error.
+  // Include first pages still loading and retry any that failed.
   const { cursor, status } = useMessageStore.getState();
   const channelIds = [
     ...new Set([
       ...Object.keys(cursor),
+      ...loading.keys(),
       ...Object.keys(status).filter((id) => status[id] === "error"),
     ]),
   ];
   channelIds.forEach((channelId) => {
-    void useMessageStore.getState().fetchChannelMessages(channelId);
+    if (loading.has(channelId) || catchingUp.has(channelId)) resync.add(channelId);
+    else void useMessageStore.getState().fetchChannelMessages(channelId);
   });
 });

@@ -315,3 +315,76 @@ describe("opening", () => {
     expect(held()).toEqual(["m1", "m2"]);
   });
 });
+
+describe("changes while history is loading", () => {
+  it("keeps the newest edit made while an older page was out", async () => {
+    await open([2], "before-2");
+    getMessagePage.mockResolvedValueOnce(page([1], null, 2));
+    const pending = useMessageStore.getState().fetchOlderMessages(CHANNEL);
+    changed(1, 3, "first");
+    changed(1, 4, "edited");
+    await pending;
+    expect(cursor()).toBe(4);
+    expect(held()).toEqual(["edited", "m2"]);
+  });
+
+  it("keeps a newer page copy over an edit from catch-up", async () => {
+    await open([2], "before-2");
+    getChanges.mockResolvedValueOnce(feed([msg(1, { change_seq: 3 })], 3));
+    const pending = useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    getMessagePage.mockResolvedValueOnce({
+      messages: [msg(1, { change_seq: 4, content: "newer" })],
+      next_cursor: null,
+      head: 4,
+    });
+    await useMessageStore.getState().fetchOlderMessages(CHANNEL);
+    await pending;
+    expect(held()).toEqual(["newer", "m2"]);
+  });
+
+  it("forgets edits when the older page fails", async () => {
+    await open([2], "before-2");
+    getMessagePage.mockRejectedValueOnce(new Error("offline"));
+    const pending = useMessageStore.getState().fetchOlderMessages(CHANNEL);
+    changed(1, 3, "edited");
+    await pending;
+    expect(useMessageStore.getState().olderStatus[CHANNEL]).toBe("error");
+    changed(1, 4, "between requests");
+    getMessagePage.mockResolvedValueOnce(page([1], null));
+    await useMessageStore.getState().fetchOlderMessages(CHANNEL);
+    expect(held()).toEqual(["m1", "m2"]);
+  });
+
+  it("recovers a message missed during the first load", async () => {
+    getChanges.mockResolvedValueOnce(feed([msg(2)], 2));
+    const pending = open([1]);
+    emitResync();
+    await pending;
+    await settle();
+    expect(held()).toEqual(["m1", "m2"]);
+  });
+
+  it("reads again once for repeated reconnects during a catch-up", async () => {
+    await open([1]);
+    getChanges.mockResolvedValueOnce(feed([], 1)).mockResolvedValueOnce(feed([msg(2)], 2));
+    const pending = useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    emitResync();
+    emitResync();
+    emitResync();
+    expect(getChanges).toHaveBeenCalledTimes(1);
+    await pending;
+    await settle();
+    expect(getChanges).toHaveBeenCalledTimes(2);
+    expect(held()).toEqual(["m1", "m2"]);
+  });
+
+  it("ignores an old account's first page and queued reconnect", async () => {
+    const pending = open([1]);
+    emitResync();
+    useMessageStore.getState().clearAllMessages();
+    await open([2]);
+    await pending;
+    expect(held()).toEqual(["m2"]);
+    expect(getChanges).not.toHaveBeenCalled();
+  });
+});

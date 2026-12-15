@@ -22,8 +22,7 @@ import {
 export interface ChannelRead {
   /** Every message numbered at or below this has been read. */
   lastReadSeq: number;
-  /** The newest message this store has accounted for, read or counted. A
-   * live message at or below it is a copy and changes nothing. */
+  /** The highest message number seen. Live messages can arrive out of order. */
   newestSeq: number;
   /** Anyone's newest message. What orders the conversation list. */
   lastMessageAt: string | null;
@@ -58,6 +57,25 @@ interface Cooling {
 }
 const cooling = new Map<string, Cooling>();
 
+// The server has counted everything through its last message. Above that
+// point only actual deliveries count: edits and deletes take numbers too.
+const live = new Map<string, { through: number; numbers: Set<number> }>();
+
+// Only the latest refresh may answer, even across an account change.
+interface Refresh {
+  marked: Set<string>;
+  arrivals: Map<string, number[]>;
+}
+let refreshing: Refresh | undefined;
+
+function readThrough(channelId: string, seq: number) {
+  refreshing?.marked.add(channelId);
+  const entry = live.get(channelId);
+  if (!entry) return;
+  for (const n of entry.numbers) if (n <= seq) entry.numbers.delete(n);
+  if (!entry.numbers.size) live.delete(channelId);
+}
+
 function send(channelId: string, seq?: number) {
   markChannelRead(channelId, seq).catch((error) =>
     console.error("Failed to mark channel read", error)
@@ -86,8 +104,11 @@ export const useReadStore = create<ReadStore>((set, get) => ({
   setActiveChannel: (activeChannelId) => set({ activeChannelId }),
 
   fetchReadStates: async () => {
+    const request: Refresh = { marked: new Set(), arrivals: new Map() };
+    refreshing = request;
     try {
       const states = await getReadStates();
+      if (refreshing !== request) return;
       const reads: Record<string, ChannelRead> = {};
       for (const s of states) {
         reads[s.channel_id] = {
@@ -97,6 +118,35 @@ export const useReadStore = create<ReadStore>((set, get) => ({
           unread: s.unread_count,
         };
       }
+      // A response can include some or all of the messages delivered while
+      // it was out. Keep only the ones beyond the server's count.
+      const local = get().reads;
+      // A local read already cleared the badge and counted later messages.
+      for (const id of request.marked) {
+        if (reads[id] && reads[id].lastReadSeq > local[id].lastReadSeq) {
+          request.marked.delete(id);
+        } else {
+          reads[id] = { ...local[id] };
+          request.arrivals.delete(id);
+        }
+      }
+      for (const id of live.keys()) {
+        if (!request.marked.has(id)) live.delete(id);
+      }
+      for (const [id, delivered] of request.arrivals) {
+        const current = local[id];
+        const server = reads[id];
+        const through = Math.max(server?.newestSeq ?? 0, server?.lastReadSeq ?? 0);
+        const numbers = new Set(delivered.filter((n) => n > through));
+        if (!numbers.size) continue;
+        live.set(id, { through, numbers });
+        reads[id] = {
+          lastReadSeq: server?.lastReadSeq ?? current.lastReadSeq,
+          newestSeq: Math.max(current.newestSeq, through),
+          lastMessageAt: later(current.lastMessageAt, server?.lastMessageAt) ?? null,
+          unread: (server?.unread ?? 0) + numbers.size,
+        };
+      }
       // The channel on screen is read whatever the server last heard
       const active = get().activeChannelId;
       if (active && reads[active]) reads[active].unread = 0;
@@ -104,12 +154,15 @@ export const useReadStore = create<ReadStore>((set, get) => ({
     } catch (error) {
       // Unread marks are a hint; a failed refresh keeps the last ones
       console.error("Failed to fetch read states", error);
+    } finally {
+      if (refreshing === request) refreshing = undefined;
     }
   },
 
   markRead: (channelId, seq) => {
     const current = get().reads[channelId];
     const upTo = seq ?? current?.newestSeq ?? 0;
+    readThrough(channelId, upTo);
     const alreadyRead =
       current &&
       current.unread === 0 &&
@@ -141,6 +194,8 @@ export const useReadStore = create<ReadStore>((set, get) => ({
   reset: () => {
     cooling.forEach((entry) => window.clearTimeout(entry.timer));
     cooling.clear();
+    live.clear();
+    refreshing = undefined;
     set({ reads: {}, activeChannelId: null, selfId: null });
   },
 }));
@@ -158,15 +213,21 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
   const store = useReadStore.getState();
   const current = store.reads[channelId];
   const seq = (event.metadata as { seq?: number } | undefined)?.seq;
-  // Already read or already counted: a copy, or a message older than the
-  // read state this tab fetched. Either way it changes nothing here.
-  if (seq !== undefined && current && seq <= current.newestSeq) return;
+  const entry = live.get(channelId);
+  const through = entry?.through ?? current?.newestSeq ?? 0;
+  if (
+    seq !== undefined &&
+    (seq <= through || seq <= (current?.lastReadSeq ?? 0) || entry?.numbers.has(seq))
+  ) {
+    return;
+  }
 
   const mine = event.sender_id === store.selfId;
   const newestSeq = Math.max(current?.newestSeq ?? 0, seq ?? 0);
   const lastMessageAt = later(current?.lastMessageAt, event.timestamp) ?? null;
 
   if (mine) {
+    readThrough(channelId, seq ?? newestSeq);
     // Sending is reading: you have seen everything up to your own message.
     // Only locally; the server never counts your own messages anyway.
     useReadStore.setState((state) => ({
@@ -176,7 +237,7 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
           lastReadSeq: Math.max(current?.lastReadSeq ?? 0, seq ?? 0),
           newestSeq,
           lastMessageAt,
-          unread: 0,
+          unread: live.get(channelId)?.numbers.size ?? 0,
         },
       },
     }));
@@ -201,6 +262,16 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
     return;
   }
 
+  if (seq !== undefined) {
+    const numbers = entry?.numbers ?? new Set<number>();
+    numbers.add(seq);
+    if (refreshing) {
+      const delivered = refreshing.arrivals.get(channelId) ?? [];
+      delivered.push(seq);
+      refreshing.arrivals.set(channelId, delivered);
+    }
+    live.set(channelId, { through, numbers });
+  }
   useReadStore.setState((state) => ({
     reads: {
       ...state.reads,
@@ -273,6 +344,7 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
     void store.fetchReadStates();
     return;
   }
+  readThrough(channelId, readSeq);
   useReadStore.setState((state) => ({
     reads: {
       ...state.reads,
