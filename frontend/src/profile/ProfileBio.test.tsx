@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import ProfileBio from "./ProfileBio";
-import type { UserProfile } from ;
+import type { UserProfile } from "./apiClient";
 
 const api = vi.hoisted(() => ({ updateMyProfile: vi.fn(), BIO_MAX_LENGTH: 190 }));
 vi.mock("./apiClient", () => api);
