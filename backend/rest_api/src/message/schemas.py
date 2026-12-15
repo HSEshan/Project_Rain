@@ -77,9 +77,9 @@ class ChangeFeed(BaseModel):
     row any more; it is still the right place to continue from.
 
     `reload` means this cursor cannot be caught up from: drop what is held for
-    the channel and load its newest page again. Today that is a cursor ahead of
-    the channel, which no number this channel gave out can be; the tombstone
-    purge (Phase 26 A6) will add cursors older than what it keeps.
+    the channel and load its newest page again. That is a cursor ahead of the
+    channel, which no number this channel gave out can be, or one older than
+    the tombstones it still keeps (`src/message/purge.py`).
     """
 
     changes: list[MessageResponse]

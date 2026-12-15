@@ -30,8 +30,8 @@ logger = structlog.get_logger()
 # composer was closed, the tab crashed, or the message it belonged to was
 # deleted. Long enough that nobody loses an image they are still typing under.
 ORPHAN_AFTER = timedelta(hours=1)
-# How many orphans one sweep removes. The sweep runs inline on an upload, so it
-# is bounded rather than allowed to turn one request into a cleanup job.
+# How many orphans one sweep removes in one transaction. The hourly job calls
+# it again until a sweep comes back short.
 SWEEP_BATCH = 50
 
 _READ_CHUNK = 64 * 1024
@@ -93,18 +93,13 @@ class MediaService(BaseService):
         )
         async with self.db.begin():
             self.db.add(attachment)
-
-        await self.sweep_orphans()
         return AttachmentResponse.from_row(attachment)
 
     async def sweep_orphans(self) -> int:
         """Delete attachments that no message has claimed for an hour.
 
-        Runs on every upload rather than on a schedule, because rest_api has no
-        scheduler and does not need one for this: orphans are only created by
-        people uploading, so the people uploading are enough to clear them. A
-        quiet deployment keeps its last few orphans until someone uploads again,
-        which is a bounded, harmless amount.
+        Run hourly by `src/jobs/runner.py`, a batch per call. It used to run
+        inline on every upload, before rest_api had anywhere to run a job.
 
         Also where a deleted message's images end up (its attachments are set
         to null, not cascaded), so this is the single path by which any

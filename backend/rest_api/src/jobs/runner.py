@@ -1,0 +1,73 @@
+"""Periodic housekeeping, run inside rest_api.
+
+A plain loop per job rather than a job queue: there are two jobs, both are
+idempotent, and both are safe to run from several processes at once (each
+claims its rows with `SKIP LOCKED`). When a `worker` service exists (Phase 26
+D2) this moves there unchanged.
+
+The runner is one task the lifespan starts and cancels, never a task left to
+run unobserved: a job that fails is logged and tried again next interval, and
+the loop itself only ends when it is cancelled.
+"""
+
+import asyncio
+import random
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Awaitable, Callable
+
+import structlog
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from src.media.service import SWEEP_BATCH, MediaService
+from src.message.purge import purge_tombstones
+
+logger = structlog.get_logger()
+
+# Leave startup (migrations, the demo seed) to finish before the first run
+FIRST_RUN_AFTER = timedelta(minutes=1)
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    every: timedelta
+    run: Callable[[async_sessionmaker[AsyncSession]], Awaitable[int]]
+
+
+async def sweep_orphaned_attachments(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> int:
+    total = 0
+    while True:
+        async with sessionmaker() as db:
+            swept = await MediaService(db).sweep_orphans()
+        total += swept
+        if swept < SWEEP_BATCH:
+            return total
+
+
+JOBS = (
+    Job("purge_tombstones", timedelta(hours=1), purge_tombstones),
+    Job("sweep_orphaned_attachments", timedelta(hours=1), sweep_orphaned_attachments),
+)
+
+
+async def run_jobs(
+    sessionmaker: async_sessionmaker[AsyncSession], jobs: tuple[Job, ...] = JOBS
+) -> None:
+    """Run every job on its interval until cancelled."""
+    async with asyncio.TaskGroup() as group:
+        for job in jobs:
+            group.create_task(_every(job, sessionmaker))
+
+
+async def _every(job: Job, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    # Jittered, so replicas started together do not all run each job at once
+    first = FIRST_RUN_AFTER.total_seconds()
+    await asyncio.sleep(first + random.uniform(0, first))
+    while True:
+        try:
+            await job.run(sessionmaker)
+        except Exception:
+            logger.exception("Job failed, retrying next interval", job=job.name)
+        await asyncio.sleep(job.every.total_seconds())

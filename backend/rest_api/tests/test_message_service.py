@@ -17,8 +17,9 @@ from libs.db import (
     allocate_seqs,
     generate_id,
 )
-from sqlalchemy import select
+from sqlalchemy import select, update
 from src.message.cursor import encode_cursor
+from src.message.purge import purge_tombstones, purge_tombstones_once
 from src.message.schemas import MessageEdit
 from src.message.service import MessageService
 from src.utils.exceptions import (
@@ -481,3 +482,67 @@ def test_a_cursor_past_the_bigint_range_is_a_bad_request():
     for seq in (MAX_SEQ + 1, 10**20, 0, -1):
         with pytest.raises(BadRequestException):
             decode_cursor(encode_cursor(seq))
+
+
+def test_the_purge_drops_old_tombstones_and_older_cursors_reload(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            old = await post(w, text, p["mem"], content="old")
+            recent = await post(w, text, p["mem"], content="recent")
+            kept = await post(w, text, p["mem"], content="kept")
+            before_deletes = await head(w, text)
+            await w.call(MessageService, "delete_message", p["mem"], old)
+            await w.call(MessageService, "delete_message", p["mem"], recent)
+
+            # Only `old` was deleted long enough ago
+            async with w.session() as db:
+                await db.execute(
+                    update(Message)
+                    .where(Message.id == old)
+                    .values(deleted_at=datetime.now(timezone.utc) - timedelta(days=8))
+                )
+                await db.commit()
+            old_change = await w.scalar(select(Message.change_seq).where(Message.id == old))
+
+            assert await purge_tombstones(w.sessions) == 1
+            assert await w.scalar(select(Message.id).where(Message.id == old)) is None
+            assert await w.scalar(select(Message.id).where(Message.id == recent)) is not None
+            assert await exists(w, kept)
+            assert await w.scalar(
+                select(Channel.purged_seq).where(Channel.id == text)
+            ) == old_change
+
+            # A cursor from before the purged delete cannot be caught up from
+            stale = await w.call(MessageService, "get_changes", p["mem2"], text, after=before_deletes)
+            assert stale.reload and stale.changes == [] and stale.cursor == await head(w, text)
+
+            # One at or past it still can, and still learns of the newer delete
+            fresh = await w.call(MessageService, "get_changes", p["mem2"], text, after=old_change)
+            assert not fresh.reload and [m.id for m in fresh.changes] == [recent]
+
+            # Nothing left old enough: a second run is a no-op
+            assert await purge_tombstones(w.sessions) == 0
+
+    run(scenario())
+
+
+def test_the_purge_works_in_batches_and_never_lowers_the_mark(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            ids = [await post(w, text, p["mem"], content=str(i)) for i in range(3)]
+            for message_id in ids:
+                await w.call(MessageService, "delete_message", p["mem"], message_id)
+            cutoff = datetime.now(timezone.utc) + timedelta(seconds=1)
+
+            async with w.session() as db:
+                assert await purge_tombstones_once(db, cutoff, limit=2) == 2
+            async with w.session() as db:
+                assert await purge_tombstones_once(db, cutoff, limit=2) == 1
+            assert await w.scalar(select(Message.id).where(Message.channel_id == text)) is None
+            assert await w.scalar(
+                select(Channel.purged_seq).where(Channel.id == text)
+            ) == await head(w, text)
+
+    run(scenario())

@@ -64,6 +64,12 @@ class Channel(Base):
     last_seq: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+    # Every tombstone numbered at or below this may have been purged
+    # (`src/message/purge.py` in rest_api). A client catching up from an older
+    # number could miss a delete, so `/changes` tells it to reload instead.
+    purged_seq: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
 
 
 class ChannelMember(Base):

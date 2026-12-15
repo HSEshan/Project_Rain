@@ -7,8 +7,10 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     ForeignKey,
+    Index,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +29,13 @@ class Message(Base):
         # and every plain `channel_id =` lookup read (channel_id leads both).
         UniqueConstraint("channel_id", "seq"),
         UniqueConstraint("channel_id", "change_seq"),
+        # What the tombstone purge looks for. Partial, so it holds only the
+        # few deleted rows rather than one entry per message.
+        Index(
+            "ix_messages_deleted_at",
+            "deleted_at",
+            postgresql_where=text("deleted_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(
