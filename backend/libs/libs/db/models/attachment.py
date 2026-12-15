@@ -35,7 +35,7 @@ class Attachment(Base):
     __tablename__ = "attachments"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     uploader_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True

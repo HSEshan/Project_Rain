@@ -119,6 +119,13 @@ class MessageService(BaseService):
             .limit(limit + 1)
         )
         rows = list(result.scalars().all())
+
+        # After the rows, not with the head: a purge commits its deletes and
+        # its `purged_seq` together, so if it landed between the two reads
+        # above and took rows this feed should have listed, this read sees it.
+        if after < await self._purged(channel_id):
+            return ChangeFeed(changes=[], cursor=head, has_more=False, reload=True)
+
         has_more = len(rows) > limit
         rows = rows[:limit]
         return ChangeFeed(
@@ -131,6 +138,13 @@ class MessageService(BaseService):
         """The channel's newest change number."""
         result = await self.db.execute(
             select(Channel.last_seq).where(Channel.id == channel_id)
+        )
+        return result.scalar_one()
+
+    async def _purged(self, channel_id: str) -> int:
+        """The newest change number whose tombstone may already be gone."""
+        result = await self.db.execute(
+            select(Channel.purged_seq).where(Channel.id == channel_id)
         )
         return result.scalar_one()
 

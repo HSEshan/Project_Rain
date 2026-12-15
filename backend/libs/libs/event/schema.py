@@ -90,6 +90,10 @@ class EventAction(str, Enum):
 
     FRIEND_REQUEST_RECEIVED = "friend_request_received"
     FRIEND_REQUEST_ACCEPTED = "friend_request_accepted"
+    # The recipient's friends or friend requests changed in a way the other
+    # actions do not describe: a request they sent or declined, or one they
+    # accepted, seen from their other tabs. No payload; the client refetches.
+    FRIENDS_CHANGED = "friends_changed"
     GUILD_INVITE_RECEIVED = "guild_invite_received"
     # An invite this user was holding is gone — declined here or in another tab.
     # Not a membership change, so it does not carry CHANNELS_CHANGED_FLAG.

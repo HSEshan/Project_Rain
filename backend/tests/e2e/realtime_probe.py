@@ -146,6 +146,11 @@ async def main() -> int:
         )
         event = await bob_client.wait_for(action_is("friend_request_received"))
         report("friend request delivered over ws", event is not None)
+        # Phase 26 B1: the actor hears of it too, for their other tabs
+        report(
+            "sending a friend request reaches the sender's own sockets",
+            await alice_client.wait_for(action_is("friends_changed")) is not None,
+        )
         request_id = (event or {}).get("metadata", {}).get("request_id")
 
         # 2. the acceptance reaches the original sender live
@@ -160,6 +165,15 @@ async def main() -> int:
         )
         event = await alice_client.wait_for(action_is("friend_request_accepted"))
         report("friend acceptance delivered over ws", event is not None)
+        report(
+            "accepting reaches the accepter's own sockets as friends_changed",
+            await bob_client.wait_for(action_is("friends_changed")) is not None,
+        )
+        report(
+            "the accepter is never told their own request was accepted",
+            await bob_client.wait_for(action_is("friend_request_accepted"), timeout=1)
+            is None,
+        )
         dm_channel_id = (event or {}).get("metadata", {}).get("dm_channel_id")
         report(
             "acceptance carries the new dm channel",
@@ -549,6 +563,10 @@ async def main() -> int:
             "group dm creation delivered to every member",
             await carol_client.wait_for(channels_changed_for(group_id)) is not None,
         )
+        report(
+            "group dm creation reaches the creator's own sockets",
+            await alice_client.wait_for(channels_changed_for(group_id)) is not None,
+        )
 
         await asyncio.sleep(1)
         await alice_ws.send(
@@ -587,6 +605,10 @@ async def main() -> int:
         )
         event = await bob_client.wait_for(group_updated)
         report("group dm rename delivered over ws", event is not None)
+        report(
+            "a rename reaches the renamer's own sockets",
+            await alice_client.wait_for(group_updated) is not None,
+        )
         report(
             "a rename does not claim a membership change",
             event is not None

@@ -25,6 +25,7 @@ python ws_load.py --tokens tokens.json --url wss://voice.eshanhs.dev/ws \
     --users 250 --ramp 25 --hold 90 --interval 30 --out u250.json
 
 # afterwards, on the droplet
+# Remove load-test rows, then clear the deleted users' and channels' Redis keys.
 docker exec -i -w /app project-rain-rest_api-1 python - cleanup < seed.py
 rm tokens.json
 ```

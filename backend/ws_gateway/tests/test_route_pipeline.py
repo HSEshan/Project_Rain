@@ -33,6 +33,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError  # noqa: E4
 from redis.exceptions import TimeoutError as RedisTimeoutError  # noqa: E402
 from src.auth.models import CurrentUser  # noqa: E402
 from src.core import setup  # noqa: E402
+from src.core.config import settings  # noqa: E402
 from src.redis.redis_manager import ROUTE_PIPELINE_CHUNK, RedisManager  # noqa: E402
 from src.websocket.manager import USER_ROUTE_TTL_SECONDS, WebsocketManager  # noqa: E402
 
@@ -268,6 +269,7 @@ class PipelinedCommands(unittest.IsolatedAsyncioTestCase):
 
 
 class RegisterRoundTrips(unittest.IsolatedAsyncioTestCase):
+    @mock.patch.object(settings, "RATE_LIMIT_ENABLED", True)
     async def test_connect_with_many_channels_is_a_few_round_trips(self):
         ids = channels(ROUTE_PIPELINE_CHUNK + 100)
         client = RecordingRedis({RediKeys.user_channels("user-1"): ids})

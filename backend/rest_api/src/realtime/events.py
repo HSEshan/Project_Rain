@@ -59,6 +59,22 @@ def friend_request_accepted(
     )
 
 
+def friends_changed(*, actor_id: str, to_user_id: str) -> Event:
+    """The recipient's friend lists are stale: refetch them.
+
+    How the actor's other tabs learn of a request they sent, accepted or
+    declined, and how a sender learns a request to them was declined. A
+    refetch rather than a delta, so receiving it twice changes nothing.
+    """
+    return Event(
+        event_type=EventType.NOTIFICATION,
+        sender_id=str(actor_id),
+        receiver_id=str(to_user_id),
+        text="",
+        metadata={"action": EventAction.FRIENDS_CHANGED.value},
+    )
+
+
 def guild_invite_received(
     *,
     invite_id: str,

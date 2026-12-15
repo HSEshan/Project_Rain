@@ -93,9 +93,8 @@ class UserService(BaseService):
                 user.bio = update.bio
 
         # Returned as a full profile so the client can drop it straight into the
-        # store it already renders from. rest_api excludes the actor from the
-        # events it publishes, so this response *is* how the person who made the
-        # change finds out it worked — there is no event coming.
+        # store it already renders from. A bio change publishes nothing: cards
+        # refetch the profile when they open, so no other tab holds it stale.
         return await self.get_profile(user_id, user_id)
 
     async def set_avatar(self, user_id: str, upload: UploadFile) -> UserProfile:

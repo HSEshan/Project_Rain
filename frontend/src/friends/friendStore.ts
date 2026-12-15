@@ -7,7 +7,12 @@ import {
 import type { User } from "../shared/userStore";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "../shared/resync";
-import { EventType, eventTargetId, type EventPayload } from "../utils/eventType";
+import {
+  EventAction,
+  EventType,
+  eventTargetId,
+  type EventPayload,
+} from "../utils/eventType";
 import { useUserStore } from "../shared/userStore";
 
 export interface FriendRequest {
@@ -128,6 +133,16 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
   }
   useFriendStore.getState().fetchFriends();
   useFriendStore.getState().fetchOutgoingRequests();
+});
+
+// A request this user sent, accepted or declined in another tab, or one they
+// sent that was declined. Carries nothing, so every list is read again.
+eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
+  if (event.metadata?.action !== EventAction.FRIENDS_CHANGED) return;
+  const store = useFriendStore.getState();
+  void store.fetchFriends();
+  void store.fetchFriendRequests();
+  void store.fetchOutgoingRequests();
 });
 
 onResync(() => {

@@ -107,16 +107,18 @@ class FriendshipRepository:
     @staticmethod
     async def reject_friend_request(
         db: AsyncSession, user_id: str, friend_request_id: str
-    ) -> bool:
+    ) -> str:
+        """Delete a request addressed to `user_id`. Returns who sent it."""
         friend_request = await FriendshipRepository.get_friend_request_by_id(
             db, friend_request_id
         )
         if str(friend_request.to_user_id) != user_id:
             raise NotFoundException(f"You are not the recipient of this friend request")
 
+        sender_id = str(friend_request.from_user_id)
         await db.delete(friend_request)
         await db.flush()
-        return True
+        return sender_id
 
     @staticmethod
     async def get_user_friends(db: AsyncSession, user_id: str) -> list[User]:

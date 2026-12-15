@@ -41,7 +41,7 @@ class Channel(Base):
     __tablename__ = "channels"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     name: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
     type: Mapped[ChannelType] = mapped_column(SQLAlchemyEnum(ChannelType), index=True)
@@ -64,13 +64,19 @@ class Channel(Base):
     last_seq: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+    # Every tombstone numbered at or below this may have been purged
+    # (`src/message/purge.py` in rest_api). A client catching up from an older
+    # number could miss a delete, so `/changes` tells it to reload instead.
+    purged_seq: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
 
 
 class ChannelMember(Base):
     __tablename__ = "channel_members"
 
     id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, index=True, default=generate_id
+        UUID, primary_key=True, default=generate_id
     )
     channel_id: Mapped[str] = mapped_column(UUID, ForeignKey("channels.id"), index=True)
     user_id: Mapped[str] = mapped_column(UUID, ForeignKey("users.id"), index=True)

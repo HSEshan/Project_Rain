@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from typing import Any, AsyncGenerator
 
 from fastapi import APIRouter, FastAPI, Request, status
@@ -8,15 +9,24 @@ from fastapi.responses import JSONResponse
 from src.api.routes import master_router
 from src.core.config import settings
 from src.core.utils import shutdown_event, startup_event
+from src.database.core import AsyncSessionLocal
+from src.jobs.runner import run_jobs
 from src.realtime.publisher import realtime_publisher
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[Any, None]:
+    jobs: asyncio.Task | None = None
     try:
         await startup_event()
+        jobs = asyncio.create_task(run_jobs(AsyncSessionLocal), name="jobs")
         yield
     finally:
+        # Cancelled and awaited, so it never outlives the app unobserved
+        if jobs is not None:
+            jobs.cancel()
+            with suppress(asyncio.CancelledError):
+                await jobs
         await shutdown_event()
 
 

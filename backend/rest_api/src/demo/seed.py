@@ -306,6 +306,15 @@ async def reset_demo_state(
     demo_user = await ensure_demo_data(db)
     users = await _seed_users(db)
     seed_user_ids = [user.id for user in users.values()]
+    # The cast the seed makes friends with the demo account. Narrower than
+    # `seed_user_ids`: the pending requester is in the cast but is not a
+    # friend, and a visitor who accepts their request must not leave that
+    # friendship (and its DM) behind for the request to be re-seeded on top of.
+    friend_ids = [
+        users[companion.username].id
+        for companion in DEMO.companions
+        if companion.friend and companion.username in users
+    ]
 
     guild_result = await db.execute(
         select(Guild).where(
@@ -405,7 +414,7 @@ async def reset_demo_state(
     )
     await ChannelRepository.delete_channels(db, list(stray_channels.scalars().all()))
 
-    # --- DMs with anyone outside the seeded cast --------------------------
+    # --- DMs with anyone but the seeded friends --------------------------
     demo_channel_ids = select(ChannelMember.channel_id).where(
         ChannelMember.user_id == demo_user.id
     )
@@ -415,7 +424,7 @@ async def reset_demo_state(
         .where(
             Channel.type == ChannelType.DM,
             Channel.id.in_(demo_channel_ids),
-            ChannelMember.user_id.notin_(seed_user_ids),
+            ChannelMember.user_id.notin_([demo_user.id, *friend_ids]),
         )
     )
     await ChannelRepository.delete_channels(db, list(set(stray_dms.scalars().all())))
@@ -435,15 +444,15 @@ async def reset_demo_state(
         db, list(set(stray_groups.scalars().all()))
     )
 
-    # --- friendships and requests outside the seeded cast -----------------
+    # --- friendships but the seeded ones, and every request ---------------
     await db.execute(
         delete(Friendship).where(
             or_(
-                Friendship.user_1_id == demo_user.id,
-                Friendship.user_2_id == demo_user.id,
-            ),
-            Friendship.user_1_id.notin_(seed_user_ids)
-            | Friendship.user_2_id.notin_(seed_user_ids),
+                (Friendship.user_1_id == demo_user.id)
+                & Friendship.user_2_id.notin_(friend_ids),
+                (Friendship.user_2_id == demo_user.id)
+                & Friendship.user_1_id.notin_(friend_ids),
+            )
         )
     )
     await db.execute(

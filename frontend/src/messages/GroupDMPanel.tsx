@@ -71,10 +71,9 @@ export default function GroupDMPanel({
 
   /**
    * Every action here applies its own result locally as well as calling the
-   * server. `group_dm_updated` is published to the *other* members and not to
-   * whoever caused it, which is right (they already know) but means the actor
-   * is the one client that will not be told. Without these the person who just
-   * renamed the group watches the old name stay in the header.
+   * server, so the change shows without waiting for the event pipeline. The
+   * `group_dm_updated` that follows reaches this tab too (and the actor's other
+   * tabs, which is what it is for); it is a refetch, so it changes nothing here.
    */
   const submitRename = () =>
     run(async () => {
