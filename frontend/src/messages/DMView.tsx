@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import { FiAtSign, FiUsers } from "react-icons/fi";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
@@ -7,6 +7,7 @@ import { ChannelType } from "../shared/types";
 import CallBar, { CallButton } from "../voice/CallBar";
 import { MessageView } from "./MessageView";
 import GroupDMPanel from "./GroupDMPanel";
+import { useGroupDMStore } from "./groupDMStore";
 
 /**
  * Route element for /dm/:dmId, for both a two-person DM and a group.
@@ -38,7 +39,22 @@ export function DMView() {
     setMembersOpen(false);
   }, [dmId]);
 
+  // Left in another tab (or the last member out deleted it): the channel was
+  // here and the refetch that `channels_changed` triggers no longer has it.
+  // Only a channel this view has shown counts as gone. One it has not seen
+  // yet may simply be newer than the store, such as a DM opened from a
+  // profile card a moment after a friend request was accepted elsewhere.
+  const shown = useRef<string | null>(null);
+  if (channel) shown.current = dmId ?? null;
+  const gone =
+    !!dmId && !channel && channelsStatus === "ready" && shown.current === dmId;
+  const forgetRoster = useGroupDMStore((state) => state.forget);
+  useEffect(() => {
+    if (gone && dmId) forgetRoster(dmId);
+  }, [gone, dmId, forgetRoster]);
+
   if (!dmId) return null;
+  if (gone) return <Navigate to="/dm" replace />;
 
   const names = participants
     .map((participantId) => getUserFromStore(participantId)?.username)

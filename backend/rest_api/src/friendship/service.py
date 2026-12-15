@@ -29,7 +29,9 @@ class FriendshipService(BaseService):
                 from_user_id=user.id,
                 from_username=user.name,
                 to_user_id=friend_request.to_user_id,
-            )
+            ),
+            # The sender's other tabs list outgoing requests too
+            events.friends_changed(actor_id=user.id, to_user_id=user.id),
         )
         return friend_request
 
@@ -88,14 +90,24 @@ class FriendshipService(BaseService):
                 text="You have a new direct message channel",
                 channel_id=accepted.dm_channel_id,
             ),
+            # Their other tabs still list the request and not the friend
+            events.friends_changed(actor_id=user.id, to_user_id=user.id),
         )
         return accepted
 
     async def reject_friend_request(self, user_id: str, friend_request_id: str) -> bool:
         async with self.db.begin():
-            return await FriendshipRepository.reject_friend_request(
+            sender_id = await FriendshipRepository.reject_friend_request(
                 self.db, user_id, friend_request_id
             )
+
+        # Both ends drop it: the decliner's other tabs, and the sender's
+        # outgoing list, which otherwise kept it until a reload.
+        await realtime_publisher.publish(
+            events.friends_changed(actor_id=user_id, to_user_id=user_id),
+            events.friends_changed(actor_id=user_id, to_user_id=sender_id),
+        )
+        return True
 
     async def get_user_friends(self, user_id: str) -> list[User]:
         return await FriendshipRepository.get_user_friends(self.db, user_id)

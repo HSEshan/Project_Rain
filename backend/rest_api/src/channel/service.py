@@ -244,14 +244,23 @@ class ChannelService(BaseService):
             channel_name = channel.name
 
         await realtime_publisher.invalidate_user_channels(str(user.id), *member_ids)
-        await realtime_publisher.publish_many(
+        await realtime_publisher.publish(
+            # The creator's other tabs gained the channel too
             events.channels_changed(
                 actor_id=user.id,
-                to_user_id=member_id,
-                text=f"{user.name} added you to {channel_name or 'a group'}",
+                to_user_id=user.id,
+                text=f"You created {channel_name or 'a group'}",
                 channel_id=channel_id,
-            )
-            for member_id in member_ids
+            ),
+            *(
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=member_id,
+                    text=f"{user.name} added you to {channel_name or 'a group'}",
+                    channel_id=channel_id,
+                )
+                for member_id in member_ids
+            ),
         )
         return channel
 
@@ -444,10 +453,12 @@ class ChannelService(BaseService):
     ) -> None:
         """Tell everyone still in the channel that its roster or name moved.
 
+        The actor included, for their other tabs; the tab that made the change
+        refetches the same roster a second time, which changes nothing.
         Published after the transaction, like every other event rest_api sends:
         a Redis outage must not fail a mutation that already committed.
         """
-        skip = {str(actor.id)} | (exclude or set())
+        skip = exclude or set()
         member_ids = await ChannelRepository.get_channel_member_ids(self.db, channel_id)
         await realtime_publisher.publish_many(
             events.group_dm_updated(

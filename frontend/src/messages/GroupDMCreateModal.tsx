@@ -58,12 +58,10 @@ export default function GroupDMCreateModal() {
     try {
       const channel = await createGroupDM(selected, name);
       // Add it locally rather than waiting for the round trip through the
-      // event pipeline: the creator is the one person who already knows.
-      //
-      // The participant list has to come with it. Everyone else learns about
-      // this channel through `channels_changed`, which refetches both; the
-      // creator does not get that event, so without this the group opens
-      // claiming to have one member in it.
+      // event pipeline, so the group opens at once. The participant list has
+      // to come with it, or the group opens claiming one member. The
+      // `channels_changed` that follows (for this tab and the creator's
+      // others) refetches the same thing and changes nothing here.
       addChannel(channel);
       await refreshChannel(channel.id);
       close();

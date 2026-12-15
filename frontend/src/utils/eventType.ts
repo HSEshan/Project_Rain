@@ -14,6 +14,8 @@ export enum EventType {
 export enum EventAction {
   FRIEND_REQUEST_RECEIVED = "friend_request_received",
   FRIEND_REQUEST_ACCEPTED = "friend_request_accepted",
+  /** Friends or requests changed (sent, accepted or declined elsewhere): refetch. */
+  FRIENDS_CHANGED = "friends_changed",
   GUILD_INVITE_RECEIVED = "guild_invite_received",
   GUILD_INVITE_REMOVED = "guild_invite_removed",
   CHANNELS_CHANGED = "channels_changed",
