@@ -5,7 +5,6 @@ from typing import List
 import orjson
 import structlog
 from libs.event.schema import CHANNELS_CHANGED_FLAG, Event, EventType, TargetType
-from libs.logging import bind_event_context
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.config import AsyncSessionLocal
 from src.message.dispatcher import MessageEventDispatcher
@@ -109,7 +108,6 @@ class EventDispatcher:
                 session, events
             )
 
-    @bind_event_context(event_arg_name="event")
     async def send_events_to_clients(self, events: List[Event]):
 
         # Group by user_id

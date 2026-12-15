@@ -25,6 +25,7 @@ import json
 import sys
 from datetime import timedelta
 
+from redis.asyncio import Redis
 from sqlalchemy import delete, select
 
 from libs.db import (
@@ -40,8 +41,10 @@ from libs.db import (
 )
 from libs.db.models.session import RefreshToken
 from libs.db.session import create_engine, create_session_factory
+from libs.rediskeys import RediKeys
 from src.auth.utils import create_access_token
 from src.core.config import settings
+from src.realtime.publisher import REDIS_CONNECT_TIMEOUT_SECONDS, REDIS_SOCKET_TIMEOUT_SECONDS
 from src.utils.hashing import DUMMY_PASSWORD_HASH
 
 PREFIX = "loadtest_"
@@ -142,6 +145,29 @@ async def tokens(factory, count: int) -> None:
     json.dump(out, sys.stdout)
 
 
+# Keys per DEL, so clearing thousands of accounts never blocks Redis for long
+REDIS_DELETE_CHUNK = 500
+
+
+async def delete_load_keys(redis, user_ids, channel_ids, chunk_size: int = REDIS_DELETE_CHUNK) -> None:
+    """Delete the routing and voice keys of exactly these users and channels.
+
+    Built from the ids rather than scanned for: a pattern could match a real
+    account's keys, and these four are all the app stores per user or channel.
+    """
+    keys = [
+        build(str(item))
+        for ids, builders in (
+            (user_ids, (RediKeys.user_grpc_endpoint, RediKeys.user_channels)),
+            (channel_ids, (RediKeys.channel_grpc_endpoints, RediKeys.channel_voice_members)),
+        )
+        for item in ids
+        for build in builders
+    ]
+    for start in range(0, len(keys), chunk_size):
+        await redis.delete(*keys[start : start + chunk_size])
+
+
 async def cleanup(factory) -> None:
     async with factory() as db, db.begin():
         user_ids = select(User.id).where(is_test_user())
@@ -149,12 +175,30 @@ async def cleanup(factory) -> None:
         channel_ids = select(Channel.id).where(Channel.guild_id.in_(guild_ids))
         n_msg = (await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))).rowcount
         await db.execute(delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids)))
-        await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
+        removed_channels = (await db.scalars(
+            delete(Channel).where(Channel.id.in_(channel_ids)).returning(Channel.id)
+        )).all()
         await db.execute(delete(GuildMember).where(GuildMember.guild_id.in_(guild_ids)))
         n_guild = (await db.execute(delete(Guild).where(Guild.id.in_(guild_ids)))).rowcount
         await db.execute(delete(RefreshToken).where(RefreshToken.user_id.in_(user_ids)))
-        n_user = (await db.execute(delete(User).where(User.id.in_(user_ids)))).rowcount
+        removed_users = (await db.scalars(
+            delete(User).where(User.id.in_(user_ids)).returning(User.id)
+        )).all()
+    n_user = len(removed_users)
     print(f"removed: {n_user} users, {n_guild} rooms, {n_msg} messages", file=sys.stderr)
+
+    # Only clear routes once the database can no longer roll back the deletes.
+    try:
+        async with Redis(
+            host=settings.REDIS_HOST,
+            port=settings.REDIS_PORT,
+            db=settings.REDIS_DB,
+            socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+            socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+        ) as redis:
+            await delete_load_keys(redis, removed_users, removed_channels)
+    except Exception as exc:
+        print(f"WARNING: database cleanup committed but Redis cleanup failed: {exc}", file=sys.stderr)
 
 
 async def main() -> None:
@@ -174,4 +218,6 @@ async def main() -> None:
         await engine.dispose()
 
 
-asyncio.run(main())
+# True as well when piped to `python -`, which is how this is run
+if __name__ == "__main__":
+    asyncio.run(main())
