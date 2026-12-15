@@ -108,6 +108,19 @@ type LiveKit = typeof import("livekit-client");
 let livekitModule: LiveKit | null = null;
 let livekitLoading: Promise<LiveKit> | null = null;
 
+/**
+ * The join in progress. Its room is not in the store until the microphone is
+ * settled, so without this nothing else could reach it: signing out while it
+ * connected left it to finish, switch the microphone on and show a call in a
+ * signed-out app.
+ */
+interface JoinAttempt {
+  room: Room | null;
+  /** The room went away before joining finished. */
+  lost: boolean;
+}
+let joinAttempt: JoinAttempt | null = null;
+
 function loadLivekit(): Promise<LiveKit> {
   if (!livekitLoading) {
     livekitLoading = import("livekit-client").then(
@@ -398,6 +411,11 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     if (get().activeChannelId) await get().leave();
 
     set({ connecting: true, error: null });
+    const attempt: JoinAttempt = { room: null, lost: false };
+    joinAttempt = attempt;
+    // `reset` ran, and perhaps another join since: this one owns nothing in the
+    // store any more and must not write to it. Asked after every await.
+    const abandoned = () => joinAttempt !== attempt;
     try {
       // Fetched alongside the token rather than after it, so the first join
       // costs one round trip of latency rather than two.
@@ -405,6 +423,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         joinVoiceChannel(channelId),
         loadLivekit(),
       ]);
+      if (abandoned()) return;
 
       // Apply the snapshot *before* connecting, not after. Our own arrival
       // comes back as a VOICE_STATE event while `connect` is still running,
@@ -421,6 +440,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // sending a simulcast layer no subscriber wants. On one small VPS, SFU
       // bandwidth is the cost of video, and these are what keep it down.
       const room = new Room({ adaptiveStream: true, dynacast: true });
+      attempt.room = room;
       // Cleared before connecting, not after: remote cameras are subscribed
       // while `connect` runs, and clearing afterwards would drop them.
       set({ videos: {}, cameraOn: false, screens: {}, sharing: false });
@@ -483,6 +503,10 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
           // down the old room while the new one is connecting, and a late
           // event from the old one would otherwise wipe the new session's
           // state and leave the user connected but shown as disconnected.
+          //
+          // A room lost while still joining is not in the store yet, so it is
+          // noted for `join` to find.
+          attempt.lost = true;
           if (get().room !== room) return;
           detachAll();
           set({
@@ -499,6 +523,13 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         });
 
       await room.connect(livekitUrl(session.url_path), session.token);
+      if (abandoned()) {
+        await room.disconnect();
+        return;
+      }
+
+      // Connected now, so only a drop from here on counts
+      attempt.lost = false;
 
       // Publishing is a separate failure from connecting. No microphone, or a
       // denied permission prompt, should still leave you able to listen —
@@ -510,6 +541,17 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         console.warn("Could not enable the microphone", error);
         micError = "No microphone available — you joined muted.";
       }
+      if (abandoned()) {
+        await room.disconnect();
+        return;
+      }
+      // The microphone prompt can stay open for minutes, long enough for the
+      // call to drop behind it.
+      if (attempt.lost) {
+        detachAll();
+        throw new Error("The call was disconnected before you joined.");
+      }
+      joinAttempt = null;
 
       // Deliberately does not touch `rosters` — see above
       set({
@@ -529,6 +571,9 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // a background correction that must not delay it.
       void reconcileRoster(channelId, session.identity ?? null);
     } catch (error) {
+      // Disconnecting a room mid-connect rejects; nobody is waiting to hear it
+      if (abandoned()) return;
+      joinAttempt = null;
       console.error("Failed to join voice channel", error);
       set({
         connecting: false,
@@ -722,6 +767,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   },
 
   reset: () => {
+    joinAttempt?.room?.disconnect();
+    joinAttempt = null;
     get().room?.disconnect();
     detachAll();
     set({
