@@ -24,6 +24,7 @@ class RedisStreamConsumer:
         self.fetched_shards: list[str] = []
         self.consumer_group = "grpc_group"
         self.running = True
+        self._heartbeat_lock = asyncio.Lock()
         self.connection_pool = GrpcConnectionPool(
             max_connections=config.max_grpc_connections,
         )
@@ -56,7 +57,9 @@ class RedisStreamConsumer:
         await self.connection_pool.stop()
         await self.grpc_endpoint_cache.stop()
 
-        await self.unregister()
+        # Finish any outstanding MULTI before removing membership.
+        async with self._heartbeat_lock:
+            await self.unregister()
         logger.info("Consumer stopped", consumer_id=self.consumer_id)
 
     async def register(self):
@@ -78,7 +81,10 @@ class RedisStreamConsumer:
             # raise `TimeoutError` (a `RedisError`) where it used to hang. A
             # missed beat only costs freshness: the TTL is 15 s, three beats.
             try:
-                await self.redis_manager.send_heartbeat(self.consumer_id, ttl=15)
+                async with self._heartbeat_lock:
+                    if not self.running:
+                        return
+                    await self.redis_manager.send_heartbeat(self.consumer_id, ttl=15)
             except RedisError as e:
                 logger.warning(
                     "Heartbeat failed, retrying", consumer_id=self.consumer_id, error=e

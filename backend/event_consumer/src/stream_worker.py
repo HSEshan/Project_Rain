@@ -6,6 +6,7 @@ import structlog
 from libs.event.codec import EventCodec
 from libs.event.event_pb2 import EventBatch as ProtobufEventBatch
 from libs.event.schema import TargetType
+from redis.exceptions import ResponseError
 from src.config import config
 from src.grpc_connection_pool import GrpcConnectionPool
 from src.grpc_endpoint_cache import GrpcEndpointCache
@@ -123,6 +124,17 @@ class StreamWorker:
                 else:
                     await asyncio.sleep(0.01)
             except Exception as e:
+                if isinstance(e, ResponseError) and str(e).startswith("NOGROUP"):
+                    try:
+                        await self.redis_manager.restore_group(
+                            self.stream_name, self.consumer_group
+                        )
+                    except Exception:
+                        logger.exception("Group recovery failed", stream_name=self.stream_name)
+                        await asyncio.sleep(1)
+                    else:
+                        logger.warning("Restored missing group", stream_name=self.stream_name)
+                    continue
                 logger.error(
                     "Error reading from stream", stream_name=self.stream_name, error=e
                 )
