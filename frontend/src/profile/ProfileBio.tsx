@@ -69,6 +69,8 @@ export default function ProfileBio({
           maxLength={BIO_MAX_LENGTH}
           placeholder="A line or two about you."
           value={draft}
+          // What is typed after Save would be dropped when the editor closes
+          readOnly={saving}
           onChange={(e) => setDraft(e.target.value)}
         />
         <div className="flex items-center justify-between gap-3">

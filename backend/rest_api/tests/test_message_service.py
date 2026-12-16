@@ -491,6 +491,35 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
     run(scenario())
 
 
+def test_an_edit_between_the_two_reads_is_not_left_out_of_the_feed(side_effects, monkeypatch):
+    """The client missed `new`. Someone edits it after the counter is read and
+    before the rows are: it must be in this feed, because a cursor past the
+    number it was created under makes the client take it for older history."""
+    read_head = MessageService._head
+
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            await post(w, text, p["mem"], content="held")
+            cursor = await head(w, text)
+            new = await post(w, text, p["mem"], content="new")
+
+            async def head_then_edit(self, channel_id):
+                counter = await read_head(self, channel_id)
+                monkeypatch.setattr(MessageService, "_head", read_head)
+                await w.call(
+                    MessageService, "edit_message", p["mem"], new, MessageEdit(content="edited")
+                )
+                return counter
+
+            monkeypatch.setattr(MessageService, "_head", head_then_edit)
+            feed = await w.call(MessageService, "get_changes", p["mem2"], text, after=cursor)
+            assert [(m.id, m.content) for m in feed.changes] == [(new, "edited")]
+            assert feed.cursor == feed.changes[-1].change_seq == await head(w, text)
+
+    run(scenario())
+
+
 def test_a_page_says_which_change_it_is_current_to(side_effects):
     async def scenario():
         async with world() as w:

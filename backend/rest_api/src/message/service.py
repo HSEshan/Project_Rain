@@ -97,9 +97,11 @@ class MessageService(BaseService):
         Two reads, in this order, and the order is what makes it correct. The
         counter is read first: every number up to it was committed together
         with its row, because a change and its number commit in one
-        transaction. The rows are then read up to that number. A row changed
-        again in between has moved past it and is left for the next request,
-        so nothing is skipped and the cursor never runs ahead of what was read.
+        transaction. The rows are then read with no upper bound, so a row
+        changed again in between is still listed, under its newer number, and
+        the cursor follows the rows. Stopping at the counter left such a row
+        out: the client's cursor then passed the number it was created under,
+        and it took the row, when it did come, for history it had never loaded.
         """
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         limit = max(1, min(limit, MAX_CHANGES_SIZE))
@@ -113,7 +115,6 @@ class MessageService(BaseService):
             .where(
                 Message.channel_id == channel_id,
                 Message.change_seq > after,
-                Message.change_seq <= head,
             )
             .order_by(Message.change_seq)
             .limit(limit + 1)
@@ -130,7 +131,8 @@ class MessageService(BaseService):
         rows = rows[:limit]
         return ChangeFeed(
             changes=await self._responses(rows),
-            cursor=rows[-1].change_seq if has_more else head,
+            # The counter is older than the rows, so either may be the higher
+            cursor=rows[-1].change_seq if has_more else max([head, *(r.change_seq for r in rows)]),
             has_more=has_more,
         )
 
