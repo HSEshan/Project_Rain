@@ -5,11 +5,15 @@ creates the DM. A voice token is only for a member of a callable channel: the
 token is the whole of the SFU's authorization, so `join` is the check.
 """
 
+import asyncio
+
 import pytest
 import jwt
 from libs.db import ChannelMember, ChannelType, FriendRequest, Friendship
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
 from src.core.config import settings
+from src.friendship.repository import FriendshipRepository
 from src.friendship.service import FriendshipService
 from src.utils.exceptions import (
     AlreadyExistsException,
@@ -383,3 +387,26 @@ def test_a_non_member_is_not_rostered_after_a_retry(side_effects, livekit, monke
             assert side_effects.removed_from_rooms == [([room], mallory.id)]
 
     run(scenario())
+
+
+def test_answering_a_friend_request_locks_it():
+    """Declined while being accepted, it must not make a friendship anyway."""
+    statements = []
+
+    class Nothing:
+        def scalar_one_or_none(self):
+            return None
+
+    class Session:
+        async def execute(self, statement):
+            statements.append(str(statement.compile(dialect=postgresql.dialect())))
+            return Nothing()
+
+    async def scenario():
+        for answer in ("accept_friend_request", "reject_friend_request"):
+            with pytest.raises(NotFoundException):
+                await getattr(FriendshipRepository, answer)(Session(), "u", "r")
+
+    asyncio.run(scenario())
+    assert len(statements) == 2
+    assert all("FOR UPDATE" in s for s in statements)

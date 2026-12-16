@@ -75,10 +75,9 @@ export function useAttachmentDrafts(channelId: string) {
         continue;
       }
       const localId = crypto.randomUUID();
-      setDrafts((current) => [
-        ...current,
-        { localId, previewUrl: URL.createObjectURL(file), progress: 0 },
-      ]);
+      // Outside the updater, which React may run twice: each run would leak a URL
+      const previewUrl = URL.createObjectURL(file);
+      setDrafts((current) => [...current, { localId, previewUrl, progress: 0 }]);
       uploadAttachment(file, (progress) => {
         if (generation.current === round) update(localId, { progress });
       })

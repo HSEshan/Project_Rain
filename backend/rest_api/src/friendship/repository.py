@@ -71,11 +71,14 @@ class FriendshipRepository:
 
     @staticmethod
     async def get_friend_request_by_id(
-        db: AsyncSession, friend_request_id: str
+        db: AsyncSession, friend_request_id: str, *, for_update: bool = False
     ) -> FriendRequest:
-        request = await db.execute(
-            select(FriendRequest).where(FriendRequest.id == friend_request_id)
-        )
+        query = select(FriendRequest).where(FriendRequest.id == friend_request_id)
+        if for_update:
+            # Accepting and declining race: whoever is second waits here, then
+            # finds the row gone instead of acting on an answered request.
+            query = query.with_for_update().execution_options(populate_existing=True)
+        request = await db.execute(query)
         result = request.scalar_one_or_none()
         if not result:
             raise NotFoundException("Friend request not found")
@@ -86,7 +89,7 @@ class FriendshipRepository:
         db: AsyncSession, user_id: str, friend_request_id: str
     ) -> Friendship:
         friend_request = await FriendshipRepository.get_friend_request_by_id(
-            db, friend_request_id
+            db, friend_request_id, for_update=True
         )
         if str(friend_request.to_user_id) != user_id:
             raise NotFoundException(f"You are not the recipient of this friend request")
@@ -110,7 +113,7 @@ class FriendshipRepository:
     ) -> str:
         """Delete a request addressed to `user_id`. Returns who sent it."""
         friend_request = await FriendshipRepository.get_friend_request_by_id(
-            db, friend_request_id
+            db, friend_request_id, for_update=True
         )
         if str(friend_request.to_user_id) != user_id:
             raise NotFoundException(f"You are not the recipient of this friend request")

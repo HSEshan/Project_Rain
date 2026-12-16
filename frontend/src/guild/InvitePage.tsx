@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import Avatar from "../shared/Avatar";
@@ -21,6 +21,12 @@ import { rememberInvite } from "./pendingInvite";
  */
 export default function InvitePage() {
   const { code = "" } = useParams<{ code: string }>();
+  // A new link starts from scratch: the last guild must not stay on screen
+  // above a button that joins this one.
+  return <Invite key={code} code={code} />;
+}
+
+function Invite({ code }: { code: string }) {
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const [preview, setPreview] = useState<InviteLinkPreview | null>(null);
@@ -28,6 +34,14 @@ export default function InvitePage() {
   const [failure, setFailure] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
+  const onScreen = useRef(false);
+
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -55,7 +69,7 @@ export default function InvitePage() {
       const { guild_id } = await postAcceptInviteLink(code);
       // Before navigating: `GuildLayout` sends away anyone not in the guild
       await useGuildStore.getState().fetchUserGuilds();
-      navigate(`/guild/${guild_id}`, { replace: true });
+      if (onScreen.current) navigate(`/guild/${guild_id}`, { replace: true });
     } catch (err) {
       setError(errorText(err, "Could not join this guild."));
       setJoining(false);
