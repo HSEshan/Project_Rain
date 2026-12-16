@@ -44,8 +44,6 @@ class VoiceRoster:
         key = RediKeys.channel_voice_members(channel_id)
         try:
             await self._redis.srem(key, user_id)
-            if await self._redis.scard(key) == 0:
-                await self._redis.delete(key)
         except Exception:
             logger.exception("Failed to remove voice member", channel_id=channel_id)
 
@@ -58,12 +56,16 @@ class VoiceRoster:
         """
         if not self._redis:
             return []
-        members = await self.members(channel_id)
+        key = RediKeys.channel_voice_members(channel_id)
         try:
-            await self._redis.delete(RediKeys.channel_voice_members(channel_id))
+            pipe = self._redis.pipeline(transaction=True)
+            pipe.smembers(key)
+            pipe.delete(key)
+            raw, _ = await pipe.execute()
+            return sorted(member.decode() for member in raw)
         except Exception:
             logger.exception("Failed to clear voice members", channel_id=channel_id)
-        return members
+            return []
 
     async def members(self, channel_id: str) -> list[str]:
         if not self._redis:
