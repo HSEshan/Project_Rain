@@ -62,6 +62,7 @@ class InviteLinkService(GuildService):
         self, user: CurrentUser, guild_id: str, create: InviteLinkCreate
     ) -> GuildInviteLink:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.INVITE
             )

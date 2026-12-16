@@ -102,6 +102,14 @@ class GuildRepository:
             raise NotFoundException("Guild not found")
 
     @staticmethod
+    async def lock_member_guild(db: AsyncSession, guild_id: str) -> None:
+        # Member-only routes hide whether the guild exists.
+        try:
+            await GuildRepository.lock_guild(db, guild_id)
+        except NotFoundException:
+            raise NotFoundException("You are not a member of this guild") from None
+
+    @staticmethod
     async def is_banned(db: AsyncSession, guild_id: str, user_id: str) -> bool:
         result = await db.execute(
             select(GuildBan.user_id).where(
@@ -186,5 +194,9 @@ class GuildRepository:
 
     @staticmethod
     async def get_guild_channels(db: AsyncSession, guild_id: str) -> list[Channel]:
-        channels = await db.execute(select(Channel).where(Channel.guild_id == guild_id))
+        channels = await db.execute(
+            select(Channel)
+            .where(Channel.guild_id == guild_id)
+            .execution_options(populate_existing=True)
+        )
         return channels.scalars().all()

@@ -75,7 +75,11 @@ class GuildService(BaseService):
         return user_guilds
 
     async def get_guild_by_id(self, guild_id: str) -> Guild:
-        guild = await self.db.execute(select(Guild).where(Guild.id == guild_id))
+        guild = await self.db.execute(
+            select(Guild)
+            .where(Guild.id == guild_id)
+            .execution_options(populate_existing=True)
+        )
         result = guild.scalar_one_or_none()
         if not result:
             raise NotFoundException(f"Guild with id {guild_id} not found")
@@ -451,6 +455,7 @@ class GuildService(BaseService):
         it has to be given away or deleted first.
         """
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             standing = await GuildRepository.get_standing(self.db, guild_id, user.id)
             if standing is None:
                 raise NotFoundException("You are not a member of this guild")
@@ -480,6 +485,7 @@ class GuildService(BaseService):
         self, user: CurrentUser, guild_id: str, new_owner_id: str
     ) -> Guild:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.TRANSFER_OWNERSHIP
             )
@@ -489,7 +495,7 @@ class GuildService(BaseService):
                 select(GuildMember).where(
                     GuildMember.guild_id == guild_id,
                     GuildMember.user_id == new_owner_id,
-                )
+                ).execution_options(populate_existing=True)
             )
             member = member.scalar_one_or_none()
             if not member:
@@ -577,13 +583,14 @@ class GuildService(BaseService):
         on the foreign key.
         """
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.DELETE_GUILD
             )
             guild = await self.get_guild_by_id(guild_id)
             name, icon_key = guild.name, guild.icon_key
             members = await self._member_ids(guild_id)
-            channels = await GuildRepository.get_guild_channels(self.db, guild_id)
+            channels = await ChannelRepository.lock_guild_channels(self.db, guild_id)
             rooms = self._rooms_of(channels)
             await ChannelRepository.delete_channels(
                 self.db, [channel.id for channel in channels]

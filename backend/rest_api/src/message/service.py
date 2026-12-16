@@ -199,17 +199,28 @@ class MessageService(BaseService):
         else's message all read the same "Message not found" (authz review
         12-09, L5: the old two-step answer told a non-member the id existed).
         """
+        visible = (
+            Message.id == message_id,
+            Message.channel_id.in_(
+                select(ChannelMember.channel_id).where(ChannelMember.user_id == user.id)
+            ),
+        )
+        # Teardown locks the channel before deleting its messages. Recheck
+        # visibility after waiting, under a fresh READ COMMITTED snapshot.
+        parent = await self.db.execute(
+            select(Channel.id)
+            .join(Message, Message.channel_id == Channel.id)
+            .where(*visible)
+            .with_for_update(of=Channel, key_share=True)
+        )
+        channel_id = parent.scalar_one_or_none()
+        if channel_id is None:
+            raise NotFoundException("Message not found")
         result = await self.db.execute(
             select(Message)
-            .where(
-                Message.id == message_id,
-                Message.channel_id.in_(
-                    select(ChannelMember.channel_id).where(
-                        ChannelMember.user_id == user.id
-                    )
-                ),
-            )
+            .where(*visible, Message.channel_id == channel_id)
             .with_for_update(of=Message)
+            .execution_options(populate_existing=True)
         )
         message = result.scalar_one_or_none()
         if not message or message.deleted_at is not None:
@@ -219,9 +230,7 @@ class MessageService(BaseService):
     async def _next_change_seq(self, message: Message) -> int:
         """Take the channel's next number for a change to `message`.
 
-        In the caller's transaction, after the row lock: the order is always
-        message row, then channel row, so two of these cannot deadlock, and
-        the gateway's insert takes only the channel row.
+        The caller already holds the channel and message locks.
         """
         channel_id = str(message.channel_id)
         seqs = await allocate_seqs(self.db, [channel_id])
