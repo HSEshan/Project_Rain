@@ -3,7 +3,7 @@ from typing import List
 import structlog
 from libs.db import Attachment, ChannelMember, Message, allocate_seqs
 from libs.event.schema import CHANGE_SEQ_KEY, SEQ_KEY, Event
-from libs.media import media_url
+from libs.media import PENDING_DELETE, media_url
 from sqlalchemy import insert, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,6 +163,7 @@ class MessageEventDispatcher:
                     Attachment.id == attachment_id,
                     Attachment.uploader_id == event.sender_id,
                     Attachment.message_id.is_(None),
+                    Attachment.position != PENDING_DELETE,
                 )
                 .values(message_id=event.event_id, position=position)
                 .returning(

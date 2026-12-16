@@ -13,7 +13,8 @@ from datetime import timedelta
 import structlog
 from fastapi import Depends, UploadFile
 from libs.db import Attachment, generate_id, generate_timestamp
-from sqlalchemy import select
+from libs.media import PENDING_DELETE
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.core.config import settings
@@ -21,7 +22,7 @@ from src.database.core import get_db
 from src.database.service import BaseService
 from src.media.images import ImageKind, ProcessedImage, process_image
 from src.media.schemas import AttachmentResponse
-from src.media.storage import delete_quietly, get_storage
+from src.media.storage import get_storage
 from src.utils.exceptions import PayloadTooLargeException
 
 logger = structlog.get_logger()
@@ -30,8 +31,7 @@ logger = structlog.get_logger()
 # composer was closed, the tab crashed, or the message it belonged to was
 # deleted. Long enough that nobody loses an image they are still typing under.
 ORPHAN_AFTER = timedelta(hours=1)
-# How many orphans one sweep removes in one transaction. The hourly job calls
-# it again until a sweep comes back short.
+# The hourly job advances by rows selected, including failed deletions.
 SWEEP_BATCH = 50
 
 _READ_CHUNK = 64 * 1024
@@ -95,34 +95,61 @@ class MediaService(BaseService):
             self.db.add(attachment)
         return AttachmentResponse.from_row(attachment)
 
-    async def sweep_orphans(self) -> int:
-        """Delete attachments that no message has claimed for an hour.
+    next_after: str | None = None
 
-        Run hourly by `src/jobs/runner.py`, a batch per call. It used to run
-        inline on every upload, before rest_api had anywhere to run a job.
-
-        Also where a deleted message's images end up (its attachments are set
-        to null, not cascaded), so this is the single path by which any
-        attachment object is ever removed.
-        """
+    async def sweep_orphans(self, after: str | None = None) -> int:
+        """Reserve one batch, then remove only files storage confirms gone."""
         cutoff = generate_timestamp(-ORPHAN_AFTER)
+        query = select(Attachment).where(
+            Attachment.message_id.is_(None),
+            or_(Attachment.created_at < cutoff, Attachment.position == PENDING_DELETE),
+        )
+        if after is not None:
+            query = query.where(Attachment.id > after)
+
+        # Commit the reservation before touching storage. The gateway's
+        # conditional UPDATE waits for this lock and rejects reserved rows.
         async with self.db.begin():
             result = await self.db.execute(
-                select(Attachment)
-                .where(Attachment.message_id.is_(None), Attachment.created_at < cutoff)
+                query.order_by(Attachment.id)
                 .limit(SWEEP_BATCH)
-                # Two uploads sweeping at once must not both claim the same rows
                 .with_for_update(skip_locked=True)
             )
             orphans = result.scalars().all()
-            keys = [orphan.key for orphan in orphans]
-            for orphan in orphans:
-                await self.db.delete(orphan)
+            ids = [str(row.id) for row in orphans]
+            for row in orphans:
+                row.position = PENDING_DELETE
 
-        if keys:
-            await delete_quietly(keys)
-            logger.info("Swept orphaned attachments", count=len(keys))
-        return len(keys)
+        self.next_after = ids[-1] if len(ids) == SWEEP_BATCH else None
+        swept = await self.delete_reserved(ids)
+        if ids:
+            logger.info("Swept orphaned attachments", count=swept)
+        return swept
+
+    async def delete_reserved(self, ids: list[str]) -> int:
+        if not ids:
+            return 0
+        storage = get_storage()
+        swept = 0
+        async with self.db.begin():
+            result = await self.db.execute(
+                select(Attachment)
+                .where(
+                    Attachment.id.in_(ids),
+                    Attachment.message_id.is_(None),
+                    Attachment.position == PENDING_DELETE,
+                )
+                .with_for_update(skip_locked=True)
+            )
+            for row in result.scalars().all():
+                try:
+                    await storage.delete(row.key)
+                except Exception:
+                    logger.exception("Failed to delete stored object", key=row.key)
+                    continue
+                await self.db.delete(row)
+                swept += 1
+        return swept
 
 
 def get_media_service(db: AsyncSession = Depends(get_db)) -> MediaService:

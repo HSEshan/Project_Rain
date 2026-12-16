@@ -7,6 +7,8 @@ is told the message does not exist.
 
 from datetime import datetime, timedelta, timezone
 
+from unittest.mock import patch
+
 import pytest
 from libs.db import (
     Attachment,
@@ -17,7 +19,9 @@ from libs.db import (
     allocate_seqs,
     generate_id,
 )
+from libs.media import PENDING_DELETE
 from sqlalchemy import select, update
+from src.media.service import MediaService
 from src.message.cursor import encode_cursor
 from src.message.purge import purge_tombstones, purge_tombstones_once
 from src.message.schemas import MessageEdit
@@ -313,6 +317,40 @@ def test_deleting_takes_the_images_with_it(side_effects):
             await w.call(MessageService, "delete_message", p["mod"], message_id)
             assert side_effects.deleted_keys == ["attachments/a.webp"]
             assert await w.scalars(select(Attachment.id)) == []
+
+    run(scenario())
+
+
+def test_failed_message_image_delete_is_reserved_for_retry(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            key = "attachments/a.webp"
+            message_id = await post(w, text, p["mem"], image_key=key)
+            with patch.object(side_effects, "delete", side_effect=OSError()):
+                await w.call(MessageService, "delete_message", p["mod"], message_id)
+
+            row = await w.scalar(select(Attachment))
+            assert row.message_id is None and row.position == PENDING_DELETE
+            assert row.key == key
+            assert await w.call(MediaService, "sweep_orphans") == 1
+            assert side_effects.deleted_keys == [key]
+            assert await w.scalars(select(Attachment.id)) == []
+
+    run(scenario())
+
+
+def test_a_cleanup_error_does_not_fail_a_finished_delete(side_effects):
+    async def scenario():
+        async with world() as w:
+            _, text, p = await guild_text(w)
+            message_id = await post(w, text, p["mem"], image_key="attachments/a.webp")
+            with patch.object(MediaService, "delete_reserved", side_effect=RuntimeError):
+                await w.call(MessageService, "delete_message", p["mem"], message_id)
+            message = await w.scalar(select(Message))
+            assert message.deleted_at is not None
+            row = await w.scalar(select(Attachment))
+            assert row.message_id is None and row.position == PENDING_DELETE
 
     run(scenario())
 

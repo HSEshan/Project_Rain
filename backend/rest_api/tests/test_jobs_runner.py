@@ -52,10 +52,11 @@ class JobsRunner(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(finished.is_set())
 
     async def test_sweep_stops_at_first_short_batch(self):
-        batch = runner.SWEEP_BATCH
         with patch.object(runner, "MediaService") as service:
-            sweep = AsyncMock(side_effect=[batch, batch, 1])
-            service.return_value.sweep_orphans = sweep
+            first = MagicMock(next_after="last", sweep_orphans=AsyncMock(return_value=0))
+            final = MagicMock(next_after=None, sweep_orphans=AsyncMock(return_value=1))
+            service.side_effect = [first, final]
             total = await runner.sweep_orphaned_attachments(MagicMock())
-        self.assertEqual(total, 2 * batch + 1)
-        self.assertEqual(sweep.await_count, 3)
+        self.assertEqual(total, 1)
+        first.sweep_orphans.assert_awaited_once_with(None)
+        final.sweep_orphans.assert_awaited_once_with("last")

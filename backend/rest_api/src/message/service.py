@@ -1,10 +1,12 @@
 from collections import defaultdict
 
+import structlog
 from fastapi import Depends
 from datetime import datetime, timezone
 
 from libs.db import Attachment, Channel, Message, allocate_seqs
-from sqlalchemy import delete, select
+from libs.media import PENDING_DELETE
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
@@ -14,7 +16,7 @@ from src.database.service import BaseService
 from src.guild.permissions import GuildPermission, outranks
 from src.guild.repository import GuildRepository
 from src.media.schemas import AttachmentResponse
-from src.media.storage import delete_quietly
+from src.media.service import MediaService
 from src.message.schemas import (
     ChangeFeed,
     MessageEdit,
@@ -36,6 +38,8 @@ MAX_PAGE_SIZE = 100
 # it done in few requests, and tombstones are small.
 DEFAULT_CHANGES_SIZE = 100
 MAX_CHANGES_SIZE = 500
+
+logger = structlog.get_logger()
 
 
 class MessageService(BaseService):
@@ -273,7 +277,7 @@ class MessageService(BaseService):
         leaves it out. The tombstone purge (Phase 26 A6) removes it later.
 
         The images are not left to the sweep, as images under a deleted
-        *channel* are. The sweep runs only on an upload and only after an hour,
+        *channel* are. The sweep runs only once an hour,
         and someone deleting one message, a moderator above all, means that
         image and expects it gone. Its URL is public to anyone who has it.
         """
@@ -282,18 +286,24 @@ class MessageService(BaseService):
             if str(message.sender_id) != str(user.id):
                 await self._require_moderation(user, message)
             channel_id = str(message.channel_id)
-            keys = await self.db.execute(
-                delete(Attachment)
+            reserved = await self.db.execute(
+                update(Attachment)
                 .where(Attachment.message_id == message.id)
-                .returning(Attachment.key)
+                .values(message_id=None, position=PENDING_DELETE)
+                .returning(Attachment.id)
             )
-            keys = list(keys.scalars().all())
+            ids = [str(id_) for id_ in reserved.scalars()]
             message.content = ""
             message.deleted_at = datetime.now(timezone.utc)
             message.change_seq = await self._next_change_seq(message)
             seq, change_seq = message.seq, message.change_seq
 
-        await delete_quietly(keys)
+        try:
+            await MediaService(self.db).delete_reserved(ids)
+        except Exception:
+            # The message is already gone, so tell everyone regardless. The rows
+            # stay reserved and the hourly sweep tries the files again.
+            logger.exception("Failed to delete message images", channel_id=channel_id)
         await realtime_publisher.publish(
             events.message_deleted(
                 actor_id=user.id,
