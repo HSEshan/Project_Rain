@@ -14,8 +14,12 @@ class EventService(event_pb2_grpc.EventServiceServicer):
         # `rpc SendEvent(Event)` — the request *is* the event. Reading
         # `request.event` raised on every call, which is why nothing used it.
         logger.debug("Received event", event_id=request.event_id)
-        await event_dispatcher.send_events_to_clients([EventCodec.to_pydantic(request)])
-        return event_pb2.Ack(success=True, message="Delivered")
+        accepted = await event_dispatcher.send_events_to_clients(
+            [EventCodec.to_pydantic(request)]
+        )
+        return event_pb2.Ack(
+            success=accepted, message="Delivered" if accepted else "Enqueue failed"
+        )
 
     async def SendEvents(self, request, context):
         events = request.events
@@ -28,8 +32,10 @@ class EventService(event_pb2_grpc.EventServiceServicer):
                 valid.append(EventCodec.to_pydantic(event))
             except (ValueError, TypeError, RecursionError):
                 logger.warning("Malformed gateway event", index=index)
-        await event_dispatcher.send_events_to_clients(valid)
-        return event_pb2.Ack(success=True, message="Delivered")
+        accepted = await event_dispatcher.send_events_to_clients(valid)
+        return event_pb2.Ack(
+            success=accepted, message="Delivered" if accepted else "Enqueue failed"
+        )
 
 
 async def serve_grpc_server(port: int):

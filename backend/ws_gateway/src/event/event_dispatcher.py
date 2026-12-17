@@ -1,5 +1,4 @@
 import asyncio
-from collections import defaultdict
 from typing import List
 
 import orjson
@@ -13,7 +12,7 @@ from src.message.dispatcher import (
     connection_failed,
 )
 from src.redis.redis_manager import RedisManager
-from src.websocket.manager import WebsocketManager
+from src.websocket.manager import MAX_PENDING_FRAMES, WebsocketManager
 
 logger = structlog.get_logger()
 # How long a batch waits for the database, from its first failure. A Postgres
@@ -120,10 +119,12 @@ class EventDispatcher:
 
     async def send_events_to_clients(self, events: List[Event]):
 
-        # Group by user_id
-        groups = defaultdict(list)  # user_id -> list[event_json]
+        total = failed = 0
         refreshed = set()
-        for event in events:
+        for index, event in enumerate(events):
+            # Let ready writers drain even when a single batch exceeds the FIFO.
+            if index and index % (MAX_PENDING_FRAMES // 2) == 0:
+                await asyncio.sleep(0)
             if (event.metadata or {}).get(CHANNELS_CHANGED_FLAG):
                 user_id = event.target_id
                 if user_id not in refreshed:
@@ -154,28 +155,21 @@ class EventDispatcher:
                 )
                 continue
             for user_id in user_ids:
-                groups[user_id].append(event_text)
+                sockets = self.websocket_manager.get_client_sockets(user_id)
+                if not sockets:
+                    logger.debug("Recipient not on this instance", user_id=user_id)
+                for socket in sockets:
+                    total += 1
+                    if not self.websocket_manager.enqueue_frame(socket, event_text):
+                        failed += 1
 
-        tasks = []
-        for user_id in groups:
-            # The consumer fans out per gateway, but a user may have
-            # disconnected in the meantime — skip them, do not fail the batch
-            client_sockets = self.websocket_manager.get_client_sockets(user_id)
-            if not client_sockets:
-                logger.debug("Recipient not on this instance", user_id=user_id)
-                continue
-            for event_text in groups[user_id]:
-                # One user can hold several sockets (multiple tabs); each gets
-                # its own copy
-                for client_socket in client_sockets:
-                    tasks.append(client_socket.send_text(event_text))
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        failures = [result for result in results if isinstance(result, Exception)]
-        if failures:
-            logger.warning(f"{len(failures)} / {len(tasks)} sends failed")
-        logger.debug("Delivered", sent=len(tasks) - len(failures), total=len(tasks))
+        # Give ready writers a turn without waiting for transport backpressure.
+        if total:
+            await asyncio.sleep(0)
+        if failed:
+            logger.warning(f"{failed} / {total} sends failed")
+        logger.debug("Delivered", queued=total - failed, failed=failed, total=total)
+        return failed == 0
 
     def _resolve_recipients(self, event: Event) -> List[str]:
         """User-addressed events name their recipient directly; channel-addressed

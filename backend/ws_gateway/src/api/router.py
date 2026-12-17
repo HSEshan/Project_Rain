@@ -82,8 +82,9 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
                         current_user.id,
                     )
                     if not decision.allowed:
-                        await websocket.send_json(
-                            rate_limited_frame(current_user.id, decision.retry_after)
+                        websocket_manager.enqueue_frame(
+                            websocket,
+                            rate_limited_frame(current_user.id, decision.retry_after),
                         )
                         continue
                 event = build_client_event(parse_client_frame(data), current_user.id)
