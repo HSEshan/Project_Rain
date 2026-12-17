@@ -17,8 +17,9 @@ export default function AddFriendModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const username = usernameRef.current?.value.trim();
-    if (!username) {
+    const input = usernameRef.current;
+    const username = input?.value.trim();
+    if (!input || !username) {
       setResult({ ok: false, text: "Enter a username first." });
       return;
     }
@@ -26,16 +27,19 @@ export default function AddFriendModal() {
     setSending(true);
     try {
       await createFriendRequest(username);
+      if (usernameRef.current !== input) return;
       setResult({ ok: true, text: `Request sent to ${username}.` });
-      if (usernameRef.current) usernameRef.current.value = "";
+      if (input.value.trim() === username) input.value = "";
     } catch (err) {
+      if (usernameRef.current !== input) return;
       setResult({ ok: false, text: errorText(err, "Could not send that request.") });
     } finally {
-      setSending(false);
+      if (usernameRef.current === input) setSending(false);
     }
   };
 
   const handleClose = () => {
+    setSending(false);
     setResult(null);
     setIsModalOpen(false);
   };
