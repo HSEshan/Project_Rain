@@ -131,6 +131,26 @@ async def reload(manager, old_socket, new_socket):
 
 
 class Reload(unittest.IsolatedAsyncioTestCase):
+    async def test_idle_locks_disappear_without_splitting_waiters(self):
+        import gc
+
+        manager = make_manager(FakeRedis([]))
+        for i in range(100):
+            await manager.refresh_user_channels(str(i))
+        gc.collect()
+        self.assertEqual(len(manager._locks), 0)
+
+        held = manager._lock("user")
+        async with held:
+            waiter = asyncio.create_task(manager.refresh_user_channels("user"))
+            await asyncio.sleep(0)
+            self.assertFalse(waiter.done())
+            self.assertIs(held, manager._lock("user"))
+        del held
+        gc.collect()
+        self.assertIn("user", manager._locks)
+        await waiter
+
     async def test_a_reload_keeps_every_route(self):
         redis = FakeRedis(CHANNELS)
         manager = make_manager(redis)

@@ -53,22 +53,67 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
 
     async def test_skips_only_itself(self):
         before = message("before")
-        bad = message("bad", metadata={"n": 2**70})
+        bad = message("bad", metadata={"n": 2**70, "channels_changed": True})
         after = message("after")
 
-        with mock.patch.object(dispatcher_module, "logger") as logger, \
-                mock.patch.object(
-                    self.dispatcher, "_apply_side_effects", mock.AsyncMock()
-                ) as side_effects:
+        with (
+            mock.patch.object(dispatcher_module, "logger") as logger,
+            mock.patch.object(self.manager, "refresh_user_channels") as refresh,
+        ):
             await self.dispatcher.send_events_to_clients([before, bad, after])
+        refresh.assert_awaited_once_with(CHANNEL)
 
         for tab in self.tabs:
             self.assertEqual([e["text"] for e in tab.sent], ["before", "after"])
-        # Side effects still see the whole batch
-        side_effects.assert_awaited_once_with([before, bad, after])
         logger.exception.assert_called_once()
         self.assertEqual(
             logger.exception.call_args.kwargs["event_id"], bad.event_id
+        )
+
+    async def test_bad_metadata_does_not_abort_grpc_batch(self):
+        from libs.event.codec import EventCodec
+        from libs.event.event_pb2 import EventBatch
+        from src.grpc import grpc_server
+
+        events = [EventCodec.to_grpc(message(t)) for t in ("first", "bad", "last")]
+        events[1].metadata = "{"
+        with mock.patch.object(grpc_server, "event_dispatcher", self.dispatcher):
+            await grpc_server.EventService().SendEvents(EventBatch(events=events), None)
+        self.assertEqual([e["text"] for e in self.tabs[0].sent], ["first", "last"])
+
+    def change(self, user):
+        return Event(
+            event_type=EventType.NOTIFICATION,
+            sender_id=SENDER,
+            target_type=TargetType.USER,
+            target_id=user,
+            text="change",
+            metadata={"channels_changed": True},
+        )
+
+    async def test_refresh_only_changes_later_recipients(self):
+        self.manager.user_mapping.remove_mapping(USER, CHANNEL)
+        with mock.patch.object(
+            self.manager, "refresh_user_channels", wraps=self.manager.refresh_user_channels
+        ) as refresh:
+            await self.dispatcher.send_events_to_clients(
+                [message("before"), self.change(USER), self.change(USER), message("after")]
+            )
+        refresh.assert_awaited_once_with(USER)
+        self.assertEqual(
+            [e["text"] for e in self.tabs[0].sent], ["change", "change", "after"]
+        )
+
+    async def test_failed_refresh_does_not_block_other_users(self):
+        with mock.patch.object(
+            self.manager, "refresh_user_channels", side_effect=[ConnectionError(), None]
+        ) as refresh:
+            await self.dispatcher.send_events_to_clients(
+                [message("first"), self.change(SENDER), self.change(USER), message("last")]
+            )
+        self.assertEqual(refresh.await_args_list, [mock.call(SENDER), mock.call(USER)])
+        self.assertEqual(
+            [e["text"] for e in self.tabs[0].sent], ["first", "change", "last"]
         )
 
     async def test_the_wire_format_is_unchanged(self):
@@ -105,8 +150,7 @@ class TheActorsOwnChange(unittest.IsolatedAsyncioTestCase):
             text="edited",
             metadata={"action": "message_edited", "change_seq": 5},
         )
-        with mock.patch.object(dispatcher, "_apply_side_effects", mock.AsyncMock()):
-            await dispatcher.send_events_to_clients([edit])
+        await dispatcher.send_events_to_clients([edit])
 
         for tab in tabs:
             self.assertEqual([e["event_id"] for e in tab.sent], [edit.event_id])
