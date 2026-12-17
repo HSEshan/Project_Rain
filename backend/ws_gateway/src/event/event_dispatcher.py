@@ -7,11 +7,18 @@ import structlog
 from libs.event.schema import CHANNELS_CHANGED_FLAG, Event, EventType, TargetType
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.config import AsyncSessionLocal
-from src.message.dispatcher import MessageEventDispatcher
+from src.message.dispatcher import (
+    ATTACHMENT_IDS_KEY,
+    MessageEventDispatcher,
+    connection_failed,
+)
 from src.redis.redis_manager import RedisManager
 from src.websocket.manager import WebsocketManager
 
 logger = structlog.get_logger()
+# How long a batch waits for the database, from its first failure. A Postgres
+# restart refuses connections at once, so a fixed number of tries ran out early.
+DB_RETRY_SECONDS = 15
 
 
 class EventDispatcher:
@@ -34,42 +41,65 @@ class EventDispatcher:
             logger.error("Redis manager not set")
             return
 
-        # Persist all events
-        async with self.session_factory() as session:
-            # Replaced rather than filtered in place, so that the publish below
-            # reads the same list that was persisted and an event refused here
-            # cannot go out on the stream.
-            if batch.get(EventType.MESSAGE):
-                batch[EventType.MESSAGE] = (
-                    await self.message_event_dispatcher.authorized(
-                        session, batch[EventType.MESSAGE]
-                    )
-                )
-            persist_tasks = [
-                self._persist_group(session, batch, event_type, group)
-                for event_type, group in batch.items()
-            ]
-            results = await asyncio.gather(*persist_tasks, return_exceptions=True)
-            failures = [r for r in results if isinstance(r, Exception)]
-            if failures:
-                logger.error(
-                    "Persist failed, not publishing this batch",
-                    failed_groups=len(failures),
-                    error=str(failures[0]),
-                )
-                await session.rollback()
-                return
+        # Keep ownership in this queue turn until the transaction is resolved.
+        # Publication is outside the retry loop: Redis may have accepted a prefix.
+        uncertain = False
+        attempt = 0
+        give_up_at = None
+        # One last read is reserved for a lost reply to the final write.
+        last_read = False
+        while True:
             try:
-                await session.commit()
-                logger.debug("DB commit successful")
-            except Exception:
-                logger.exception("DB commit failed, not publishing this batch")
-                await session.rollback()
-                # Returning here is the point. Without it the code fell through
-                # and published anyway, so a message that had just been rolled
-                # back was delivered live and then vanished on the next fetch —
-                # announcing something that never happened.
-                return
+                async with self.session_factory() as session:
+                    messages = batch.get(EventType.MESSAGE)
+                    if uncertain and messages:
+                        recovered = await self.message_event_dispatcher.committed(
+                            session, messages
+                        )
+                        # One transaction covered all surviving rows.
+                        if recovered:
+                            batch[EventType.MESSAGE] = recovered
+                            break
+                    if last_read:
+                        logger.error("Batch retries exhausted", events=len(messages))
+                        return
+                    uncertain = False
+                    if messages:
+                        allowed = await self.message_event_dispatcher.authorized(
+                            session, messages
+                        )
+                        batch[EventType.MESSAGE] = (
+                            await self.message_event_dispatcher.dispatch_events(
+                                session, allowed
+                            )
+                        )
+                    uncertain = True
+                    await session.commit()
+                break
+            except Exception as exc:
+                # Closing the session rolls back any open transaction.
+                can_reconcile = uncertain and batch.get(EventType.MESSAGE)
+                now = asyncio.get_running_loop().time()
+                if give_up_at is None:
+                    give_up_at = now + DB_RETRY_SECONDS
+                expired = now >= give_up_at
+                if not connection_failed(exc) or last_read or (
+                    expired and not can_reconcile
+                ):
+                    logger.exception(
+                        "Batch persistence failed", events=sum(map(len, batch.values()))
+                    )
+                    return
+                last_read = expired
+                delay = min(0.1 * 2**attempt, 0.5)
+                attempt = min(attempt + 1, 10)
+                logger.warning("Database unavailable, retrying batch", delay=delay)
+                await asyncio.sleep(delay)
+
+        # Claims must be repeatable until commit, but upload requests are private.
+        for event in batch.get(EventType.MESSAGE, ()):
+            if event.metadata:
+                event.metadata.pop(ATTACHMENT_IDS_KEY, None)
 
         # Push events to Redis streams.
         #
@@ -88,31 +118,22 @@ class EventDispatcher:
             # only: clients pick them up on their next fetch or on reconnect.
             logger.exception("Failed to publish batch to Redis", events=len(all_events))
 
-    async def _persist_group(
-        self,
-        session: AsyncSession,
-        batch: dict[str, list[Event]],
-        event_type: str,
-        events: List[Event],
-    ):
-        """Persist events of one type.
-
-        Deliberately lets exceptions propagate. It used to catch them and return
-        `False`, while the caller tested `isinstance(result, Exception)` — which
-        a `False` never satisfies, so the rollback path was unreachable and a
-        failed insert was followed by a commit and a publish.
-        """
-        if event_type == EventType.MESSAGE:
-            # Only what was stored goes on to be published
-            batch[event_type] = await self.message_event_dispatcher.dispatch_events(
-                session, events
-            )
-
     async def send_events_to_clients(self, events: List[Event]):
 
         # Group by user_id
         groups = defaultdict(list)  # user_id -> list[event_json]
+        refreshed = set()
         for event in events:
+            if (event.metadata or {}).get(CHANNELS_CHANGED_FLAG):
+                user_id = event.target_id
+                if user_id not in refreshed:
+                    try:
+                        await self.websocket_manager.refresh_user_channels(user_id)
+                    except Exception:
+                        # The periodic membership recheck reconciles missed changes.
+                        logger.exception("Channel refresh failed", user_id=user_id)
+                    else:
+                        refreshed.add(user_id)
             user_ids = self._resolve_recipients(event)
             if not user_ids:
                 logger.debug("No recipients on this gateway", event_id=event.event_id)
@@ -134,8 +155,6 @@ class EventDispatcher:
                 continue
             for user_id in user_ids:
                 groups[user_id].append(event_text)
-
-        await self._apply_side_effects(events)
 
         tasks = []
         for user_id in groups:
@@ -171,18 +190,6 @@ class EventDispatcher:
         return list(
             self.websocket_manager.user_mapping.get_channel_user_ids(event.channel_id)
         )
-
-    async def _apply_side_effects(self, events: List[Event]):
-        """Some events change what this gateway needs to know before it can
-        deliver the next message — a user who just joined a channel is not in
-        this instance's mapping yet."""
-        changed_user_ids = {
-            event.target_id
-            for event in events
-            if (event.metadata or {}).get(CHANNELS_CHANGED_FLAG)
-        }
-        for user_id in changed_user_ids:
-            await self.websocket_manager.refresh_user_channels(user_id)
 
 
 event_dispatcher = EventDispatcher()

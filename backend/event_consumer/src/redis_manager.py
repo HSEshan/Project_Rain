@@ -4,6 +4,7 @@ from typing import List
 import structlog
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
+from redis.exceptions import ResponseError
 from src.config import config
 
 logger = structlog.get_logger(__name__)
@@ -80,7 +81,18 @@ class RedisManager:
         logger.info("Consumer unregistered", consumer_id=consumer_id)
 
     async def send_heartbeat(self, consumer_id: str, ttl: int = config.heartbeat_ttl):
-        await self.redis.set(RediKeys.heartbeat(consumer_id), "alive", ex=ttl)
+        pipe = self.redis.pipeline(transaction=True)
+        pipe.sadd(RediKeys.event_consumers(), consumer_id)
+        pipe.set(RediKeys.heartbeat(consumer_id), "alive", ex=ttl)
+        await pipe.execute()
+
+    async def restore_group(self, stream_name: str, group: str):
+        # Lost offsets mean retained entries can replay, including prior ACKs.
+        try:
+            await self.redis.xgroup_create(stream_name, group, id="0-0", mkstream=True)
+        except ResponseError as exc:
+            if not str(exc).startswith("BUSYGROUP"):
+                raise
 
     async def fetch_leased_shards(self, consumer_id: str) -> List[str]:
         leases = await self.redis.hgetall(RediKeys.leases())

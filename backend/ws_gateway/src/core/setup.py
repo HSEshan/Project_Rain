@@ -1,9 +1,10 @@
 import asyncio
+import signal
 import time
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 from sqlalchemy import text
 from src.api.router import router as websocket_router
 from src.core.capacity import (
@@ -114,60 +115,117 @@ async def recheck_loop(interval: float = MEMBERSHIP_RECHECK_INTERVAL_SECONDS) ->
             )
 
 
+async def watch_grpc_server(server, heartbeat, redis_manager, endpoint):
+    try:
+        await server.wait_for_termination()
+    except asyncio.CancelledError:
+        if not websocket_manager.delivery_available:
+            raise
+        logger.error("gRPC server wait cancelled unexpectedly")
+    except Exception:
+        logger.exception("gRPC server failed")
+    else:
+        if not websocket_manager.delivery_available:
+            return  # Normal shutdown.
+        logger.error("gRPC server terminated unexpectedly")
+
+    websocket_manager.delivery_available = False
+    heartbeat.cancel()
+    await asyncio.gather(heartbeat, return_exceptions=True)
+    try:
+        await redis_manager.delete_gateway_heartbeat(endpoint)
+    except Exception:
+        logger.exception("Could not remove the failed gateway heartbeat")
+    # Clients reconnect, to another gateway or to this one once it is back.
+    await asyncio.gather(
+        *(
+            socket.close(code=1013)
+            for sockets in websocket_manager.clients.values()
+            for socket in sockets
+        ),
+        return_exceptions=True,
+    )
+    # Nothing restarts a container for being unhealthy, only for exiting. Uvicorn
+    # takes this as a normal stop, so accepted messages are still drained.
+    signal.raise_signal(signal.SIGTERM)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     redis_manager = RedisManager()
     await redis_manager.connect(
         settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB
     )
-    websocket_manager.set_redis_manager(redis_manager)
-    server_task = asyncio.create_task(serve_grpc_server(settings.GRPC_PORT))
-    # Say out loud what this instance thinks other services should reach it on.
-    # It is the first thing to check when a replica's events go missing.
-    logger.info(
-        "Advertising gRPC endpoint",
-        endpoint=settings.GRPC_ENDPOINT,
-        explicit=bool(settings.GRPC_ADVERTISE_HOST),
-    )
-    websocket_manager.set_grpc_endpoint(settings.GRPC_ENDPOINT)
-    configure_fd_limits(asyncio.get_running_loop())
-    # Written once before accepting anything, so no socket is ever routed to an
-    # endpoint the consumer could mistake for a dead one.
-    await redis_manager.set_gateway_heartbeat(
-        settings.GRPC_ENDPOINT, HEARTBEAT_TTL_SECONDS
-    )
-    heartbeat_task = asyncio.create_task(
-        heartbeat_loop(redis_manager, settings.GRPC_ENDPOINT)
-    )
-    reassert_task = asyncio.create_task(reassert_loop())
-    recheck_task = asyncio.create_task(recheck_loop())
-    event_queue.set_event_dispatcher(event_dispatcher)
-    event_dispatcher.set_redis_manager(redis_manager)
-    event_dispatcher.set_websocket_manager(websocket_manager)
-    await event_queue.start_batch_processor()
+    tasks = []
+    server = None
+    websocket_manager.delivery_available = False
     try:
-        async with engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
-    except Exception as e:
-        logger.error(f"Failed to connect to database: {e}")
-        raise e
+        websocket_manager.set_redis_manager(redis_manager)
+        endpoint = settings.GRPC_ENDPOINT
+        server = await serve_grpc_server(settings.GRPC_PORT)
+        # Say out loud what this instance thinks other services should reach it on.
+        # It is the first thing to check when a replica's events go missing.
+        logger.info(
+            "Advertising gRPC endpoint",
+            endpoint=endpoint,
+            explicit=bool(settings.GRPC_ADVERTISE_HOST),
+        )
+        websocket_manager.set_grpc_endpoint(endpoint)
+        configure_fd_limits(asyncio.get_running_loop())
+        # Written once before accepting anything, so no socket is ever routed to an
+        # endpoint the consumer could mistake for a dead one.
+        await redis_manager.set_gateway_heartbeat(
+            endpoint, HEARTBEAT_TTL_SECONDS
+        )
+        websocket_manager.delivery_available = True
+        heartbeat = asyncio.create_task(heartbeat_loop(redis_manager, endpoint))
+        tasks.append(heartbeat)
+        tasks.append(
+            asyncio.create_task(
+                watch_grpc_server(server, heartbeat, redis_manager, endpoint)
+            )
+        )
+        tasks.append(asyncio.create_task(reassert_loop()))
+        tasks.append(asyncio.create_task(recheck_loop()))
+        event_queue.set_event_dispatcher(event_dispatcher)
+        event_dispatcher.set_redis_manager(redis_manager)
+        event_dispatcher.set_websocket_manager(websocket_manager)
+        await event_queue.start_batch_processor()
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        except Exception as e:
+            logger.error(f"Failed to connect to database: {e}")
+            raise e
 
-    yield
-
-    # Both stopped, and waited for, before the heartbeat is deleted: a beat
-    # still in flight could otherwise land after the DELETE and advertise a
-    # gateway that is going away for another TTL.
-    await stop_tasks(heartbeat_task, reassert_task, recheck_task)
-    try:
-        # Sockets have closed by now, and each close removed its user's routes.
-        # Dropping the heartbeat as well means that if anything was left
-        # behind, the first failed delivery to it prunes it at once rather than
-        # after the TTL.
-        await redis_manager.delete_gateway_heartbeat(settings.GRPC_ENDPOINT)
-    except Exception:
-        logger.exception("Could not remove the gateway heartbeat on shutdown")
-    server_task.cancel()
-    await redis_manager.disconnect()
+        if not websocket_manager.delivery_available:
+            raise RuntimeError("gRPC server stopped during startup")
+        yield
+    finally:
+        websocket_manager.delivery_available = False
+        # ASGI has stopped reading sockets. Keep Redis up through the drain.
+        deadline = asyncio.get_running_loop().time() + 8
+        try:
+            async with asyncio.timeout_at(deadline):
+                if server is not None:
+                    try:
+                        await asyncio.gather(
+                            server.stop(None), event_queue.stop_batch_processor()
+                        )
+                    finally:
+                        await stop_tasks(*tasks)
+                    try:
+                        await redis_manager.delete_gateway_heartbeat(endpoint)
+                    except Exception:
+                        logger.exception("Could not remove the gateway heartbeat on shutdown")
+        except TimeoutError:
+            logger.error("Gateway shutdown timed out")
+        finally:
+            try:
+                async with asyncio.timeout_at(min(deadline, asyncio.get_running_loop().time() + 1)):
+                    await redis_manager.disconnect()
+            except TimeoutError:
+                logger.error("Redis disconnect timed out")
 
 
 def configure_fd_limits(loop: asyncio.AbstractEventLoop) -> int | None:
@@ -213,6 +271,8 @@ health_router = APIRouter(tags=["health"])
 
 @health_router.get("/health")
 async def health_check():
+    if not websocket_manager.delivery_available:
+        raise HTTPException(status_code=503, detail="Delivery unavailable")
     return {"status": "ok"}
 
 

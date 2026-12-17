@@ -12,6 +12,10 @@ key and deletes the old one, so the edge can cache every object forever
 (`immutable`) and a browser can never be served a stale image under a new name.
 """
 
+# Gallery positions start at zero. Reserve -1 so a crash after unlinking
+# cannot leave a missing file available for a message to claim.
+PENDING_DELETE = -1
+
 MEDIA_URL_PREFIX = "/media"
 
 

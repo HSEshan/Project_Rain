@@ -244,6 +244,9 @@ class Recorder:
     async def close_rooms(self, rooms):
         self.closed_rooms.extend(rooms)
 
+    async def delete(self, key):
+        self.deleted_keys.append(key)
+
     async def delete_quietly(self, keys):
         self.deleted_keys.extend(k for k in keys if k)
 
@@ -256,7 +259,7 @@ def side_effects(monkeypatch) -> Recorder:
     """Every after-commit side effect, recorded instead of performed."""
     from src.channel import service as channel_service
     from src.guild import service as guild_service
-    from src.message import service as message_service
+    from src.media import service as media_service
     from src.realtime.publisher import realtime_publisher
 
     recorder = Recorder()
@@ -268,8 +271,8 @@ def side_effects(monkeypatch) -> Recorder:
     for module in (guild_service, channel_service):
         monkeypatch.setattr(module, "remove_from_rooms", recorder.remove_from_rooms)
         monkeypatch.setattr(module, "close_rooms", recorder.close_rooms)
-    for module in (guild_service, message_service):
-        monkeypatch.setattr(module, "delete_quietly", recorder.delete_quietly)
+    monkeypatch.setattr(guild_service, "delete_quietly", recorder.delete_quietly)
+    monkeypatch.setattr(media_service, "get_storage", lambda: recorder)
     return recorder
 
 

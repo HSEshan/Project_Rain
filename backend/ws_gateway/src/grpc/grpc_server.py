@@ -22,8 +22,13 @@ class EventService(event_pb2_grpc.EventServiceServicer):
         # Not the events themselves: formatting a protobuf batch to a string
         # cost more than delivering it, and ran even with debug logging off.
         logger.debug("Received events", count=len(events))
-        events = [EventCodec.to_pydantic(event) for event in events]
-        await event_dispatcher.send_events_to_clients(events)
+        valid = []
+        for index, event in enumerate(events):
+            try:
+                valid.append(EventCodec.to_pydantic(event))
+            except (ValueError, TypeError, RecursionError):
+                logger.warning("Malformed gateway event", index=index)
+        await event_dispatcher.send_events_to_clients(valid)
         return event_pb2.Ack(success=True, message="Delivered")
 
 
@@ -31,10 +36,11 @@ async def serve_grpc_server(port: int):
     try:
         server = aio.server()
         event_pb2_grpc.add_EventServiceServicer_to_server(EventService(), server)
-        server.add_insecure_port(f"[::]:{port}")
+        if not server.add_insecure_port(f"[::]:{port}"):
+            raise RuntimeError(f"Could not bind gRPC port {port}")
         await server.start()
         logger.info(f"Async gRPC server running on port {port}")
-        await server.wait_for_termination()
+        return server
     except Exception as e:
         logger.critical(f"Error starting gRPC server: {e}")
         raise e

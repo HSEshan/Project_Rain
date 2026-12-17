@@ -1,11 +1,13 @@
 from typing import List
 
 import structlog
-from libs.db import Attachment, ChannelMember, Message, allocate_seqs
+from asyncpg import InternalClientError
+from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs
 from libs.event.schema import CHANGE_SEQ_KEY, SEQ_KEY, Event
-from libs.media import media_url
+from libs.media import PENDING_DELETE, media_url
 from sqlalchemy import insert, select, update
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, DisconnectionError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger()
@@ -18,7 +20,51 @@ ATTACHMENT_IDS_KEY = "attachment_ids"
 ATTACHMENTS_KEY = "attachments"
 
 
+def connection_failed(exc: Exception) -> bool:
+    # InternalClientError is the pool's ping meeting a connection that the server
+    # dropped halfway through a reply. SQLAlchemy lets it through unwrapped.
+    if isinstance(
+        exc, (OSError, DisconnectionError, PoolTimeout, InternalClientError)
+    ):
+        return True
+    if isinstance(exc, DBAPIError) and exc.connection_invalidated:
+        return True
+    original = getattr(exc, "orig", exc)
+    code = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+    if code:
+        return code.startswith("08") or code in (
+            "53300",  # too many connections
+            "57P01",  # shutting down
+            "57P02",
+            "57P03",  # starting up
+        )
+    return isinstance(exc, OperationalError) or isinstance(original, OSError)
+
+
 class MessageEventDispatcher:
+
+    async def committed(self, session: AsyncSession, events: List[Event]) -> List[Event]:
+        # Wait for an ambiguous COMMIT on the allocator's locks. A separate
+        # READ COMMITTED statement then sees its outcome, even if it was slow.
+        await session.execute(
+            select(Channel.id)
+            .where(Channel.id.in_({e.channel_id for e in events}))
+            .order_by(Channel.id)
+            .with_for_update()
+        )
+        rows = await session.execute(
+            select(Message.id, Message.seq, Message.change_seq).where(
+                Message.id.in_([e.event_id for e in events])
+            )
+        )
+        stored = {str(key): (seq, change) for key, seq, change in rows}
+        recovered = []
+        for event in events:
+            if str(event.event_id) in stored:
+                seq, change = stored[str(event.event_id)]
+                event.metadata.update({SEQ_KEY: seq, CHANGE_SEQ_KEY: change})
+                recovered.append(event)
+        return recovered
 
     async def authorized(
         self, session: AsyncSession, events: List[Event]
@@ -101,7 +147,9 @@ class MessageEventDispatcher:
             async with session.begin_nested():
                 await self._insert(session, events)
             return events
-        except DBAPIError:
+        except DBAPIError as exc:
+            if connection_failed(exc):
+                raise
             logger.warning("Batch insert failed, retrying per event", events=len(events))
 
         # Retried in channel order, the same order `allocate_seqs` locks in. Each
@@ -116,7 +164,9 @@ class MessageEventDispatcher:
                 async with session.begin_nested():
                     await self._insert(session, [event])
                 stored.add(id(event))
-            except DBAPIError:
+            except DBAPIError as exc:
+                if connection_failed(exc):
+                    raise
                 logger.warning("Dropped a message that could not be stored")
         return [event for event in events if id(event) in stored]
 
@@ -151,7 +201,7 @@ class MessageEventDispatcher:
         gets its own position, and the order the client listed them in is the
         order the gallery shows.
         """
-        requested = (event.metadata or {}).pop(ATTACHMENT_IDS_KEY, None) or []
+        requested = (event.metadata or {}).get(ATTACHMENT_IDS_KEY) or []
         if not requested:
             return
 
@@ -163,6 +213,7 @@ class MessageEventDispatcher:
                     Attachment.id == attachment_id,
                     Attachment.uploader_id == event.sender_id,
                     Attachment.message_id.is_(None),
+                    Attachment.position != PENDING_DELETE,
                 )
                 .values(message_id=event.event_id, position=position)
                 .returning(

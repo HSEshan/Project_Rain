@@ -18,7 +18,7 @@ from typing import Awaitable, Callable
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from src.media.service import SWEEP_BATCH, MediaService
+from src.media.service import MediaService
 from src.message.purge import purge_tombstones
 
 logger = structlog.get_logger()
@@ -38,11 +38,14 @@ async def sweep_orphaned_attachments(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> int:
     total = 0
+    after = None
     while True:
         async with sessionmaker() as db:
-            swept = await MediaService(db).sweep_orphans()
-        total += swept
-        if swept < SWEEP_BATCH:
+            service = MediaService(db)
+            total += await service.sweep_orphans(after)
+            # Advance past failures too. Retry them on the next hourly run.
+            after = service.next_after
+        if after is None:
             return total
 
 

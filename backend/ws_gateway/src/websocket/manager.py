@@ -1,6 +1,7 @@
 import asyncio
 import itertools
 from datetime import datetime, timezone
+from weakref import WeakValueDictionary
 
 import structlog
 from fastapi import WebSocket
@@ -61,11 +62,11 @@ class WebsocketManager:
         # await per Redis call, and a reload is exactly a disconnect and a
         # connect at the same moment: interleaved, the teardown removed routes
         # the new socket had just added and then deleted its user endpoint,
-        # leaving a connected client that silently received nothing. Never
-        # evicted: an entry is one small object per user who ever connected,
-        # and evicting one while a coroutine waits on it would hand the next
-        # caller a second, unrelated lock.
-        self._locks: dict[str, asyncio.Lock] = {}
+        # leaving a connected client that silently received nothing.
+        # Both async with and the reassert pass keep a strong reference
+        # while waiting and holding. Only idle locks can disappear.
+        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self.delivery_available = True
         # One reassert pass at a time. A pass holds several users' locks at
         # once (see `reassert_routes`); two passes taking them in different
         # orders could deadlock each other.
@@ -126,6 +127,9 @@ class WebsocketManager:
         before any Redis call, so if one of those raises the caller's
         `remove_client` still finds it and unregisters it.
         """
+        if not self.delivery_available:
+            await websocket.close(code=WS_1013_TRY_AGAIN_LATER)
+            return False
         await websocket.accept()
 
         # Before the rate limit: a full gateway should not spend a Redis call
@@ -144,6 +148,11 @@ class WebsocketManager:
             return False
 
         async with self._lock(current_user.id):
+            # Delivery may have stopped during admission or lock acquisition.
+            if not self.delivery_available:
+                self._admitted.discard(websocket)
+                await websocket.close(code=WS_1013_TRY_AGAIN_LATER)
+                return False
             held = len(self.clients.get(current_user.id, ()))
             if held >= self.max_sockets_per_user:
                 logger.warning(

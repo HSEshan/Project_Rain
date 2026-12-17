@@ -171,27 +171,274 @@ class Backpressure(QueueTest):
 
     async def test_the_buffer_never_grows_past_its_limit(self):
         await self.wedge()
-        for n in range(5):
+        for n in range(4):
             await self.queue.enqueue_event(message(n))
 
         with self.assertRaises(RuntimeError):
-            await self.queue.enqueue_event(message(5))
-        self.assertEqual(self.queue.batch_size, 5)
+            await self.queue.enqueue_event(message(4))
+        self.assertEqual(self.queue.batch_size, 4)
 
     async def test_a_waiting_producer_goes_through_once_it_drains(self):
         dispatcher = await self.wedge()
-        for n in range(5):
+        for n in range(4):
             await self.queue.enqueue_event(message(n))
 
-        waiting = asyncio.create_task(self.queue.enqueue_event(message(5)))
+        waiting = asyncio.create_task(self.queue.enqueue_event(message(4)))
         await asyncio.sleep(0.05)
         self.assertFalse(waiting.done(), "a full buffer must make the producer wait")
 
         dispatcher.gate.set()
         await asyncio.wait_for(waiting, timeout=1)
-        await self.drain(dispatcher, 7)
+        await self.drain(dispatcher, 6)
 
-        self.assertEqual(sorted(dispatcher.dispatched, key=int), [str(n) for n in range(-1, 6)])
+        self.assertEqual(sorted(dispatcher.dispatched, key=int), [str(n) for n in range(-1, 5)])
+
+
+class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.queue = EventQueue()
+        self.dispatcher = RecordingDispatcher()
+        self.queue.set_event_dispatcher(self.dispatcher)
+        await self.queue.start_batch_processor()
+        self.addAsyncCleanup(self.queue.stop_batch_processor)
+
+    async def test_pending(self):
+        await self.queue.enqueue_event(message(1))
+        await self.queue.stop_batch_processor()
+        self.assertEqual(self.dispatcher.dispatched, ["1"])
+
+    async def block(self):
+        self.dispatcher.gate = asyncio.Event()
+        await self.queue.enqueue_event(message(1))
+        async with asyncio.timeout(1):
+            while not self.dispatcher.in_flight:
+                await asyncio.sleep(0.001)
+        await self.queue.enqueue_event(message(2))
+
+    async def test_in_flight(self):
+        await self.block()
+        asyncio.get_running_loop().call_later(0.02, self.dispatcher.gate.set)
+        await self.queue.stop_batch_processor()
+        self.assertEqual(self.dispatcher.dispatched, ["1", "2"])
+
+    async def test_deadline(self):
+        await self.block()
+        with mock.patch.object(event_queue_module, "DRAIN_SECONDS", 0.02, create=True), \
+                mock.patch.object(event_queue_module, "logger") as log:
+            await asyncio.wait_for(self.queue.stop_batch_processor(), 0.5)
+            log.error.assert_called_once_with(mock.ANY, events=2)
+
+    async def exercise_retry(self, lost_reply):
+        from libs.event.schema import SEQ_KEY
+        from src.event.event_dispatcher import EventDispatcher
+
+        dispatcher = EventDispatcher()
+        dispatcher.redis_manager = mock.AsyncMock()
+        self.queue.set_event_dispatcher(dispatcher)
+        first, second, newer = message(1), message(2), message(3)
+        stored = {}
+        attempts = 0
+        published = []
+        done = asyncio.Event()
+
+        async def publish(events):
+            published.extend((e.text, e.metadata[SEQ_KEY]) for e in events)
+            if newer in events:
+                done.set()
+
+        dispatcher.redis_manager.batch_push_events_to_streams.side_effect = publish
+
+        def session_factory():
+            nonlocal attempts
+            attempts += 1
+            session = mock.AsyncMock()
+            session.__aenter__.return_value = session
+            pending = []
+
+            async def execute(query):
+                return [(key, seq, seq) for key, seq in stored.items()]
+
+            async def commit():
+                if attempts == 1:
+                    await self.queue.enqueue_event(newer)
+                if lost_reply or attempts > 2:
+                    for event in pending:
+                        self.assertNotIn(str(event.event_id), stored)
+                        stored[str(event.event_id)] = event.metadata[SEQ_KEY]
+                        if attempts == 1:
+                            event.metadata[SEQ_KEY] = -1
+                if attempts == 1 or (attempts == 2 and not lost_reply):
+                    raise ConnectionError()
+
+            session.execute.side_effect = execute
+            session.commit.side_effect = commit
+            session.pending = pending
+            return session
+
+        async def persist(session, events):
+            for event in events:
+                event.metadata = {SEQ_KEY: len(stored) + len(session.pending) + 1}
+                session.pending.append(event)
+            return events
+
+        dispatcher.session_factory = session_factory
+        dispatcher.message_event_dispatcher.authorized = mock.AsyncMock(
+            side_effect=lambda session, events: events
+        )
+        dispatcher.message_event_dispatcher.dispatch_events = persist
+        await self.queue.enqueue_event(first)
+        await self.queue.enqueue_event(second)
+        await asyncio.wait_for(done.wait(), 2)
+        self.assertEqual(published, [("1", 1), ("2", 2), ("3", 3)])
+        self.assertEqual(len(stored), 3)
+        if not lost_reply:
+            self.assertEqual(attempts, 4)
+
+    async def test_lost_reply(self):
+        await self.exercise_retry(True)
+
+    async def test_third_attempt(self):
+        await self.exercise_retry(False)
+
+    async def test_a_half_dead_pooled_connection_is_retried(self):
+        # Seen in an outage test: the pre-ping of a connection that Postgres had
+        # dropped mid-reply raised this, and the batch was given up on.
+        from asyncpg import InternalClientError
+        from src.message.dispatcher import connection_failed
+
+        self.assertTrue(connection_failed(InternalClientError("cannot switch to state 15")))
+        self.assertFalse(connection_failed(RuntimeError("a bug")))
+
+    async def retry_until_given_up(self, budget):
+        """Dispatch against a database that always refuses; return the tries."""
+        from src.event import event_dispatcher as module
+
+        dispatcher = module.EventDispatcher()
+        dispatcher.redis_manager = mock.AsyncMock()
+        tries = 0
+
+        def refuse():
+            nonlocal tries
+            tries += 1
+            raise ConnectionRefusedError()
+
+        dispatcher.session_factory = refuse
+        real_sleep = asyncio.sleep
+        with mock.patch.object(module, "DB_RETRY_SECONDS", budget), \
+                mock.patch.object(module, "logger") as log, \
+                mock.patch.object(
+                    module.asyncio, "sleep", side_effect=lambda _: real_sleep(0.005)
+                ):
+            await asyncio.wait_for(
+                dispatcher.dispatch_events({EventType.MESSAGE: [message(1)]}), 5
+            )
+        log.exception.assert_called_once()
+        dispatcher.redis_manager.batch_push_events_to_streams.assert_not_awaited()
+        return tries
+
+    async def test_refused_connections_are_retried_for_the_whole_budget(self):
+        # Refusals come back at once, so five tries used to last about a second
+        self.assertGreater(await self.retry_until_given_up(0.3), 6)
+
+    async def test_retries_end_with_the_budget(self):
+        self.assertEqual(await self.retry_until_given_up(0), 1)
+
+    async def test_failed_grpc_start_never_advertises(self):
+        from src.core import setup
+
+        redis = mock.AsyncMock()
+        with mock.patch.multiple(
+            setup,
+            RedisManager=mock.Mock(return_value=redis),
+            websocket_manager=mock.Mock(),
+            serve_grpc_server=mock.AsyncMock(side_effect=OSError("bind")),
+            engine=mock.MagicMock(),
+            configure_fd_limits=mock.Mock(),
+            event_queue=mock.AsyncMock(),
+            event_dispatcher=mock.Mock(),
+        ):
+            with self.assertRaises(OSError):
+                async with setup.lifespan(None):
+                    self.fail("Started without gRPC")
+        redis.set_gateway_heartbeat.assert_not_awaited()
+        redis.disconnect.assert_awaited_once()
+
+    async def test_grpc_exit_withdraws_readiness_and_closes_sockets(self):
+        from src.core import setup
+        from src.websocket.manager import WebsocketManager
+
+        manager = WebsocketManager()
+        socket = mock.AsyncMock()
+        manager.clients["user"] = {socket}
+        redis = mock.AsyncMock()
+        server = mock.AsyncMock()
+        terminated = asyncio.Event()
+        server.wait_for_termination.side_effect = terminated.wait
+        closed = asyncio.Event()
+        socket.close.side_effect = lambda **kw: closed.set()
+        with mock.patch.multiple(
+            setup,
+            RedisManager=mock.Mock(return_value=redis),
+            websocket_manager=manager,
+            serve_grpc_server=mock.AsyncMock(return_value=server),
+            engine=mock.MagicMock(),
+            configure_fd_limits=mock.Mock(),
+            event_queue=mock.AsyncMock(),
+            event_dispatcher=mock.Mock(),
+            logger=mock.Mock(),
+            signal=mock.Mock(),
+        ):
+            async with setup.lifespan(None):
+                self.assertEqual(await setup.health_check(), {"status": "ok"})
+                terminated.set()
+                await asyncio.wait_for(closed.wait(), 1)
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                # Docker restarts a container that exits, not an unhealthy one
+                setup.signal.raise_signal.assert_called_once_with(setup.signal.SIGTERM)
+                setup.logger.error.assert_called_once()
+                redis.delete_gateway_heartbeat.assert_awaited_once()
+                with self.assertRaises(setup.HTTPException) as error:
+                    await setup.health_check()
+                self.assertEqual(error.exception.status_code, 503)
+                new = mock.AsyncMock()
+                self.assertFalse(await manager.add_client(None, new))
+                new.accept.assert_not_awaited()
+                new.close.assert_awaited_once()
+            server.stop.assert_awaited_once()
+            server.wait_for_termination.assert_awaited_once()
+
+    async def test_failed_probe_cleans_up_before_disconnect(self):
+        from src.core import setup
+
+        redis = mock.AsyncMock()
+        engine = mock.MagicMock()
+        engine.connect.return_value.__aenter__.side_effect = ConnectionError()
+        queue = EventQueue()
+        stopped = []
+
+        async def disconnect():
+            stopped.append(queue._batch_task is None)
+
+        redis.disconnect.side_effect = disconnect
+        with mock.patch.multiple(
+            setup,
+            engine=engine,
+            RedisManager=mock.Mock(return_value=redis),
+            event_queue=queue,
+            event_dispatcher=mock.Mock(),
+            websocket_manager=mock.Mock(),
+            configure_fd_limits=mock.Mock(),
+            serve_grpc_server=mock.AsyncMock(),
+            stop_tasks=mock.AsyncMock(wraps=setup.stop_tasks),
+        ):
+            with self.assertRaises(ConnectionError):
+                async with setup.lifespan(None):
+                    self.fail("Probe must fail before accepting sockets")
+            tasks = setup.stop_tasks.await_args.args
+            self.assertEqual(len(tasks), 4)
+            self.assertTrue(all(task.done() for task in tasks))
+            self.assertEqual(stopped, [True])
 
 
 if __name__ == "__main__":
