@@ -1,6 +1,7 @@
 from typing import List
 
 import structlog
+from asyncpg import InternalClientError
 from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs
 from libs.event.schema import CHANGE_SEQ_KEY, SEQ_KEY, Event
 from libs.media import PENDING_DELETE, media_url
@@ -20,7 +21,11 @@ ATTACHMENTS_KEY = "attachments"
 
 
 def connection_failed(exc: Exception) -> bool:
-    if isinstance(exc, (OSError, DisconnectionError, PoolTimeout)):
+    # InternalClientError is the pool's ping meeting a connection that the server
+    # dropped halfway through a reply. SQLAlchemy lets it through unwrapped.
+    if isinstance(
+        exc, (OSError, DisconnectionError, PoolTimeout, InternalClientError)
+    ):
         return True
     if isinstance(exc, DBAPIError) and exc.connection_invalidated:
         return True

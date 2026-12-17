@@ -300,6 +300,114 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_third_attempt(self):
         await self.exercise_retry(False)
 
+    async def test_a_half_dead_pooled_connection_is_retried(self):
+        # Seen in an outage test: the pre-ping of a connection that Postgres had
+        # dropped mid-reply raised this, and the batch was given up on.
+        from asyncpg import InternalClientError
+        from src.message.dispatcher import connection_failed
+
+        self.assertTrue(connection_failed(InternalClientError("cannot switch to state 15")))
+        self.assertFalse(connection_failed(RuntimeError("a bug")))
+
+    async def retry_until_given_up(self, budget):
+        """Dispatch against a database that always refuses; return the tries."""
+        from src.event import event_dispatcher as module
+
+        dispatcher = module.EventDispatcher()
+        dispatcher.redis_manager = mock.AsyncMock()
+        tries = 0
+
+        def refuse():
+            nonlocal tries
+            tries += 1
+            raise ConnectionRefusedError()
+
+        dispatcher.session_factory = refuse
+        real_sleep = asyncio.sleep
+        with mock.patch.object(module, "DB_RETRY_SECONDS", budget), \
+                mock.patch.object(module, "logger") as log, \
+                mock.patch.object(
+                    module.asyncio, "sleep", side_effect=lambda _: real_sleep(0.005)
+                ):
+            await asyncio.wait_for(
+                dispatcher.dispatch_events({EventType.MESSAGE: [message(1)]}), 5
+            )
+        log.exception.assert_called_once()
+        dispatcher.redis_manager.batch_push_events_to_streams.assert_not_awaited()
+        return tries
+
+    async def test_refused_connections_are_retried_for_the_whole_budget(self):
+        # Refusals come back at once, so five tries used to last about a second
+        self.assertGreater(await self.retry_until_given_up(0.3), 6)
+
+    async def test_retries_end_with_the_budget(self):
+        self.assertEqual(await self.retry_until_given_up(0), 1)
+
+    async def test_failed_grpc_start_never_advertises(self):
+        from src.core import setup
+
+        redis = mock.AsyncMock()
+        with mock.patch.multiple(
+            setup,
+            RedisManager=mock.Mock(return_value=redis),
+            websocket_manager=mock.Mock(),
+            serve_grpc_server=mock.AsyncMock(side_effect=OSError("bind")),
+            engine=mock.MagicMock(),
+            configure_fd_limits=mock.Mock(),
+            event_queue=mock.AsyncMock(),
+            event_dispatcher=mock.Mock(),
+        ):
+            with self.assertRaises(OSError):
+                async with setup.lifespan(None):
+                    self.fail("Started without gRPC")
+        redis.set_gateway_heartbeat.assert_not_awaited()
+        redis.disconnect.assert_awaited_once()
+
+    async def test_grpc_exit_withdraws_readiness_and_closes_sockets(self):
+        from src.core import setup
+        from src.websocket.manager import WebsocketManager
+
+        manager = WebsocketManager()
+        socket = mock.AsyncMock()
+        manager.clients["user"] = {socket}
+        redis = mock.AsyncMock()
+        server = mock.AsyncMock()
+        terminated = asyncio.Event()
+        server.wait_for_termination.side_effect = terminated.wait
+        closed = asyncio.Event()
+        socket.close.side_effect = lambda **kw: closed.set()
+        with mock.patch.multiple(
+            setup,
+            RedisManager=mock.Mock(return_value=redis),
+            websocket_manager=manager,
+            serve_grpc_server=mock.AsyncMock(return_value=server),
+            engine=mock.MagicMock(),
+            configure_fd_limits=mock.Mock(),
+            event_queue=mock.AsyncMock(),
+            event_dispatcher=mock.Mock(),
+            logger=mock.Mock(),
+            signal=mock.Mock(),
+        ):
+            async with setup.lifespan(None):
+                self.assertEqual(await setup.health_check(), {"status": "ok"})
+                terminated.set()
+                await asyncio.wait_for(closed.wait(), 1)
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                # Docker restarts a container that exits, not an unhealthy one
+                setup.signal.raise_signal.assert_called_once_with(setup.signal.SIGTERM)
+                setup.logger.error.assert_called_once()
+                redis.delete_gateway_heartbeat.assert_awaited_once()
+                with self.assertRaises(setup.HTTPException) as error:
+                    await setup.health_check()
+                self.assertEqual(error.exception.status_code, 503)
+                new = mock.AsyncMock()
+                self.assertFalse(await manager.add_client(None, new))
+                new.accept.assert_not_awaited()
+                new.close.assert_awaited_once()
+            server.stop.assert_awaited_once()
+            server.wait_for_termination.assert_awaited_once()
+
     async def test_failed_probe_cleans_up_before_disconnect(self):
         from src.core import setup
 

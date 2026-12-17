@@ -155,15 +155,20 @@ class StreamWorker:
             if claimed:
                 # Redis's clock, not ours: the id's timestamp was written by it
                 now_ms = await self.redis_manager.server_time_ms()
-                fresh = [
-                    (message_id, data)
-                    for message_id, data in claimed
-                    if data
-                    and entry_event_type(data) in RECLAIM_DELIVERABLE
-                    and entry_age_ms(message_id, now_ms) <= RECLAIM_MAX_AGE_MS
-                ]
-                fresh_ids = {message_id for message_id, _ in fresh}
-                stale = [mid for mid, _ in claimed if mid not in fresh_ids]
+                fresh, stale = [], []
+                for message_id, data in claimed:
+                    if not data or entry_age_ms(message_id, now_ms) > RECLAIM_MAX_AGE_MS:
+                        stale.append(message_id)
+                        continue
+                    try:
+                        deliverable = entry_event_type(data) in RECLAIM_DELIVERABLE
+                    except UnicodeDecodeError:
+                        logger.warning("Malformed stream entry", stream_id=message_id)
+                        deliverable = False
+                    if deliverable:
+                        fresh.append((message_id, data))
+                    else:
+                        stale.append(message_id)
                 if stale:
                     await self.redis_manager.batch_ack_messages(
                         self.stream_name, self.consumer_group, stale
@@ -201,8 +206,14 @@ class StreamWorker:
 
             for message_id, message_data in messages:
                 message_ids.append(message_id)
-                decoded_data = {k.decode(): v.decode() for k, v in message_data.items()}
-                event = EventCodec.to_grpc(decoded_data)
+                try:
+                    decoded_data = {k.decode(): v.decode() for k, v in message_data.items()}
+                    event = EventCodec.to_grpc(decoded_data)
+                    # Validate metadata and addressing before looking up routes.
+                    EventCodec.to_pydantic(event)
+                except (KeyError, ValueError, TypeError, RecursionError):
+                    logger.warning("Malformed stream entry", stream_id=message_id)
+                    continue
                 endpoints = await self.grpc_endpoint_cache.get_cached_endpoints(
                     event.target_id, event.target_type
                 )

@@ -14,6 +14,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -90,6 +91,28 @@ class Reclaim(unittest.IsolatedAsyncioTestCase):
         redis, pool = FakeRedis(pages), FakePool()
         worker = StreamWorker(STREAM, "consumer-1", pool, FakeCache(), redis)
         return worker, redis, pool
+
+    async def test_malformed_neighbors_are_acked_without_logging_payloads(self):
+        missing = entry(11000)
+        del missing[1][b"text"]
+        invalid = entry(12000)
+        invalid[1][b"event_type"] = b"\xff"
+        broken = entry(13000)
+        broken[1][b"metadata"] = b"private"
+        expired = entry(120000)
+        expired[1][b"event_type"] = b"\xff"
+        page = [expired, entry(10000, "first"), missing, invalid, broken,
+                entry(14000, "last")]
+        worker, redis, pool = await self.worker([(b"0-0", page)])
+        with mock.patch.object(stream_worker, "logger") as log:
+            await worker._reclaim()
+        self.assertEqual(pool.sent, ["first", "last"])
+        self.assertCountEqual(redis.acked, [mid for mid, _ in page])
+        self.assertCountEqual(
+            [call for call in log.warning.call_args_list if "stream_id" in call.kwargs],
+            [mock.call("Malformed stream entry", stream_id=item[0])
+             for item in (missing, invalid, broken)],
+        )
 
     async def test_a_recent_stranded_entry_is_delivered_and_acked(self):
         fresh = entry(age_ms=15_000, text="late but fine")
