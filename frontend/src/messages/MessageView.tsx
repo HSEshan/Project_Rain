@@ -182,6 +182,7 @@ function MessageEditor({
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") onDone();
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
@@ -437,7 +438,6 @@ export function MessageView({
   const { getCurrentUser } = useAuth();
 
   const messages = getChannelMessages(channelId);
-  const ws = getWs();
   const currentUser = getCurrentUser();
 
   // Moderation only exists in a guild. A DM has no guild, so no standing, so
@@ -516,7 +516,7 @@ export function MessageView({
     const senderIds = [...new Set(messages.map((m) => m.sender_id))];
     if (senderIds.length > 0) fetchUsers(senderIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length, fetchUsers]);
+  }, [channelId, messages.length, fetchUsers]);
 
   // Keyed on the newest message, not the count: an older page arriving at the
   // top changes the count, and must not throw the reader to the bottom.
@@ -625,7 +625,8 @@ export function MessageView({
   const sendMessage = () => {
     const text = draft.trim();
     if (!canSend) return;
-    if (!ws) {
+    const ws = getWs();
+    if (ws?.readyState !== WebSocket.OPEN) {
       setSendError("Not connected. Reconnecting, your message was not sent.");
       return;
     }
@@ -675,6 +676,7 @@ export function MessageView({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       sendMessage();

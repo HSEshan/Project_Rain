@@ -6,6 +6,7 @@ import structlog
 from libs.event.codec import EventCodec
 from libs.event.event_pb2 import EventBatch as ProtobufEventBatch
 from libs.event.schema import TargetType
+from redis.exceptions import ResponseError
 from src.config import config
 from src.grpc_connection_pool import GrpcConnectionPool
 from src.grpc_endpoint_cache import GrpcEndpointCache
@@ -123,6 +124,17 @@ class StreamWorker:
                 else:
                     await asyncio.sleep(0.01)
             except Exception as e:
+                if isinstance(e, ResponseError) and str(e).startswith("NOGROUP"):
+                    try:
+                        await self.redis_manager.restore_group(
+                            self.stream_name, self.consumer_group
+                        )
+                    except Exception:
+                        logger.exception("Group recovery failed", stream_name=self.stream_name)
+                        await asyncio.sleep(1)
+                    else:
+                        logger.warning("Restored missing group", stream_name=self.stream_name)
+                    continue
                 logger.error(
                     "Error reading from stream", stream_name=self.stream_name, error=e
                 )
@@ -143,15 +155,20 @@ class StreamWorker:
             if claimed:
                 # Redis's clock, not ours: the id's timestamp was written by it
                 now_ms = await self.redis_manager.server_time_ms()
-                fresh = [
-                    (message_id, data)
-                    for message_id, data in claimed
-                    if data
-                    and entry_event_type(data) in RECLAIM_DELIVERABLE
-                    and entry_age_ms(message_id, now_ms) <= RECLAIM_MAX_AGE_MS
-                ]
-                fresh_ids = {message_id for message_id, _ in fresh}
-                stale = [mid for mid, _ in claimed if mid not in fresh_ids]
+                fresh, stale = [], []
+                for message_id, data in claimed:
+                    if not data or entry_age_ms(message_id, now_ms) > RECLAIM_MAX_AGE_MS:
+                        stale.append(message_id)
+                        continue
+                    try:
+                        deliverable = entry_event_type(data) in RECLAIM_DELIVERABLE
+                    except UnicodeDecodeError:
+                        logger.warning("Malformed stream entry", stream_id=message_id)
+                        deliverable = False
+                    if deliverable:
+                        fresh.append((message_id, data))
+                    else:
+                        stale.append(message_id)
                 if stale:
                     await self.redis_manager.batch_ack_messages(
                         self.stream_name, self.consumer_group, stale
@@ -189,8 +206,14 @@ class StreamWorker:
 
             for message_id, message_data in messages:
                 message_ids.append(message_id)
-                decoded_data = {k.decode(): v.decode() for k, v in message_data.items()}
-                event = EventCodec.to_grpc(decoded_data)
+                try:
+                    decoded_data = {k.decode(): v.decode() for k, v in message_data.items()}
+                    event = EventCodec.to_grpc(decoded_data)
+                    # Validate metadata and addressing before looking up routes.
+                    EventCodec.to_pydantic(event)
+                except (KeyError, ValueError, TypeError, RecursionError):
+                    logger.warning("Malformed stream entry", stream_id=message_id)
+                    continue
                 endpoints = await self.grpc_endpoint_cache.get_cached_endpoints(
                     event.target_id, event.target_type
                 )

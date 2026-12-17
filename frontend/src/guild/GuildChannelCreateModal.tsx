@@ -42,7 +42,8 @@ export default function GuildChannelCreateModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const name = nameRef.current?.value.trim();
+    const input = nameRef.current;
+    const name = input?.value.trim();
     if (!name || !channelModalGuildId) return;
 
     setIsLoading(true);
@@ -53,10 +54,12 @@ export default function GuildChannelCreateModal() {
         type,
       });
       addChannel(res.data);
+      if (nameRef.current !== input) return;
       const guildId = channelModalGuildId;
       handleClose();
       navigate(`/guild/${guildId}/channel/${res.data.id}`);
     } catch (err) {
+      if (nameRef.current !== input) return;
       setError(errorText(err, "Could not create that channel."));
       setIsLoading(false);
     }

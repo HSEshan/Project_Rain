@@ -54,5 +54,76 @@ class HeartbeatLoopTests(unittest.TestCase):
         self.assertEqual(manager.calls, 3)
 
 
+class RecoveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_heartbeat_transaction(self):
+        from src.redis_manager import RedisManager, RediKeys
+
+        manager = RedisManager()
+        manager.redis = mock.Mock(set=mock.AsyncMock())
+        pipe = manager.redis.pipeline.return_value
+        pipe.execute = mock.AsyncMock()
+        await manager.send_heartbeat("c", ttl=15)
+        manager.redis.pipeline.assert_called_once_with(transaction=True)
+        pipe.sadd.assert_called_once_with(RediKeys.event_consumers(), "c")
+        pipe.set.assert_called_once_with(RediKeys.heartbeat("c"), "alive", ex=15)
+        pipe.execute.assert_awaited_once()
+
+    async def test_missing_group(self):
+        from redis.exceptions import ResponseError
+        from src.redis_manager import RedisManager
+        from src.stream_worker import StreamWorker
+
+        for claim in (True, False):
+            manager = RedisManager()
+            manager.redis = mock.AsyncMock()
+            worker = StreamWorker("s", "c", None, None, manager)
+            missing = ResponseError("NOGROUP missing")
+            manager.redis.xautoclaim.side_effect = [missing if claim else ("0-0", [])]
+            if not claim:
+                manager.redis.xgroup_create.side_effect = ResponseError("BUSYGROUP exists")
+
+            async def read(**kwargs):
+                if not claim and manager.redis.xreadgroup.await_count == 1:
+                    raise missing
+                worker.running = False
+                return []
+
+            manager.redis.xreadgroup.side_effect = read
+            await asyncio.wait_for(worker._read_and_process_stream(), 1.5)
+            manager.redis.xgroup_create.assert_awaited_once_with(
+                "s", "grpc_group", id="0-0", mkstream=True
+            )
+
+    async def test_unregister_waits_for_last_heartbeat(self):
+        consumer = stream_consumer_module.RedisStreamConsumer("c")
+        manager = mock.AsyncMock()
+        consumer.set_redis_manager(manager)
+        consumer.connection_pool = mock.AsyncMock()
+        consumer.grpc_endpoint_cache = mock.AsyncMock()
+        started = asyncio.Event()
+        release = asyncio.Event()
+        order = []
+
+        async def heartbeat(*args, **kwargs):
+            started.set()
+            await release.wait()
+            order.append("beat")
+
+        async def unregister(*args):
+            order.append("remove")
+
+        manager.send_heartbeat.side_effect = heartbeat
+        manager.unregister_consumer.side_effect = unregister
+        beat = asyncio.create_task(consumer.heartbeat_loop())
+        await asyncio.wait_for(started.wait(), 1)
+        stop = asyncio.create_task(consumer.stop())
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.wait_for(stop, 1)
+        beat.cancel()
+        await asyncio.gather(beat, return_exceptions=True)
+        self.assertEqual(order, ["beat", "remove"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,18 +62,20 @@ export function useAttachmentDrafts(channelId: string) {
 
   const add = (files: File[]) => {
     setNotice("");
-    const room = MAX_ATTACHMENTS_PER_MESSAGE - draftsRef.current.length;
-    if (files.length > room) {
-      setNotice(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} images per message.`);
-    }
+    let room = MAX_ATTACHMENTS_PER_MESSAGE - draftsRef.current.length;
 
     const round = generation.current;
-    for (const file of files.slice(0, Math.max(room, 0))) {
+    for (const file of files) {
+      if (room <= 0) {
+        setNotice(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} images per message.`);
+        break;
+      }
       const refused = preflightError(file);
       if (refused) {
         setNotice(refused);
         continue;
       }
+      room -= 1;
       const localId = crypto.randomUUID();
       // Outside the updater, which React may run twice: each run would leak a URL
       const previewUrl = URL.createObjectURL(file);
