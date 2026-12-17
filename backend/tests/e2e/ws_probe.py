@@ -12,14 +12,40 @@ import urllib.request
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
+# The dev edge, where the browser loads the app from (CORS_ALLOWED_ORIGINS)
+ORIGIN = "http://localhost:8080"
 CHANNEL = ctx["channel_id"]
 TEXT = ctx["text"]
 
 
+def connect(user: dict, origin: str | None = ORIGIN):
+    """As a browser does: the access cookie goes with the upgrade, not the URL."""
+    return websockets.connect(
+        GATEWAY,
+        origin=origin,
+        additional_headers={"Cookie": f"token={user['token']}"},
+    )
+
+
+async def refused(origin: str | None) -> bool:
+    try:
+        async with connect(ctx["receiver"], origin):
+            return False
+    except websockets.InvalidStatus as e:
+        return e.response.status_code == 403
+
+
 async def main() -> int:
-    async with websockets.connect(GATEWAY + ctx["receiver"]["token"]) as receiver:
-        async with websockets.connect(GATEWAY + ctx["sender"]["token"]) as sender:
+    hijack_refused = await refused("https://evil.example") and await refused(None)
+    report("the cookie opens no socket for another site's page", hijack_refused)
+
+    # A tab loaded before the cookie was used. Goes with `?token=` (Phase 26 C1)
+    async with websockets.connect(f"{GATEWAY}?token={ctx['receiver']['token']}"):
+        report("a token in the query string still connects", True)
+
+    async with connect(ctx["receiver"]) as receiver:
+        async with connect(ctx["sender"]) as sender:
             # both sockets must be registered in redis before the send
             await asyncio.sleep(1)
             await sender.send(
@@ -61,7 +87,8 @@ async def main() -> int:
     )
     report("the event carries the stored sequence numbers", numbered, event)
 
-    return 0 if (delivered and persisted and same_id and numbered) else 1
+    ok = hijack_refused and delivered and persisted and same_id and numbered
+    return 0 if ok else 1
 
 
 def report(name: str, ok: bool, detail=None) -> None:

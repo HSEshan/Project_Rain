@@ -27,6 +27,8 @@ export class FakeWebSocket {
   }
 
   readonly url: string;
+  /** The access cookie the browser would have sent with the upgrade. */
+  readonly token: string | null;
   readyState: number = FakeWebSocket.CONNECTING;
   closeCalls = 0;
 
@@ -37,12 +39,8 @@ export class FakeWebSocket {
 
   constructor(url: string) {
     this.url = url;
+    this.token = document.cookie.match(/(?:^|; )token=([^;]*)/)?.[1] ?? null;
     FakeWebSocket.instances.push(this);
-  }
-
-  /** The `?token=` this socket was opened with. */
-  get token(): string | null {
-    return new URL(this.url).searchParams.get("token");
   }
 
   serverOpen(): void {

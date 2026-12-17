@@ -30,7 +30,8 @@ def load_checker():
 SHARDS = {"rest_api": 2, "ws_gateway": 2, "lease_manager": 2}
 
 
-def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk"):
+def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk",
+                     gateway_origin="https://app.example"):
     shards = SHARDS if shards is None else shards
     files = {
         "rest_api": [
@@ -44,6 +45,7 @@ def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk
             "REDIS_DB=0",
             "LIVEKIT_API_KEY=rainkey",
             f"LIVEKIT_API_SECRET={livekit_secret}",
+            "CORS_ALLOWED_ORIGINS=https://app.example",
         ],
         "ws_gateway": [
             "SECRET_KEY=s3cret",
@@ -54,6 +56,7 @@ def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk
             "REDIS_HOST=redis",
             "REDIS_PORT=6379",
             "REDIS_DB=0",
+            f"CORS_ALLOWED_ORIGINS={gateway_origin}",
         ],
         "event_consumer": ["REDIS_HOST=redis", "REDIS_PORT=6379", "REDIS_DB=0"],
         "lease_manager": ["REDIS_HOST=redis", "REDIS_PORT=6379", "REDIS_DB=0"],
@@ -102,6 +105,11 @@ class CheckConfig(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertTrue(any("disagree" in f for f in checker.FAILURES), output)
+
+    def test_different_browser_origins_fail(self):
+        code, output, checker = self.run_checker(gateway_origin="https://old.example")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("CORS_ALLOWED_ORIGINS" in f for f in checker.FAILURES), output)
 
     def test_a_missing_shard_count_in_rest_api_fails(self):
         code, output, checker = self.run_checker({"ws_gateway": 2, "lease_manager": 2})

@@ -39,8 +39,9 @@ param() {
 RAIN_LOG_GROUP="$(param config/log_group)"
 RAIN_MEDIA_BUCKET="$(param config/media_bucket)"
 RAIN_USE_RDS="$(param config/use_rds)"
+RAIN_APP_URL="$(param config/app_url)"
 ORIGIN_VERIFY_SECRET="$(param edge/origin_verify_secret)"
-export RAIN_MEDIA_BUCKET RAIN_USE_RDS
+export RAIN_MEDIA_BUCKET RAIN_USE_RDS RAIN_APP_URL
 
 if [ "$RAIN_USE_RDS" = "true" ]; then
   RAIN_DB_HOST="$(param db/host)"

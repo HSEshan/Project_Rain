@@ -3,7 +3,7 @@ import asyncio
 import structlog
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 from libs.rate_limit import hit
-from src.auth.service import get_current_user_ws
+from src.auth.service import access_token_from, get_current_user_ws
 from src.core.config import settings
 from src.event.event_queue import event_queue
 from src.message.ingest import (
@@ -20,8 +20,10 @@ router = APIRouter(tags=["websocket", "gateway"])
 
 
 @router.websocket("/")
-async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
-    current_user = await get_current_user_ws(token)
+async def websocket_endpoint(
+    websocket: WebSocket, token: str | None = Query(default=None)
+):
+    current_user = await get_current_user_ws(access_token_from(websocket, token))
 
     # Everything after authentication sits inside one try/finally, so however
     # the handler ends (a disconnect, a junk frame, an exception in

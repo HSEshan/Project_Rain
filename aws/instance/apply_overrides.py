@@ -1,10 +1,12 @@
 """Point generated env files at AWS. Runs on the instance, on every deploy.
 
 generate_env_files.py writes the VPS shape: local Postgres, local media, and
-it generates every secret. On AWS three things differ, and they are set here
+it generates every secret. On AWS four things differ, and they are set here
 rather than by a second generator, so the VPS and AWS stacks can never drift
 apart in anything else:
 
+- the app's own origin is the CloudFront (or custom) hostname, and ws_gateway
+  refuses a browser socket from any origin it does not list;
 - uploaded images go to S3 (STORAGE_BACKEND=s3 and the bucket);
 - with RDS, Postgres is a hostname and a password Terraform created;
 - LiveKit's webhook signs with the key rest_api verifies (livekit.yaml).
@@ -77,6 +79,11 @@ def main() -> None:
             "S3_REGION": env["AWS_REGION"],
         },
     )
+
+    for service in ("rest_api", "ws_gateway"):
+        set_values(
+            shared / f"{service}.env", {"CORS_ALLOWED_ORIGINS": env["RAIN_APP_URL"]}
+        )
 
     if env.get("RAIN_USE_RDS") == "true":
         credentials = {

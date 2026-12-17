@@ -3,7 +3,7 @@
 
 output "app_url" {
   description = "Where the app is."
-  value       = var.domain_name != "" ? "https://${var.domain_name}" : "https://${aws_cloudfront_distribution.main.domain_name}"
+  value       = local.app_url
 }
 
 output "cloudfront_domain" {
