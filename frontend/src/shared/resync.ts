@@ -19,7 +19,11 @@
  * thing to build first. See devnotes.md, Appendix D6.
  */
 
-type ResyncHandler = () => void;
+/**
+ * `snapshotApplied`: this connection began with a snapshot, so the stores it
+ * fills (`shared/snapshot.ts`) are already current and have nothing to fetch.
+ */
+type ResyncHandler = (snapshotApplied: boolean) => void;
 
 const handlers = new Set<ResyncHandler>();
 
@@ -33,10 +37,10 @@ export function onResync(handler: ResyncHandler): () => void {
  * Fired by `WebSocketProvider` when a connection is re-established, never on
  * the first connect: `AppInitializer` has just fetched everything.
  */
-export function emitResync(): void {
+export function emitResync(snapshotApplied = false): void {
   handlers.forEach((handler) => {
     try {
-      handler();
+      handler(snapshotApplied);
     } catch (error) {
       // One store failing to refetch must not stop the others
       console.error("Resync handler failed", error);

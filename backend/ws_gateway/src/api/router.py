@@ -13,6 +13,7 @@ from src.message.ingest import (
     rate_limited_frame,
 )
 from src.websocket.manager import seconds_until, websocket_manager
+from src.websocket.snapshot import ready_frame
 
 logger = structlog.get_logger()
 
@@ -35,9 +36,13 @@ async def websocket_endpoint(
     # socket that was never registered (the socket cap below).
     try:
         if not await websocket_manager.add_client(
-            current_user=current_user, websocket=websocket
+            current_user=current_user, websocket=websocket, hold=True
         ):
             return
+        websocket_manager.send_first(
+            websocket,
+            await ready_frame(current_user.id, websocket_manager.redis_manager.redis),
+        )
 
         while True:
             # The token is only checked on connect, so its `exp` is enforced

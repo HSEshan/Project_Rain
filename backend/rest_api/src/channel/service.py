@@ -7,6 +7,8 @@ from libs.db import (
     GuildMember,
     User,
 )
+from libs.db import conversations
+from libs.db.conversations import ReadState
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
@@ -20,7 +22,6 @@ from src.channel.schemas import (
     GroupDMUpdate,
     GuildChannelCreate,
     MarkRead,
-    ReadState,
 )
 from src.database.core import get_db
 from src.database.service import BaseService
@@ -163,10 +164,10 @@ class ChannelService(BaseService):
         return result
 
     async def get_user_channels(self, user: CurrentUser) -> list[Channel]:
-        return await ChannelRepository.get_user_channels(self.db, user.id)
+        return await conversations.get_user_channels(self.db, user.id)
 
     async def get_read_states(self, user: CurrentUser) -> list[ReadState]:
-        rows = await ChannelRepository.get_read_states(self.db, str(user.id))
+        rows = await conversations.get_read_states(self.db, str(user.id))
         return [ReadState(**row) for row in rows]
 
     async def mark_read(
@@ -196,7 +197,7 @@ class ChannelService(BaseService):
     async def get_channel_participants(
         self, user: CurrentUser, channel_ids: list[str]
     ) -> dict[str, list[str]]:
-        return await ChannelRepository.get_channel_participants(
+        return await conversations.get_channel_participants(
             self.db, user.id, channel_ids
         )
 

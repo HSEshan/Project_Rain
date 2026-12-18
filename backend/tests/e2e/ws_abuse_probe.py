@@ -141,8 +141,9 @@ async def main() -> int:
         async with websockets.connect(GATEWAY + mallory["token"], max_size=None) as big:
             await big.send(json.dumps({"event_type": "message", "text": "x" * 200_000}))
             try:
-                await asyncio.wait_for(big.recv(), timeout=5)
-                closed = False
+                async with asyncio.timeout(5):
+                    while True:  # `READY` comes before the close
+                        await big.recv()
             except websockets.ConnectionClosed:
                 closed = True
             except TimeoutError:

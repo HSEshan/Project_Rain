@@ -8,6 +8,11 @@ export enum EventType {
   VOICE_STATE = "voice_state",
   /** A message already in the channel was edited or deleted. */
   MESSAGE_UPDATE = "message_update",
+  /**
+   * The gateway's first frame, with the state to start from. Not an event: it
+   * has no sender or target, and never reaches `eventBus` (`shared/snapshot.ts`).
+   */
+  READY = "ready",
 }
 
 /** Values of `metadata.action`. Mirrors `EventAction` in libs. */

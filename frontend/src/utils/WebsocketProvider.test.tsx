@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   sessionIsOver: vi.fn(),
   emitResync: vi.fn(),
   emitSessionExpired: vi.fn(),
+  applySnapshot: vi.fn(),
+  snapshotUnavailable: vi.fn(),
 }));
 
 vi.mock("../auth/refresh", async (importOriginal) => ({
@@ -22,6 +24,12 @@ vi.mock("../auth/refresh", async (importOriginal) => ({
 }));
 
 vi.mock("../shared/resync", () => ({ emitResync: mocks.emitResync }));
+
+vi.mock("../shared/snapshot", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/snapshot")>()),
+  applySnapshot: mocks.applySnapshot,
+  snapshotUnavailable: mocks.snapshotUnavailable,
+}));
 
 vi.mock("../shared/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shared/session")>()),
@@ -130,6 +138,8 @@ beforeEach(() => {
   mocks.sessionIsOver.mockReset().mockReturnValue(false);
   mocks.emitResync.mockReset();
   mocks.emitSessionExpired.mockReset();
+  mocks.applySnapshot.mockReset();
+  mocks.snapshotUnavailable.mockReset();
 });
 
 afterEach(async () => {
@@ -611,5 +621,55 @@ describe("WebSocketProvider: disconnect and unmount", () => {
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
     expect(await delayUntilNextSocket()).toBeNull();
+  });
+});
+
+describe("WebSocketProvider: the READY frame", () => {
+  const ready = (snapshot: object | null) => ({ event_type: "ready", snapshot });
+
+  it("applies the snapshot before a reconnect resyncs, and says so", async () => {
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+    await delayUntilNextSocket();
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    mocks.emitResync.mockImplementation(() =>
+      expect(mocks.applySnapshot).toHaveBeenCalledTimes(1)
+    );
+    await fire(() => socket.serverMessage(ready({ channels: [] })));
+
+    expect(mocks.applySnapshot).toHaveBeenCalledWith({ channels: [] });
+    expect(mocks.emitResync).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("resyncs in full when the gateway had no snapshot", async () => {
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+    await delayUntilNextSocket();
+    mocks.snapshotUnavailable.mockReset();
+    await fire(() => FakeWebSocket.last().serverOpen());
+    await fire(() => FakeWebSocket.last().serverMessage(ready(null)));
+
+    expect(mocks.applySnapshot).not.toHaveBeenCalled();
+    expect(mocks.snapshotUnavailable).toHaveBeenCalledTimes(1);
+    expect(mocks.emitResync).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("says there is no snapshot when the socket is refused", async () => {
+    mount();
+    await fire(() => FakeWebSocket.last().serverClose(WS_TRY_AGAIN_LATER));
+    expect(mocks.snapshotUnavailable).toHaveBeenCalledTimes(1);
+  });
+
+  // Signing out disconnects; the next account must not get this one's state
+  it("ignores a snapshot from a socket it has let go of", async () => {
+    mount();
+    const old = FakeWebSocket.last();
+    await fire(() => old.serverOpen());
+    await fire(() => {
+      ctx!.disconnect();
+      old.serverMessage(ready({ channels: [] }));
+    });
+    expect(mocks.applySnapshot).not.toHaveBeenCalled();
   });
 });

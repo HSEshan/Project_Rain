@@ -8,6 +8,7 @@ import {
 import { ChannelType, DIRECT_CHANNEL_TYPES } from "./types";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "./resync";
+import { onSnapshot, watchForSnapshot } from "./snapshot";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 
 interface ChannelStore {
@@ -38,6 +39,9 @@ interface ChannelStore {
   refreshChannel: (channelId: string) => Promise<void>;
   reset: () => void;
 }
+
+const byId = (channels: Channel[]): Record<string, Channel> =>
+  Object.fromEntries(channels.map((channel) => [channel.id, channel]));
 
 export const useChannelStore = create<ChannelStore>((set, get) => ({
   channels: {},
@@ -90,15 +94,11 @@ export const useChannelStore = create<ChannelStore>((set, get) => ({
     })),
 
   fetchUserChannels: async () => {
+    const outdated = watchForSnapshot();
     try {
       const channels = await getUserChannels();
-      set({
-        channels: channels.reduce((acc, channel) => {
-          acc[channel.id] = channel;
-          return acc;
-        }, {} as Record<string, Channel>),
-        channelsStatus: "ready",
-      });
+      if (outdated()) return;
+      set({ channels: byId(channels), channelsStatus: "ready" });
     } catch (error) {
       console.error("Failed to fetch channels", error);
       // A list already on screen stays; only a first load becomes an error.
@@ -109,9 +109,11 @@ export const useChannelStore = create<ChannelStore>((set, get) => ({
     const DMChannels = get().getDMChannels();
     if (DMChannels.length === 0) return;
 
+    const outdated = watchForSnapshot();
     const participants = await getChannelParticipants(
       DMChannels.map((ch) => ch.id)
     );
+    if (outdated()) return;
 
     set({
       participants: {
@@ -167,7 +169,16 @@ eventBus.on(EventType.NOTIFICATION, async (event: EventPayload) => {
 
 // A membership change that happened while the socket was down arrives as
 // nothing at all, so the reconnect has to assume the worst and re-read.
-onResync(async () => {
+onResync(async (snapshotApplied) => {
+  if (snapshotApplied) return;
   await useChannelStore.getState().fetchUserChannels();
   await useChannelStore.getState().fetchDMChannelParticipants();
+});
+
+onSnapshot(({ channels, participants }) => {
+  useChannelStore.setState((state) => ({
+    channels: byId(channels),
+    participants: { ...state.participants, ...participants },
+    channelsStatus: "ready",
+  }));
 });

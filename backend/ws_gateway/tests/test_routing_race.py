@@ -33,6 +33,8 @@ CHANNELS = [f"channel-{n}" for n in range(8)]
 class FakeRedis:
     """Just the routing keys, held in memory. Every call yields first."""
 
+    redis = None  # the raw client, which only the limiter and snapshot use
+
     def __init__(self, channels):
         self.channels = list(channels)
         self.user_endpoints: dict[str, str] = {}

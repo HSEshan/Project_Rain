@@ -2,17 +2,16 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, status
+from libs.db.conversations import ChannelResponse, ReadState
 from src.auth.utils import user_dependency
 from src.channel.schemas import (
     ChannelMembers,
-    ChannelResponse,
     DMChannelCreate,
     GroupDMCreate,
     GroupDMMemberAdd,
     GroupDMUpdate,
     GuildChannelCreate,
     MarkRead,
-    ReadState,
 )
 from src.channel.service import ChannelService, get_channel_service
 from src.utils.ids import MAX_BULK_IDS, Id, PathId

@@ -471,6 +471,7 @@ def test_page_cursors_name_a_position_and_refuse_anything_else(side_effects):
 def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects):
     # Hard deletes did this by removing the row. A tombstone stays, so every
     # count over messages has to leave it out.
+    from libs.db import conversations
     from src.channel.repository import ChannelRepository
 
     async def scenario():
@@ -482,7 +483,7 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
 
             async def state():
                 async with w.session() as db:
-                    rows = await ChannelRepository.get_read_states(db, p["mem2"].id)
+                    rows = await conversations.get_read_states(db, p["mem2"].id)
                     # After "kept", the first message in the channel
                     count = await ChannelRepository.count_unread(db, p["mem2"].id, text, 1)
                 row = next(r for r in rows if r["channel_id"] == str(text))

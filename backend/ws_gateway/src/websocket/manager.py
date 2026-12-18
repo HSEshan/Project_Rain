@@ -54,10 +54,15 @@ _closing: set[asyncio.Task] = set()
 
 
 class SocketWriter:
-    """One FIFO per connection. Only a nonempty FIFO needs a task."""
+    """One FIFO per connection. Only a nonempty FIFO needs a task.
 
-    def __init__(self, socket: WebSocket):
+    A held writer queues without sending until `release`, which puts one frame
+    in front of everything queued so far.
+    """
+
+    def __init__(self, socket: WebSocket, held: bool = False):
         self.socket = socket
+        self.held = held
         self.pending: deque[tuple[float, str | dict]] = deque()
         self.task: asyncio.Task | None = None
         self.stopped = False
@@ -70,9 +75,22 @@ class SocketWriter:
             return False
         deadline = asyncio.get_running_loop().time() + FRAME_TIMEOUT_SECONDS
         self.pending.append((deadline, frame))
-        if self.task is None:
-            self.task = asyncio.create_task(self._drain())
+        self._start()
         return True
+
+    def release(self, first: str | dict) -> None:
+        if self.stopped or not self.held:
+            return
+        self.held = False
+        # The wait was ours, not a slow client's: every deadline starts now.
+        deadline = asyncio.get_running_loop().time() + FRAME_TIMEOUT_SECONDS
+        frames = [first, *(frame for _, frame in self.pending)]
+        self.pending = deque((deadline, frame) for frame in frames)
+        self._start()
+
+    def _start(self):
+        if self.task is None and not self.held:
+            self.task = asyncio.create_task(self._drain())
 
     async def _drain(self):
         try:
@@ -184,7 +202,7 @@ class WebsocketManager:
         logger.info("Redis manager set")
 
     async def add_client(
-        self, current_user: CurrentUser, websocket: WebSocket
+        self, current_user: CurrentUser, websocket: WebSocket, hold: bool = False
     ) -> bool:
         """
         Add a client to the service - set the user's gRPC endpoint, then add this endpoint to the user's channels
@@ -195,6 +213,8 @@ class WebsocketManager:
         `max_sockets_per_user` sockets here. The socket is registered
         before any Redis call, so if one of those raises the caller's
         `remove_client` still finds it and unregisters it.
+
+        With `hold`, events for this socket queue until `send_first`.
         """
         if not self.delivery_available:
             await websocket.close(code=WS_1013_TRY_AGAIN_LATER)
@@ -234,7 +254,7 @@ class WebsocketManager:
                     code=WS_1013_TRY_AGAIN_LATER, reason="Too many connections"
                 )
                 return False
-            await self._register(current_user, websocket)
+            await self._register(current_user, websocket, hold)
         return True
 
     def _admit(self, websocket: WebSocket) -> bool:
@@ -276,10 +296,12 @@ class WebsocketManager:
             )
         return decision.allowed
 
-    async def _register(self, current_user: CurrentUser, websocket: WebSocket):
+    async def _register(
+        self, current_user: CurrentUser, websocket: WebSocket, hold: bool = False
+    ):
         sockets = self.clients.setdefault(current_user.id, set())
         sockets.add(websocket)
-        self._writers[websocket] = SocketWriter(websocket)
+        self._writers[websocket] = SocketWriter(websocket, held=hold)
         self._stamp(current_user.id)
 
         await self.redis_manager.set_user_grpc_endpoint(
@@ -546,6 +568,12 @@ class WebsocketManager:
             # Cancelled or failed between flushes: never leave a user locked.
             while held:
                 held.pop().release()
+
+    def send_first(self, socket: WebSocket, frame: str | dict) -> None:
+        """Send `frame`, then whatever queued while the socket was held."""
+        writer = self._writers.get(socket)
+        if writer is not None:
+            writer.release(frame)
 
     def enqueue_frame(self, socket: WebSocket, frame: str | dict) -> bool:
         writer = self._writers.get(socket)
