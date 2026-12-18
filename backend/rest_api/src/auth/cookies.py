@@ -1,9 +1,9 @@
 """Where the refresh token lives in a browser, and why it lives there.
 
 **The access token and the refresh token are stored differently on purpose.**
-The access token sits in a cookie JavaScript can read, and has to: the
-websocket is opened as `/ws?token=...`, so the client needs the string in hand
-(`WebsocketProvider`). The refresh token has no such requirement — it is only
+The access token sits in a cookie JavaScript can read, and has to: REST calls
+send it as an `Authorization` header, so the client needs the string in hand
+(`apiClientBase`). The refresh token has no such requirement — it is only
 ever sent back to `/api/auth/refresh` and `/api/auth/logout` — so it is
 `httpOnly` and the page cannot read it at all. That is the whole reason for
 splitting a session across two tokens rather than one long-lived one: the

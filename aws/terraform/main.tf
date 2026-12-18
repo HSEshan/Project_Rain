@@ -23,4 +23,9 @@ locals {
   # S3 bucket names are global across every AWS account, so a random suffix
   # keeps two people running this repo from colliding.
   bucket_prefix = "${local.name}-${random_id.suffix.hex}"
+
+  # Where the app is, and so the one origin its sockets may come from
+  # (CORS_ALLOWED_ORIGINS, set by aws/instance/apply_overrides.py). Lowercase
+  # because browsers send it that way and the comparison is exact.
+  app_url = "https://${var.domain_name != "" ? lower(var.domain_name) : aws_cloudfront_distribution.main.domain_name}"
 }

@@ -130,6 +130,51 @@ async def reload(manager, old_socket, new_socket):
     )
 
 
+class SharedChannel(unittest.IsolatedAsyncioTestCase):
+    async def race(self, leave_during_repair):
+        removing, resume = asyncio.Event(), asyncio.Event()
+        repairing, finish = asyncio.Event(), asyncio.Event()
+
+        class PausedRedis(FakeRedis):
+            adds = 0
+
+            async def remove_grpc_endpoint_from_channel(self, channel, endpoint):
+                removing.set()
+                await resume.wait()
+                await super().remove_grpc_endpoint_from_channel(channel, endpoint)
+
+            async def add_grpc_endpoint_to_channel(self, channel, endpoint):
+                self.adds += 1
+                if self.adds == 3:
+                    repairing.set()
+                    await finish.wait()
+                await super().add_grpc_endpoint_to_channel(channel, endpoint)
+
+        redis = PausedRedis(["shared"])
+        manager = make_manager(redis)
+        other = user().model_copy(update={"id": "other"})
+        async with asyncio.timeout(2):
+            await manager.add_client(user(), FakeSocket())
+            leaving = asyncio.create_task(manager.remove_client(USER))
+            await removing.wait()
+            await manager.add_client(other, FakeSocket())
+            resume.set()
+            if leave_during_repair:
+                await repairing.wait()
+                await manager.remove_client(other.id)
+            finish.set()
+            await leaving
+        self.assertEqual(
+            redis.channel_endpoints, {} if leave_during_repair else {"shared": {ENDPOINT}}
+        )
+
+    async def test_join_during_last_removal(self):
+        await self.race(False)
+
+    async def test_joiner_leaves_during_repair(self):
+        await self.race(True)
+
+
 class Reload(unittest.IsolatedAsyncioTestCase):
     async def test_idle_locks_disappear_without_splitting_waiters(self):
         import gc

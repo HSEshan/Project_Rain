@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeWebSocket, fakeJwt } from "../test/fakeWebSocket";
 import { useWebSocket, WebSocketProvider } from "./WebsocketProvider";
 
-// What the provider can see of the session: `cookieToken` is the `token`
-// cookie `tokenStore.readToken` returns. `tokenNeedsRefresh` stays real, so
-// the tokens below are JWTs with real `exp` claims against the faked clock.
+// The access cookie is a real one (`setSession`): the browser sends it with the
+// upgrade, and `FakeWebSocket.token` records it as each socket opens.
+// `tokenNeedsRefresh` stays real too, so the tokens below are JWTs with real
+// `exp` claims against the faked clock.
 const mocks = vi.hoisted(() => ({
-  cookieToken: null as string | null,
   refreshSession: vi.fn(),
   sessionIsOver: vi.fn(),
   emitResync: vi.fn(),
@@ -19,11 +19,6 @@ vi.mock("../auth/refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../auth/refresh")>()),
   refreshSession: mocks.refreshSession,
   sessionIsOver: mocks.sessionIsOver,
-}));
-
-vi.mock("../auth/tokenStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../auth/tokenStore")>()),
-  readToken: () => mocks.cookieToken,
 }));
 
 vi.mock("../shared/resync", () => ({ emitResync: mocks.emitResync }));
@@ -52,8 +47,14 @@ const tree = () => (
 
 /** The `token` cookie, as a sign-in or renewal leaves it. */
 function setSession(token: string | null) {
-  mocks.cookieToken = token;
+  document.cookie = token ? `token=${token}; path=/` : "token=; path=/; max-age=0";
 }
+
+/** A renewal that succeeds: like the real one, it stores the cookie first. */
+const renewTo = (token: string) => async () => {
+  setSession(token);
+  return token;
+};
 
 function mount() {
   return render(tree());
@@ -142,10 +143,11 @@ afterEach(async () => {
 });
 
 describe("WebSocketProvider: connecting and backoff", () => {
-  it("opens one socket on mount with the session token", () => {
+  it("opens one socket on mount, with no token in its URL", () => {
     mount();
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(FakeWebSocket.last().url).toBe(`ws://${window.location.host}/ws?token=${T0}`);
+    expect(FakeWebSocket.last().url).toBe(`ws://${window.location.host}/ws`);
+    expect(FakeWebSocket.last().token).toBe(T0);
   });
 
   it("does not resync on the first connection", async () => {
@@ -245,7 +247,7 @@ describe("WebSocketProvider: connecting and backoff", () => {
 
 describe("WebSocketProvider: a refused token (1008)", () => {
   it("forces one renewal and reconnects at once with the renewed token", async () => {
-    mocks.refreshSession.mockResolvedValue(T1);
+    mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
     const first = await establish();
 
@@ -259,7 +261,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
   });
 
   it("renews only once per outage: a second 1008 backs off instead", async () => {
-    mocks.refreshSession.mockResolvedValue(T1);
+    mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
     await flush();
@@ -277,7 +279,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
   });
 
   it("re-arms the renewal once a connection establishes", async () => {
-    mocks.refreshSession.mockResolvedValue(T1);
+    mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
     await flush();
@@ -324,6 +326,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
     await fire(() => ctx!.disconnect());
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
@@ -337,6 +340,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
     view.unmount();
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
@@ -352,6 +356,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     await fire(() => ctx!.reconnect());
     expect(FakeWebSocket.instances).toHaveLength(2);
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(2);
@@ -360,9 +365,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
 });
 
 describe("WebSocketProvider: which token a reconnect uses", () => {
-  // Review R2-H1: every later socket is opened by the first render's
-  // `connect`, so reading `useAuth().getToken` there handed out the page-load
-  // token forever. The cookie is read instead.
+  // Review R2-H1: reconnects once used the page-load token forever.
   it("reconnects after a non-1008 close with the current token", async () => {
     const view = mount();
     const first = await establish();
@@ -380,10 +383,7 @@ describe("WebSocketProvider: which token a reconnect uses", () => {
   it("renews first when the page-load token has expired by the time it reconnects", async () => {
     T0 = fakeJwt("first", 600);
     setSession(T0);
-    mocks.refreshSession.mockImplementation(async () => {
-      setSession(T1);
-      return T1;
-    });
+    mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
     const first = await establish();
 
@@ -412,6 +412,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     expect(mocks.refreshSession).toHaveBeenCalledWith();
     expect(FakeWebSocket.instances).toHaveLength(0);
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
@@ -420,7 +421,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
 
   it("a missing cookie is renewed too", async () => {
     setSession(null);
-    mocks.refreshSession.mockResolvedValue(T1);
+    mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
     await flush();
     expect(FakeWebSocket.last().token).toBe(T1);
@@ -447,7 +448,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
 
   it("a renewal lost to an outage backs off and tries the renewal again", async () => {
     setSession(fakeJwt("stale", -60));
-    mocks.refreshSession.mockResolvedValueOnce(null).mockResolvedValueOnce(T1);
+    mocks.refreshSession.mockResolvedValueOnce(null).mockImplementationOnce(renewTo(T1));
     mocks.sessionIsOver.mockReturnValue(false);
     mount();
     await flush();
@@ -460,11 +461,21 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     expect(FakeWebSocket.last().token).toBe(T1);
   });
 
+  it("connects once after a renewal even if the new token looks stale here", async () => {
+    // A browser clock that runs fast: renewing again would never end
+    setSession(fakeJwt("stale", -60));
+    mocks.refreshSession.mockImplementation(renewTo(fakeJwt("renewed", 30)));
+    mount();
+    await flush();
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
   it("a renewal that rejects does not wedge future connects", async () => {
     setSession(fakeJwt("stale", -60));
     mocks.refreshSession
       .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValueOnce(T1);
+      .mockImplementationOnce(renewTo(T1));
     mount();
     await flush();
     await advance(500);
@@ -479,6 +490,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     mount();
     await fire(() => ctx!.disconnect());
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(await delayUntilNextSocket()).toBeNull();
@@ -492,6 +504,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     const view = mount();
     view.unmount();
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(0);
@@ -507,6 +520,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     await fire(() => ctx!.reconnect());
     expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
@@ -520,6 +534,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     render(<StrictMode>{tree()}</StrictMode>);
     expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
 
+    setSession(T1);
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);

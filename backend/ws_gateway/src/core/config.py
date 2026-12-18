@@ -2,6 +2,7 @@ import os
 import socket
 
 from libs.event.shards import LEGACY_SHARD_COUNT_ENV, SHARD_COUNT_ENV
+from libs.origins import DEFAULT_ALLOWED_ORIGINS, parse_origins
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -47,6 +48,11 @@ class Settings(BaseSettings):
 
     SECRET_KEY: str
     ALGORITHM: str
+
+    # Pages that may open a socket with the access cookie, comma-separated. The
+    # app's own origin must be listed, or every browser is refused. rest_api
+    # reads the same setting; give both the same value (libs.origins).
+    CORS_ALLOWED_ORIGINS: str = DEFAULT_ALLOWED_ORIGINS
 
     # Address that routes to *this* instance specifically, overriding GRPC_HOST.
     #
@@ -111,6 +117,10 @@ class Settings(BaseSettings):
             pass
 
         return self.GRPC_HOST
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return parse_origins(self.CORS_ALLOWED_ORIGINS)
 
     @property
     def ASYNC_DB_URL(self):
