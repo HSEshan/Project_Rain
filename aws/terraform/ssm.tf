@@ -30,6 +30,7 @@ locals {
       "config/media_bucket"     = aws_s3_bucket.this["media"].bucket
       "config/artifacts_bucket" = aws_s3_bucket.this["artifacts"].bucket
       "config/use_rds"          = tostring(var.use_rds)
+      "config/app_url"          = local.app_url
     },
     var.use_rds ? {
       "db/host" = aws_db_instance.main[0].address

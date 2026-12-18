@@ -7,6 +7,8 @@ one hand edit away from doing so:
 
 - the shard count, where a mismatch silently drops events onto a stream nobody
   leases (see `backend/libs/libs/event/shards.py`)
+- `CORS_ALLOWED_ORIGINS`, where a ws_gateway that does not list the app's own
+  origin refuses every browser's websocket
 - `SECRET_KEY`, where rest_api signs the JWT and ws_gateway verifies it
 - the Postgres credentials, which three files repeat
 - the LiveKit key pair, where rest_api mints tokens the SFU has to accept
@@ -221,6 +223,9 @@ def main(argv):
 
     check_shards(envs)
     check_same(envs, ("rest_api", "ws_gateway"), ("SECRET_KEY", "ALGORITHM"), "JWT")
+    check_same(
+        envs, ("rest_api", "ws_gateway"), ("CORS_ALLOWED_ORIGINS",), "Browser origins"
+    )
     check_same(
         envs,
         ("rest_api", "ws_gateway", "postgres"),

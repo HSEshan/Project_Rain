@@ -17,7 +17,7 @@ voice channel is the same membership that lets you call a friend.
 ```
 Browser
   HTTP  /api/*          -> Caddy -> rest_api:8000   -> Postgres
-  WS    /ws?token=JWT   -> Caddy -> ws_gateway:8000 -> Postgres (message persist)
+  WS    /ws (cookie)    -> Caddy -> ws_gateway:8000 -> Postgres (message persist)
                                                     -> Redis stream_shard:{n}
 event_consumer   reads the shards it holds a lease on
                  -> gRPC SendEvents -> ws_gateway:6000
@@ -196,8 +196,10 @@ dropped in a later release.
 ### Sessions
 
 Signing in returns two credentials. The **access token** is a JWT in a cookie
-the page can read, because the websocket is opened as `/ws?token=...`; it lasts
-`ACCESS_TOKEN_MINUTES` (60). The **refresh token** is opaque, lives in an
+the page can read, because REST calls send it as a bearer header; it lasts
+`ACCESS_TOKEN_MINUTES` (60). The websocket authenticates with the same cookie,
+accepted only from an origin in `CORS_ALLOWED_ORIGINS`, because a browser lets
+any site open a socket and may attach the cookie. The **refresh token** is opaque, lives in an
 `httpOnly` cookie scoped to `/api/auth`, and is exchanged at `POST /auth/refresh`
 for a new access token. Each exchange rotates it: the presented token is
 revoked and its successor is issued into the same family, so a token presented

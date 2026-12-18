@@ -28,7 +28,7 @@ data "aws_cloudfront_cache_policy" "disabled" {
 
 # Forwards every header, cookie and query string except Host. The API needs
 # Authorization and the refresh cookie; the websocket upgrade needs its
-# Sec-WebSocket-* headers; /ws needs ?token=.
+# Sec-WebSocket-* headers, Origin and the access cookie.
 data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
   name = "Managed-AllViewerExceptHostHeader"
 }

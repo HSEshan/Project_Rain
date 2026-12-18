@@ -8,6 +8,7 @@ from libs.event.shards import (
     LEGACY_SHARD_COUNT_ENV,
     SHARD_COUNT_ENV,
 )
+from libs.origins import DEFAULT_ALLOWED_ORIGINS, parse_origins
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -118,14 +119,9 @@ class SettingsFactory(BaseSettings):
 
     # Browser origins allowed to make credentialed cross-origin requests,
     # comma-separated. The app itself is same-origin (Caddy serves the page and
-    # /api together), so this only matters for a page on another origin, and
-    # it must never be `*`: with credentials allowed, Starlette echoes any
-    # Origin back, which let any *.eshanhs.dev page call /auth/refresh with the
-    # victim's cookie and read the new token. The default is production plus
-    # the dev Caddy edge, so neither needs an env line.
-    CORS_ALLOWED_ORIGINS: str = (
-        "https://voice.eshanhs.dev,http://localhost:8080,http://127.0.0.1:8080"
-    )
+    # /api together), so here this only matters for a page on another origin.
+    # ws_gateway reads the same setting; give both the same value.
+    CORS_ALLOWED_ORIGINS: str = DEFAULT_ALLOWED_ORIGINS
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -134,13 +130,7 @@ class SettingsFactory(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        origins = [
-            o.strip().rstrip("/")
-            for o in self.CORS_ALLOWED_ORIGINS.split(",")
-            if o.strip()
-        ]
-        # A wildcard with credentials is the bug this setting exists to fix
-        return [o for o in origins if o != "*"]
+        return parse_origins(self.CORS_ALLOWED_ORIGINS)
 
     @property
     def ASYNC_DB_URL(self):

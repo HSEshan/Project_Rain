@@ -172,8 +172,9 @@ Then prove each piece works:
 2. On the **first** deploy only, runs `generate_env_files.py` to create the
    application's own secrets (JWT key, LiveKit secret). They never leave the
    instance, as on the VPS.
-3. `apply_overrides.py` points the env files at AWS: S3 storage, and RDS if
-   enabled.
+3. `apply_overrides.py` points the env files at AWS: S3 storage, the app's
+   origin, and RDS if enabled. A stack created before the `config/app_url`
+   parameter existed needs `up.sh` once first, or the deploy stops at step 1.
 4. `check_config.py --prod` must pass, the same gate the VPS uses, before
    anything restarts.
 5. `docker compose up -d --build`, then waits for every health check.
@@ -237,7 +238,9 @@ media bucket; everything else goes to the frontend bucket.
 
 The browser app assumes it shares an origin with the API: the refresh cookie
 is scoped to `/api/auth`, and nothing sends CORS headers. Keeping one hostname
-means **no application change**, and it means the stack needs no domain,
+means **no application change** beyond one setting (`CORS_ALLOWED_ORIGINS` names
+the hostname, or ws_gateway refuses the browser's sockets; `apply_overrides.py`
+sets it), and it means the stack needs no domain,
 because CloudFront's own certificate covers `*.cloudfront.net`.
 
 Uploaded images use the same trick. Every stored image is at

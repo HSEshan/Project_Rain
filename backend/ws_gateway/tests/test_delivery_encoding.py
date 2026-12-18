@@ -9,6 +9,7 @@ batch's side effects were skipped.
     cd backend/ws_gateway && python -m unittest discover -s tests
 """
 
+import asyncio
 import json
 import sys
 import unittest
@@ -39,6 +40,96 @@ def message(text, metadata=None):
         text=text,
         metadata=metadata,
     )
+
+
+class SocketDelivery(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.manager = make_manager(FakeRedis([CHANNEL]))
+        self.dispatcher = EventDispatcher()
+        self.dispatcher.set_websocket_manager(self.manager)
+        self.fast, self.slow = RecordingSocket(), RecordingSocket()
+        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31)
+        for tab in (self.fast, self.slow):
+            await self.manager.add_client(user, tab)
+        self.started, self.release = asyncio.Event(), asyncio.Event()
+        send = self.slow.send_text
+
+        async def stall_first(data):
+            if not self.started.is_set():
+                self.started.set()
+                await self.release.wait()
+            await send(data)
+
+        self.slow.send_text = stall_first
+
+    async def test_overlapping_batches_and_direct_reply_share_fifo(self):
+        deliver = self.dispatcher.send_events_to_clients
+        async with asyncio.timeout(1):
+            first = asyncio.create_task(deliver([message("1"), message("2")]))
+            await self.started.wait()
+            self.manager.enqueue_frame(self.slow, {"text": "reply"})
+            await deliver([message("3")])
+            await first
+            self.assertEqual([e["text"] for e in self.fast.sent], ["1", "2", "3"])
+            self.assertEqual(self.slow.sent, [])
+            self.release.set()
+            await asyncio.sleep(0)
+            self.assertEqual(
+                [e["text"] for e in self.slow.sent], ["1", "2", "reply", "3"]
+            )
+
+    async def test_timeout_and_stalled_close_do_not_block_delivery(self):
+        closed = asyncio.Event()
+
+        async def close(code):
+            self.slow.closed_with = code
+            try:
+                await self.release.wait()
+            finally:
+                closed.set()
+
+        self.slow.close = close
+        with mock.patch("src.websocket.manager.FRAME_TIMEOUT_SECONDS", 0.05):
+            async with asyncio.timeout(1):
+                await self.dispatcher.send_events_to_clients([message("first")])
+                self.assertIsNone(self.slow.closed_with)
+                await closed.wait()
+                self.assertEqual(self.slow.closed_with, 1013)
+                self.assertFalse(self.manager.enqueue_frame(self.slow, "late"))
+                # Not a failure again for every later event
+                self.assertTrue(await self.dispatcher.send_events_to_clients([message("next")]))
+
+    async def test_large_batch_drains_fast_tab_while_slow_tab_overflows(self):
+        from src.websocket.manager import MAX_PENDING_FRAMES
+
+        texts = [str(n) for n in range(MAX_PENDING_FRAMES + 1)]
+        async with asyncio.timeout(1):
+            accepted = await self.dispatcher.send_events_to_clients(
+                [message(text) for text in texts]
+            )
+            await self.slow._closed.wait()
+        self.assertFalse(accepted)
+        self.assertEqual(self.slow.closed_with, 1013)
+        self.assertEqual([e["text"] for e in self.fast.sent], texts)
+
+    async def test_overflow_rejects_and_closes_only_the_stalled_tab(self):
+        from libs.event.codec import EventCodec
+        from src.grpc import grpc_server
+
+        deliver = self.dispatcher.send_events_to_clients
+        with (
+            mock.patch("src.websocket.manager.MAX_PENDING_FRAMES", 2),
+            mock.patch.object(grpc_server, "event_dispatcher", self.dispatcher),
+        ):
+            async with asyncio.timeout(1):
+                await deliver([message("1"), message("2")])
+                ack = await grpc_server.EventService().SendEvent(
+                    EventCodec.to_grpc(message("3")), None
+                )
+                self.assertFalse(ack.success)
+                await self.slow._closed.wait()
+        self.assertEqual(self.slow.closed_with, 1013)
+        self.assertEqual([e["text"] for e in self.fast.sent], ["1", "2", "3"])
 
 
 class UnencodableEvent(unittest.IsolatedAsyncioTestCase):

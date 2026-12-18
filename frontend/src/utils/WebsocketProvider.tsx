@@ -116,27 +116,23 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   // `disconnect` when the session expires).
   const stopGenerationRef = useRef(0);
 
-  const connect = useCallback((tokenOverride?: string) => {
+  const connect = useCallback((justRenewed = false) => {
     if (isConnecting || wsRef.current || renewingRef.current) return;
 
-    // The override is the token a renewal just returned (the 1008 path below).
+    // The browser sends the access cookie with the upgrade, so a token never
+    // appears in the URL, where a proxy would log it. `tokenStore` writes that
+    // cookie on every sign-in and renewal. It is read here only to see whether
+    // it needs renewing: the gateway refuses an expired token before `accept`,
+    // which the browser reports as 1006, not 1008, so the renewal in `onclose`
+    // would never run and the tab would retry a dead token (review R2-H1).
     //
-    // Otherwise the token is read from the cookie, which `tokenStore` writes on
-    // every sign-in and renewal, and never from `useAuth().getToken`. That reads
-    // React state, and this `connect` is the closure of the provider's *first*
-    // render: the mount effect calls it, and every later socket comes from its
-    // own `onclose` -> `scheduleReconnect` -> `connect`. So `getToken` handed
-    // out the page-load token forever. Once that passed its `exp`, the gateway
-    // refused the handshake before `accept` (the browser sees 1006, not 1008),
-    // the renewal below never ran, and after any restart, blip or 1013 the tab
-    // retried a dead token every 30 s until reloaded (review R2-H1).
-    const token = tokenOverride ?? readToken();
-
     // Expired, about to, or gone (the cookie expires with the token). Renew
     // first, unforced: if another tab or `SessionWatch` already renewed, this
     // just returns the fresh cookie without a request, and nothing is rotated,
     // so it does not touch the once-per-outage forced renewal used by 1008.
-    if (!tokenOverride && tokenNeedsRefresh(token)) {
+    // Skipped straight after a renewal, or a browser clock that runs fast would
+    // renew for ever.
+    if (!justRenewed && tokenNeedsRefresh(readToken())) {
       renewingRef.current = true;
       void refreshSession()
         // `refreshSession` catches its own request errors; this only guards
@@ -147,7 +143,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
           // Unmounted or `disconnect`ed (signed out) while we waited.
           if (!shouldReconnectRef.current) return;
           if (renewed) {
-            connect(renewed);
+            connect(true);
           } else if (sessionIsOver()) {
             // The renewal was refused: the session really is over. Same ending
             // as a refused renewal after 1008.
@@ -162,17 +158,13 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         });
       return;
     }
-    if (!token) {
-      console.error("No token found");
-      return;
-    }
 
     setIsConnecting(true);
     console.log("Creating new WebSocket connection...");
 
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
     const host = window.location.host;
-    const newWs = new WebSocket(`${protocol}://${host}/ws?token=${token}`);
+    const newWs = new WebSocket(`${protocol}://${host}/ws`);
 
     // Whether this socket has proven itself (`ESTABLISHED_AFTER_MS`). Only an
     // established connection ends the outage: resets backoff, re-arms the
@@ -292,7 +284,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
             return;
           }
           retryCountRef.current = 0;
-          connect(renewed);
+          connect(true);
         });
         return;
       }

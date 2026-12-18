@@ -1,5 +1,6 @@
 import asyncio
 import itertools
+from collections import deque
 from datetime import datetime, timezone
 from weakref import WeakValueDictionary
 
@@ -46,6 +47,73 @@ CONNECT_RATE = RateLimit("ws:connect", 30, 60)
 WS_1013_TRY_AGAIN_LATER = 1013
 
 
+# Includes time waiting behind earlier frames. The consumer allows 5 s.
+FRAME_TIMEOUT_SECONDS = 2
+MAX_PENDING_FRAMES = 256
+_closing: set[asyncio.Task] = set()
+
+
+class SocketWriter:
+    """One FIFO per connection. Only a nonempty FIFO needs a task."""
+
+    def __init__(self, socket: WebSocket):
+        self.socket = socket
+        self.pending: deque[tuple[float, str | dict]] = deque()
+        self.task: asyncio.Task | None = None
+        self.stopped = False
+
+    def enqueue(self, frame: str | dict) -> bool:
+        if self.stopped:
+            return False
+        if len(self.pending) >= MAX_PENDING_FRAMES:
+            self._retire()
+            return False
+        deadline = asyncio.get_running_loop().time() + FRAME_TIMEOUT_SECONDS
+        self.pending.append((deadline, frame))
+        if self.task is None:
+            self.task = asyncio.create_task(self._drain())
+        return True
+
+    async def _drain(self):
+        try:
+            while self.pending:
+                deadline, frame = self.pending[0]
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise TimeoutError
+                async with asyncio.timeout_at(deadline):
+                    if isinstance(frame, str):
+                        await self.socket.send_text(frame)
+                    else:
+                        await self.socket.send_json(frame)
+                self.pending.popleft()
+        except Exception:
+            if not self.stopped:
+                self._retire()
+        finally:
+            self.task = None
+
+    def stop(self):
+        self.stopped = True
+        self.pending.clear()
+        if self.task and self.task is not asyncio.current_task():
+            self.task.cancel()
+
+    def _retire(self):
+        logger.warning(f"{len(self.pending)} / {len(self.pending)} sends failed")
+        self.stop()
+        # Even the close handshake can block on a full transport.
+        task = asyncio.create_task(self._close())
+        _closing.add(task)
+        task.add_done_callback(_closing.discard)
+
+    async def _close(self):
+        try:
+            async with asyncio.timeout(FRAME_TIMEOUT_SECONDS):
+                await self.socket.close(code=WS_1013_TRY_AGAIN_LATER)
+        except Exception:
+            logger.debug("Socket close failed")
+
+
 class WebsocketManager:
     """Sockets held by this gateway instance.
 
@@ -56,6 +124,7 @@ class WebsocketManager:
     """
 
     def __init__(self):
+        self._writers: dict[WebSocket, SocketWriter] = {}
         self.clients: dict[str, set[WebSocket]] = {}
         # One lock per user, held across every routing change for that user.
         # Connect, disconnect and refresh each walk the user's channels with an
@@ -210,6 +279,7 @@ class WebsocketManager:
     async def _register(self, current_user: CurrentUser, websocket: WebSocket):
         sockets = self.clients.setdefault(current_user.id, set())
         sockets.add(websocket)
+        self._writers[websocket] = SocketWriter(websocket)
         self._stamp(current_user.id)
 
         await self.redis_manager.set_user_grpc_endpoint(
@@ -328,9 +398,7 @@ class WebsocketManager:
             for channel_id in removed_channel_ids
             if self.user_mapping.remove_mapping(user_id, channel_id)
         ]
-        await self.redis_manager.remove_grpc_endpoint_from_channels(
-            emptied_channel_ids, self.grpc_endpoint
-        )
+        await self._remove_empty_routes(emptied_channel_ids)
 
         if not periodic:
             logger.info(f"Refreshed channels for {user_id}: {channel_ids}")
@@ -343,6 +411,25 @@ class WebsocketManager:
                 added=len(added_channel_ids),
                 removed=len(removed_channel_ids),
             )
+
+    async def _remove_empty_routes(self, channels: list[str]):
+        # A different user can join while SREM is in flight. Repair only
+        # channels that changed, checking again in case the new member left
+        # during the repair. Each retry requires another membership change.
+        # Ordinary SADDs already hold the joining user's lock through the write.
+        present = False
+        while channels:
+            write = (
+                self.redis_manager.add_grpc_endpoint_to_channels
+                if present
+                else self.redis_manager.remove_grpc_endpoint_from_channels
+            )
+            await write(channels, self.grpc_endpoint)
+            channels = [
+                channel for channel in channels
+                if bool(self.user_mapping.get_channel_user_ids(channel)) != present
+            ]
+            present = not present
 
     async def remove_client(self, client_id: str, websocket: WebSocket | None = None):
         """
@@ -364,6 +451,11 @@ class WebsocketManager:
         if not sockets:
             return
 
+        for socket in sockets if websocket is None else (websocket,):
+            writer = self._writers.pop(socket, None)
+            if writer:
+                writer.stop()
+
         if websocket is not None:
             sockets.discard(websocket)
         else:
@@ -380,9 +472,7 @@ class WebsocketManager:
         del self.clients[client_id]
         self._stamps.pop(client_id, None)
         empty_channel_ids = self.user_mapping.remove_user_from_channels(client_id)
-        await self.redis_manager.remove_grpc_endpoint_from_channels(
-            empty_channel_ids, self.grpc_endpoint
-        )
+        await self._remove_empty_routes(empty_channel_ids)
         await self.redis_manager.delete_user_grpc_endpoint(client_id)
         logger.info(f"Client {client_id} disconnected")
 
@@ -457,11 +547,22 @@ class WebsocketManager:
             while held:
                 held.pop().release()
 
+    def enqueue_frame(self, socket: WebSocket, frame: str | dict) -> bool:
+        writer = self._writers.get(socket)
+        return writer is not None and writer.enqueue(frame)
+
     def get_client_sockets(self, client_id: str) -> list[WebSocket]:
         """
         Every socket this client holds on this instance; empty if none.
+
+        Leaves out one that is being closed for not keeping up. It stays
+        registered until its connection ends, which can take a while.
         """
-        return list(self.clients.get(client_id, ()))
+        return [
+            socket
+            for socket in self.clients.get(client_id, ())
+            if not ((writer := self._writers.get(socket)) and writer.stopped)
+        ]
 
 
 def seconds_until(exp: int) -> float:

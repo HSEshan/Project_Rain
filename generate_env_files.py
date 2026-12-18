@@ -67,6 +67,7 @@ POSTGRES_HOST=postgres
 POSTGRES_PORT=5432
 SECRET_KEY={secret_key.strip()}
 ALGORITHM=HS256
+CORS_ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080
 REDIS_HOST=redis
 REDIS_PORT=6379
 REDIS_DB=0
@@ -131,6 +132,7 @@ POSTGRES_DB=devdb
 
 
 DEFAULT_GIT_REPO_URL = "https://github.com/HSEshan/Project_Rain"
+DEFAULT_APP_ORIGIN = "https://voice.eshanhs.dev"
 
 
 def write_frontend_env(path: str = "frontend/.env") -> None:
@@ -175,6 +177,7 @@ def main_prod():
     superuser_password = os.urandom(32).hex()
     livekit_api_key = "rainkey"
     livekit_api_secret = os.urandom(32).hex()
+    app_origin = os.getenv("APP_ORIGIN", DEFAULT_APP_ORIGIN)
 
     postgres_block = f"""POSTGRES_USER=rain
 POSTGRES_PASSWORD={postgres_password}
@@ -202,7 +205,8 @@ REDIS_DB=0
 NUM_SHARDS=2
 LIVEKIT_API_KEY={livekit_api_key}
 LIVEKIT_API_SECRET={livekit_api_secret}
-LIVEKIT_PUBLIC_PATH=/livekit""",
+LIVEKIT_PUBLIC_PATH=/livekit
+CORS_ALLOWED_ORIGINS={app_origin}""",
         # The SFU and rest_api must agree on this pair — rest_api mints the
         # join tokens and LiveKit verifies them.
         "livekit.env": f"LIVEKIT_KEYS={livekit_api_key}: {livekit_api_secret}",
@@ -217,6 +221,9 @@ NUM_SHARDS=2
 BATCH_SIZE=100
 BATCH_INTERVAL_MS=5
 DEFAULT_TTL_SECONDS=300
+# Where browsers load the app from. Must match rest_api.env; any other
+# page's websocket is refused.
+CORS_ALLOWED_ORIGINS={app_origin}
 GRPC_HOST=ws_gateway
 GRPC_PORT=6000
 # Address other services reach THIS gateway on. Only needed with more
