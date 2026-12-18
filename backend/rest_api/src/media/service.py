@@ -21,7 +21,7 @@ from src.core.config import settings
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.media.images import ImageKind, ProcessedImage, process_image
-from src.media.schemas import AttachmentResponse
+from libs.db.changes import AttachmentResponse
 from src.media.storage import get_storage
 from src.utils.exceptions import PayloadTooLargeException
 

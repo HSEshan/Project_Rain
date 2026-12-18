@@ -13,6 +13,8 @@ export enum EventType {
    * has no sender or target, and never reaches `eventBus` (`shared/snapshot.ts`).
    */
   READY = "ready",
+  /** The gateway's answer to a `resume` (`shared/resume.ts`). Not an event. */
+  RESUMED = "resumed",
 }
 
 /** Values of `metadata.action`. Mirrors `EventAction` in libs. */

@@ -9,9 +9,6 @@ until the snapshot is sent, so every change is in the snapshot, in an event
 after it, or in both. Both is harmless: handlers apply by number or refetch.
 """
 
-import asyncio
-
-import structlog
 from libs.db import CALLABLE_CHANNEL_TYPES, DIRECT_CHANNEL_TYPES, ChannelType
 from libs.db.conversations import (
     ChannelResponse,
@@ -22,53 +19,16 @@ from libs.db.conversations import (
 )
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
+from src.database.bounded import read_in_time
 from src.database.config import AsyncSessionLocal
-
-logger = structlog.get_logger()
 
 READY = "ready"
 
-# Shorter than the client waits before it asks rest_api instead
-# (`frontend/src/shared/snapshot.ts`).
-SNAPSHOT_TIMEOUT_SECONDS = 2
-# Snapshots read at once. The pool also persists messages, and after a restart
-# every client reconnects together. Those that cannot get a turn in time send
-# their client to rest_api.
-MAX_CONCURRENT_SNAPSHOTS = 4
-_slots = asyncio.Semaphore(MAX_CONCURRENT_SNAPSHOTS)
-# Holds each read until it ends: asyncio keeps only weak references to tasks.
-_reads: set[asyncio.Task] = set()
-
 
 async def ready_frame(user_id: str, redis: Redis) -> dict:
-    """Without a snapshot, on an error or a timeout, the client asks rest_api.
-
-    The read is a task of its own because `asyncio.timeout` would not be a limit
-    here: a cancelled query still waits for its connection to close, which takes
-    far longer when Postgres has stopped answering. The read keeps its slot
-    until then, so stuck connections stay bounded too.
-    """
-    read = asyncio.create_task(_read_in_turn(user_id, redis))
-    _reads.add(read)
-    read.add_done_callback(_reads.discard)
-    try:
-        await asyncio.wait({read}, timeout=SNAPSHOT_TIMEOUT_SECONDS)
-    finally:
-        timed_out = not read.done()
-        if timed_out:
-            read.cancel()
-    if timed_out:
-        logger.warning("Snapshot timed out", user=user_id)
-    return {"event_type": READY, "snapshot": None if timed_out else read.result()}
-
-
-async def _read_in_turn(user_id: str, redis: Redis) -> dict | None:
-    async with _slots:
-        try:
-            return await _read(user_id, redis)
-        except Exception:
-            logger.exception("Snapshot failed", user=user_id)
-            return None
+    """Without a snapshot, on an error or a timeout, the client asks rest_api."""
+    snapshot = await read_in_time("Snapshot", user_id, lambda: _read(user_id, redis))
+    return {"event_type": READY, "snapshot": snapshot}
 
 
 async def _read(user_id: str, redis: Redis) -> dict:

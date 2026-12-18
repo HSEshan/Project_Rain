@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.api import router  # noqa: E402
 from src.api.router import websocket_endpoint  # noqa: E402
+from src.database import bounded  # noqa: E402
 from src.websocket import snapshot  # noqa: E402
 from src.websocket.manager import MAX_PENDING_FRAMES, websocket_manager  # noqa: E402
 from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
@@ -113,7 +114,7 @@ class AFailedSnapshotIsStillReady(unittest.IsolatedAsyncioTestCase):
 
         with (
             mock.patch.object(snapshot, "_read", hang),
-            mock.patch.object(snapshot, "SNAPSHOT_TIMEOUT_SECONDS", 0.01),
+            mock.patch.object(bounded, "READ_TIMEOUT_SECONDS", 0.01),
         ):
             self.assertEqual(await snapshot.ready_frame(USER, None), self.EMPTY)
 
@@ -130,7 +131,7 @@ class AFailedSnapshotIsStillReady(unittest.IsolatedAsyncioTestCase):
 
         with (
             mock.patch.object(snapshot, "_read", hang),
-            mock.patch.object(snapshot, "SNAPSHOT_TIMEOUT_SECONDS", 0.01),
+            mock.patch.object(bounded, "READ_TIMEOUT_SECONDS", 0.01),
         ):
             frame = asyncio.create_task(snapshot.ready_frame(USER, None))
             done, _ = await asyncio.wait({frame}, timeout=0.5)

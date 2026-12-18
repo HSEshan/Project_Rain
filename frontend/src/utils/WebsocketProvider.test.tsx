@@ -2,7 +2,15 @@ import { act, cleanup, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeWebSocket, fakeJwt } from "../test/fakeWebSocket";
+import { getChanges as realGetChanges } from "../shared/messageApiClient";
+import { useMessageStore } from "../shared/messageStore";
 import { useWebSocket, WebSocketProvider } from "./WebsocketProvider";
+
+const getChanges = vi.mocked(realGetChanges);
+vi.mock("../shared/messageApiClient", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/messageApiClient")>()),
+  getChanges: vi.fn(),
+}));
 
 // The access cookie is a real one (`setSession`): the browser sends it with the
 // upgrade, and `FakeWebSocket.token` records it as each socket opens.
@@ -23,7 +31,10 @@ vi.mock("../auth/refresh", async (importOriginal) => ({
   sessionIsOver: mocks.sessionIsOver,
 }));
 
-vi.mock("../shared/resync", () => ({ emitResync: mocks.emitResync }));
+vi.mock("../shared/resync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/resync")>()),
+  emitResync: mocks.emitResync,
+}));
 
 vi.mock("../shared/snapshot", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shared/snapshot")>()),
@@ -671,5 +682,57 @@ describe("WebSocketProvider: the READY frame", () => {
       old.serverMessage(ready({ channels: [] }));
     });
     expect(mocks.applySnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe("WebSocketProvider: resuming", () => {
+  const feed = { changes: [], cursor: 9, has_more: false, reload: false };
+
+  beforeEach(() => {
+    useMessageStore.setState({ cursor: { c1: 7 }, status: { c1: "ready" } });
+    getChanges.mockReset().mockResolvedValue(feed);
+  });
+  afterEach(() => useMessageStore.getState().clearAllMessages());
+
+  /** Drop the first connection and bring up a second, with READY. */
+  async function comeBack() {
+    mount();
+    await fire(() => FakeWebSocket.last().serverOpen());
+    await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+    await delayUntilNextSocket();
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    await fire(() =>
+      socket.serverMessage({ event_type: "ready", snapshot: { channels: [] } })
+    );
+    return socket;
+  }
+  const cursor = () => useMessageStore.getState().cursor.c1;
+
+  it("sends its cursors only on a reconnect, and applies the answer", async () => {
+    const socket = await comeBack();
+    expect(FakeWebSocket.instances[0].sent).toEqual([]);
+    expect(socket.sent).toEqual([{ event_type: "resume", cursors: { c1: 7 } }]);
+    await fire(() =>
+      socket.serverMessage({ event_type: "resumed", channels: { c1: feed } })
+    );
+    await advance(5000);
+    expect(cursor()).toBe(9);
+    expect(getChanges).not.toHaveBeenCalled();
+  });
+
+  it("asks rest_api when the gateway does not answer", async () => {
+    await comeBack();
+    await advance(2999);
+    expect(getChanges).not.toHaveBeenCalled();
+    await advance(1);
+    expect(getChanges).toHaveBeenCalledExactlyOnceWith("c1", 7);
+    expect(cursor()).toBe(9);
+  });
+
+  it("does not wait for an answer from a socket that closed", async () => {
+    const socket = await comeBack();
+    await fire(() => socket.serverClose(WS_ABNORMAL));
+    expect(getChanges).toHaveBeenCalledTimes(1);
   });
 });

@@ -83,6 +83,37 @@ async def ready_matches_rest(user: dict) -> bool:
     return ready["event_type"] == "ready" and bool(channels) and all(checks.values())
 
 
+async def resume_matches_rest(user: dict, other: dict) -> bool:
+    """A resumed channel must get exactly what `/changes` says, and only its
+    members may ask."""
+    mine = [c["id"] for c in rest(user, "/channels/me")]
+    not_mine = [c["id"] for c in rest(other, "/channels/me") if c["id"] not in mine]
+    url = f"/channels/{CHANNEL}/changes?limit=200&after="
+    head = rest(user, url + "0")["cursor"]
+
+    async def resumed(cursors: dict) -> dict:
+        async with connect(user) as socket:
+            await socket.send(json.dumps({"event_type": "resume", "cursors": cursors}))
+            async with asyncio.timeout(10):
+                while True:
+                    frame = json.loads(await socket.recv())
+                    if frame["event_type"] == "resumed":
+                        return frame["channels"]
+
+    ok = True
+    for name, after in {
+        "one change behind": head - 1,
+        "up to date": head,
+        "ahead of the channel": head + 5,
+    }.items():
+        feeds = await resumed({CHANNEL: after, **dict.fromkeys(not_mine, 0)})
+        same = feeds == {CHANNEL: rest(user, f"{url}{after}")}
+        report(f"resume matches rest_api: {name}", same, feeds)
+        ok = ok and same
+    report("the resume asked for someone else's channel too", bool(not_mine))
+    return ok and bool(not_mine)
+
+
 async def main() -> int:
     hijack_refused = await refused("https://evil.example") and await refused(None)
     report("the cookie opens no socket for another site's page", hijack_refused)
@@ -140,7 +171,9 @@ async def main() -> int:
     )
     report("the event carries the stored sequence numbers", numbered, event)
 
-    ok = hijack_refused and snapshot_matches and delivered and persisted and same_id and numbered
+    resumes = await resume_matches_rest(ctx["receiver"], ctx["sender"])
+
+    ok = resumes and hijack_refused and snapshot_matches and delivered and persisted and same_id and numbered
     return 0 if ok else 1
 
 

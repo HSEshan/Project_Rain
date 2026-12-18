@@ -13,6 +13,7 @@ from src.message.ingest import (
     rate_limited_frame,
 )
 from src.websocket.manager import seconds_until, websocket_manager
+from src.websocket.resume import resume_request, resumed_frame
 from src.websocket.snapshot import ready_frame
 
 logger = structlog.get_logger()
@@ -44,6 +45,7 @@ async def websocket_endpoint(
             await ready_frame(current_user.id, websocket_manager.redis_manager.redis),
         )
 
+        resumed = False
         while True:
             # The token is only checked on connect, so its `exp` is enforced
             # here: a socket may not outlive the token that opened it. That is
@@ -79,6 +81,15 @@ async def websocket_endpoint(
                 return
 
             try:
+                # Not counted as a message: several tabs reconnecting would use
+                # up the user's sends. Once per socket, so the connect rate
+                # limit bounds it.
+                if not resumed and (request := resume_request(data)):
+                    resumed = True
+                    websocket_manager.enqueue_frame(
+                        websocket, await resumed_frame(current_user.id, request)
+                    )
+                    continue
                 # Before parsing, so that junk is counted too: anything a client
                 # sends is meant to be a message. Keyed on the account, not the
                 # socket, or a second tab would double the limit.

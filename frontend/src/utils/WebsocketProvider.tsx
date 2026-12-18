@@ -14,6 +14,8 @@ import {
 } from "../auth/refresh";
 import { readToken } from "../auth/tokenStore";
 import { eventBus } from "./EventBus";
+import { resumeChannels } from "../shared/messageStore";
+import { askToResume, resumeAnswered } from "../shared/resume";
 import { emitResync } from "../shared/resync";
 import { applySnapshot, snapshotUnavailable } from "../shared/snapshot";
 import { emitSessionExpired } from "../shared/session";
@@ -192,6 +194,9 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         needsResyncRef.current = false;
         console.log("🔁 Reconnected, resyncing stores");
         emitResync(snapshotApplied);
+        resumeChannels((cursors) =>
+          askToResume((frame) => newWs.send(frame), cursors)
+        );
       }
     };
 
@@ -221,6 +226,10 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
           markEstablished(Boolean(data.snapshot));
           return;
         }
+        if (data.event_type === EventType.RESUMED) {
+          if (wsRef.current === newWs) resumeAnswered(data.channels);
+          return;
+        }
         markEstablished();
         eventBus.emit(data as EventPayload);
         console.log("🔔 Message received:", data);
@@ -245,6 +254,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       // scheduling a reconnect would open a second live socket beside it.
       if (wsRef.current !== newWs) return;
       if (!established) snapshotUnavailable();
+      resumeAnswered({});
       // A close before `markEstablished` is a failed attempt: `retryCountRef`
       // was never reset, so `scheduleReconnect` keeps growing the delay.
       clearEstablishTimeout();
