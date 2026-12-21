@@ -3,7 +3,7 @@ import type { Message } from "./types";
 import type { ChangeFeed, MessagePage } from "./messageApiClient";
 import { eventBus } from "../utils/EventBus";
 import { EventAction, EventType } from "../utils/eventType";
-import { emitResync } from "./resync";
+import type { ResumeFeeds } from "./resume";
 
 // The store talks to the server through these two functions; every test
 // decides what the server answers.
@@ -14,7 +14,7 @@ vi.mock("./messageApiClient", () => ({
   getChanges: (channelId: string, after: number) => getChanges(channelId, after),
 }));
 
-const { useMessageStore } = await import("./messageStore");
+const { resumeChannels, useMessageStore } = await import("./messageStore");
 
 const CHANNEL = "c1";
 const T0 = Date.parse("2026-01-01T00:00:00Z");
@@ -286,14 +286,97 @@ describe("starting over", () => {
 });
 
 describe("reconnecting", () => {
-  it("catches each opened channel up from its own number", async () => {
+  /** Reconnect; the result is the gateway's answer, sent when called. */
+  function reconnect() {
+    let answer!: (feeds: ResumeFeeds) => void;
+    const ask = vi.fn<(cursors: Record<string, number>) => Promise<ResumeFeeds>>(
+      () => new Promise((resolve) => (answer = resolve))
+    );
+    resumeChannels(ask);
+    return { ask, answer: (feeds: ResumeFeeds) => (answer(feeds), settle()) };
+  }
+
+  it("applies the gateway's answer without asking rest_api", async () => {
+    await open([1, 2]);
+    const { ask, answer } = reconnect();
+    expect(ask).toHaveBeenCalledWith({ [CHANNEL]: 2 });
+    await answer({ [CHANNEL]: feed([msg(3)], 3) });
+    expect(held()).toEqual(["m1", "m2", "m3"]);
+    expect(cursor()).toBe(3);
+    expect(getChanges).not.toHaveBeenCalled();
+    expect(getMessagePage).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks rest_api for a channel the gateway left out", async () => {
     await open([1, 2]);
     getChanges.mockResolvedValueOnce(feed([msg(3)], 3));
-    emitResync();
-    await settle();
+    await reconnect().answer({});
     expect(getChanges).toHaveBeenCalledWith(CHANNEL, 2);
-    expect(getMessagePage).toHaveBeenCalledTimes(1);
     expect(held()).toEqual(["m1", "m2", "m3"]);
+  });
+
+  it("starts over when too much was missed", async () => {
+    await open([1, 2]);
+    getMessagePage.mockResolvedValueOnce(page([400, 401], "older"));
+    await reconnect().answer({ [CHANNEL]: feed([], 90, { reload: true }) });
+    expect(held()).toEqual(["m400", "m401"]);
+  });
+
+  it("does not ask rest_api about a gap the answer is about to fill", async () => {
+    await open([1, 2]);
+    const { answer } = reconnect();
+    created(5); // live, before the answer: 3 and 4 are missing
+    await answer({ [CHANNEL]: feed([msg(3), msg(4), msg(5)], 5) });
+    expect(held()).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+    expect(getChanges).not.toHaveBeenCalled();
+  });
+
+  it("goes on to fetch what arrived after the answer was read", async () => {
+    await open([1, 2]);
+    const { answer } = reconnect();
+    created(5);
+    getChanges.mockResolvedValueOnce(feed([msg(4), msg(5)], 5));
+    await answer({ [CHANNEL]: feed([msg(3)], 3) });
+    expect(getChanges).toHaveBeenCalledExactlyOnceWith(CHANNEL, 3);
+    expect(held()).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+  });
+
+  // Its answer may have been read before the connection came back, and the
+  // gateway's is for a cursor it has since moved
+  it("asks again after a catch-up from before the drop", async () => {
+    await open([1, 2]);
+    let finish!: (f: ChangeFeed) => void;
+    getChanges.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    void useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    const { answer } = reconnect();
+    await answer({ [CHANNEL]: feed([], 4, { reload: true }) });
+    getChanges.mockResolvedValueOnce(feed([msg(4)], 4));
+    finish(feed([msg(3)], 3));
+    await settle();
+    expect(getChanges).toHaveBeenLastCalledWith(CHANNEL, 3);
+    expect(held()).toEqual(["m1", "m2", "m3", "m4"]);
+    expect(getMessagePage).toHaveBeenCalledTimes(1);
+  });
+
+  it("catches up a channel that was still loading", async () => {
+    let finish!: (p: MessagePage) => void;
+    getMessagePage.mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve))
+    );
+    void useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await reconnect().answer({});
+    getChanges.mockResolvedValueOnce(feed([msg(3)], 3));
+    finish(page([1, 2], null)); // read before 3 was sent to a dead socket
+    await settle();
+    expect(held()).toEqual(["m1", "m2", "m3"]);
+  });
+
+  it("asks for nothing after signing out while it waits", async () => {
+    await open([1, 2]);
+    const { answer } = reconnect();
+    useMessageStore.getState().clearAllMessages();
+    await answer({});
+    expect(getChanges).not.toHaveBeenCalled();
   });
 
   it("keeps what it holds and its cursor when the catch-up fails", async () => {
@@ -317,6 +400,9 @@ describe("opening", () => {
 });
 
 describe("changes while history is loading", () => {
+  /** Reconnect to a gateway that leaves every channel to rest_api. */
+  const reconnectUnanswered = () => resumeChannels(() => Promise.resolve({}));
+
   it("keeps the newest edit made while an older page was out", async () => {
     await open([2], "before-2");
     getMessagePage.mockResolvedValueOnce(page([1], null, 2));
@@ -358,7 +444,7 @@ describe("changes while history is loading", () => {
   it("recovers a message missed during the first load", async () => {
     getChanges.mockResolvedValueOnce(feed([msg(2)], 2));
     const pending = open([1]);
-    emitResync();
+    reconnectUnanswered();
     await pending;
     await settle();
     expect(held()).toEqual(["m1", "m2"]);
@@ -368,9 +454,10 @@ describe("changes while history is loading", () => {
     await open([1]);
     getChanges.mockResolvedValueOnce(feed([], 1)).mockResolvedValueOnce(feed([msg(2)], 2));
     const pending = useMessageStore.getState().fetchChannelMessages(CHANNEL);
-    emitResync();
-    emitResync();
-    emitResync();
+    await Promise.resolve(); // its request goes out before the first reconnect
+    reconnectUnanswered();
+    reconnectUnanswered();
+    reconnectUnanswered();
     expect(getChanges).toHaveBeenCalledTimes(1);
     await pending;
     await settle();
@@ -380,7 +467,7 @@ describe("changes while history is loading", () => {
 
   it("ignores an old account's first page and queued reconnect", async () => {
     const pending = open([1]);
-    emitResync();
+    reconnectUnanswered();
     useMessageStore.getState().clearAllMessages();
     await open([2]);
     await pending;

@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import Optional
 
 from libs.db import DIRECT_CHANNEL_TYPES, MAX_GROUP_DM_MEMBERS, ChannelType
@@ -56,32 +55,6 @@ class GroupDMUpdate(BaseModel):
     name: Optional[str] = Field(default=None, max_length=80)
 
 
-class ChannelResponse(BaseModel):
-    """A channel as the client sees it.
-
-    Declared rather than returning the ORM row, so that adding a column does
-    not silently widen the API. `Channel` has nothing secret on it today, which
-    is exactly the assumption that was wrong about `User`.
-    """
-
-    id: str
-    name: Optional[str] = None
-    type: ChannelType
-    guild_id: Optional[str] = None
-    description: Optional[str] = None
-    owner_id: Optional[str] = None
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
-
-    # UUID columns come back as `uuid.UUID`, which pydantic will not narrow to
-    # `str` by itself. Same reason `UserResponse` carries one.
-    @field_validator("id", "guild_id", "owner_id", mode="before")
-    @classmethod
-    def _as_str(cls, value):
-        return str(value) if value is not None else None
-
-
 class ChannelMemberResponse(BaseModel):
     user_id: str
     username: str
@@ -91,24 +64,6 @@ class ChannelMemberResponse(BaseModel):
 class ChannelMembers(BaseModel):
     channel_id: str
     members: list[ChannelMemberResponse]
-
-
-class ReadState(BaseModel):
-    """Where the caller is in one channel.
-
-    Every message numbered at or below `last_read_seq` has been read.
-    `unread_count` counts other people's messages after it, so your own
-    messages never make a channel unread. `last_message_seq` and
-    `last_message_at` are the newest visible message, anyone's (0 and null when
-    there is none): the time orders the conversation list, and the number lets
-    a client tell a message it has already counted from a new one.
-    """
-
-    channel_id: str
-    last_read_seq: int
-    last_message_seq: int = 0
-    last_message_at: Optional[datetime] = None
-    unread_count: int
 
 
 class MarkRead(BaseModel):

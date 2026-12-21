@@ -1,8 +1,13 @@
 import { create } from "zustand";
-import { getReadStates, markChannelRead } from "./channelApiClient";
+import {
+  getReadStates,
+  markChannelRead,
+  type ReadState,
+} from "./channelApiClient";
 import { useMessageStore } from "./messageStore";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "./resync";
+import { onSnapshot } from "./snapshot";
 import {
   EventAction,
   EventType,
@@ -94,6 +99,21 @@ function send(channelId: string, seq?: number) {
 const later = (a?: string | null, b?: string | null) =>
   !a ? b ?? undefined : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b;
 
+function fromServer(states: ReadState[], active: string | null) {
+  const reads: Record<string, ChannelRead> = {};
+  for (const s of states) {
+    reads[s.channel_id] = {
+      lastReadSeq: s.last_read_seq,
+      newestSeq: s.last_message_seq,
+      lastMessageAt: s.last_message_at,
+      unread: s.unread_count,
+    };
+  }
+  // The channel on screen is read whatever the server last heard
+  if (active && reads[active]) reads[active].unread = 0;
+  return reads;
+}
+
 export const useReadStore = create<ReadStore>((set, get) => ({
   reads: {},
   activeChannelId: null,
@@ -109,15 +129,7 @@ export const useReadStore = create<ReadStore>((set, get) => ({
     try {
       const states = await getReadStates();
       if (refreshing !== request) return;
-      const reads: Record<string, ChannelRead> = {};
-      for (const s of states) {
-        reads[s.channel_id] = {
-          lastReadSeq: s.last_read_seq,
-          newestSeq: s.last_message_seq,
-          lastMessageAt: s.last_message_at,
-          unread: s.unread_count,
-        };
-      }
+      const reads = fromServer(states, null);
       // A response can include some or all of the messages delivered while
       // it was out. Keep only the ones beyond the server's count.
       const local = get().reads;
@@ -365,6 +377,14 @@ document.addEventListener("visibilitychange", () => {
   if (reads[activeChannelId]?.unread) markRead(activeChannelId);
 });
 
-onResync(() => {
-  void useReadStore.getState().fetchReadStates();
+onResync((snapshotApplied) => {
+  if (!snapshotApplied) void useReadStore.getState().fetchReadStates();
+});
+
+onSnapshot(({ read_states }) => {
+  // It counts everything delivered before it, and a refresh still out is older
+  live.clear();
+  refreshing = undefined;
+  const { activeChannelId } = useReadStore.getState();
+  useReadStore.setState({ reads: fromServer(read_states, activeChannelId) });
 });

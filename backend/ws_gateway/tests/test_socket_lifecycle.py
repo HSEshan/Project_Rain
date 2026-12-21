@@ -37,6 +37,11 @@ from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
 USER = str(uuid4())
 
 
+async def no_snapshot(user_id, redis):
+    """Stands in for `ready_frame`, which needs Postgres; see test_snapshot.py."""
+    return {"event_type": "ready", "snapshot": None}
+
+
 class ScriptedSocket:
     """Plays back a list of ASGI receive messages, then waits to be closed."""
 
@@ -90,7 +95,8 @@ def token(seconds=60):
 
 
 async def run(socket, timeout=2):
-    await asyncio.wait_for(websocket_endpoint(socket, token()), timeout=timeout)
+    with patch.object(router, "ready_frame", no_snapshot):
+        await asyncio.wait_for(websocket_endpoint(socket, token()), timeout=timeout)
 
 
 class SocketLifecycle(unittest.IsolatedAsyncioTestCase):

@@ -14,7 +14,7 @@ from PIL import Image
 from src.auth.utils import CurrentUser, get_current_user
 from src.media import service as media_service_module
 from src.media.images import ImageKind
-from src.media.schemas import AttachmentResponse
+from libs.db.changes import AttachmentResponse
 from src.media.service import get_media_service, store_image
 from tests.conftest import override_dependency
 

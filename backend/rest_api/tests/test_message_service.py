@@ -471,6 +471,7 @@ def test_page_cursors_name_a_position_and_refuse_anything_else(side_effects):
 def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects):
     # Hard deletes did this by removing the row. A tombstone stays, so every
     # count over messages has to leave it out.
+    from libs.db import conversations
     from src.channel.repository import ChannelRepository
 
     async def scenario():
@@ -482,7 +483,7 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
 
             async def state():
                 async with w.session() as db:
-                    rows = await ChannelRepository.get_read_states(db, p["mem2"].id)
+                    rows = await conversations.get_read_states(db, p["mem2"].id)
                     # After "kept", the first message in the channel
                     count = await ChannelRepository.count_unread(db, p["mem2"].id, text, 1)
                 row = next(r for r in rows if r["channel_id"] == str(text))
@@ -501,7 +502,9 @@ def test_an_edit_between_the_two_reads_is_not_left_out_of_the_feed(side_effects,
     """The client missed `new`. Someone edits it after the counter is read and
     before the rows are: it must be in this feed, because a cursor past the
     number it was created under makes the client take it for older history."""
-    read_head = MessageService._head
+    from libs.db import changes
+
+    read_head = changes.channel_head
 
     async def scenario():
         async with world() as w:
@@ -510,15 +513,15 @@ def test_an_edit_between_the_two_reads_is_not_left_out_of_the_feed(side_effects,
             cursor = await head(w, text)
             new = await post(w, text, p["mem"], content="new")
 
-            async def head_then_edit(self, channel_id):
-                counter = await read_head(self, channel_id)
-                monkeypatch.setattr(MessageService, "_head", read_head)
+            async def head_then_edit(db, channel_id):
+                counter = await read_head(db, channel_id)
+                monkeypatch.setattr(changes, "channel_head", read_head)
                 await w.call(
                     MessageService, "edit_message", p["mem"], new, MessageEdit(content="edited")
                 )
                 return counter
 
-            monkeypatch.setattr(MessageService, "_head", head_then_edit)
+            monkeypatch.setattr(changes, "channel_head", head_then_edit)
             feed = await w.call(MessageService, "get_changes", p["mem2"], text, after=cursor)
             assert [(m.id, m.content) for m in feed.changes] == [(new, "edited")]
             assert feed.cursor == feed.changes[-1].change_seq == await head(w, text)

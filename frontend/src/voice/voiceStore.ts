@@ -10,6 +10,7 @@ import type {
 import { create } from "zustand";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "../shared/resync";
+import { onSnapshot } from "../shared/snapshot";
 import { useChannelStore } from "../shared/channelStore";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import { getVoiceParticipants, joinVoiceChannel, livekitUrl } from "./apiClient";
@@ -829,9 +830,16 @@ useChannelStore.subscribe((state) => {
 
 // VOICE_STATE deltas missed during a disconnect leave the roster wrong in both
 // directions, so re-read the snapshot for every channel we are tracking.
-onResync(() => {
+onResync((snapshotApplied) => {
+  if (snapshotApplied) return;
   const channelIds = Object.keys(useVoiceStore.getState().rosters);
   channelIds.forEach((channelId) => {
     void useVoiceStore.getState().fetchRoster(channelId);
   });
+});
+
+onSnapshot(({ voice_rosters }) => {
+  // Overtakes any `fetchRoster` still in flight, as an event would
+  Object.keys(voice_rosters).forEach(markRosterTouched);
+  useVoiceStore.setState({ rosters: voice_rosters });
 });

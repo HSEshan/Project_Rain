@@ -6,10 +6,9 @@ the server's clock or tie with another message, which is why it replaced a time.
 """
 
 import pytest
-from libs.db import ChannelMember, Message
+from libs.db import ChannelMember, Message, conversations
 from libs.event.schema import EventAction
 from sqlalchemy import select
-from src.channel.repository import ChannelRepository
 from src.channel.schemas import MarkRead
 from src.channel.service import ChannelService
 from src.message.service import MessageService
@@ -20,7 +19,7 @@ from tests.test_message_service import guild_text, head, post
 
 async def state(w, user, channel_id) -> dict:
     async with w.session() as db:
-        rows = await ChannelRepository.get_read_states(db, user.id)
+        rows = await conversations.get_read_states(db, user.id)
     return next(r for r in rows if r["channel_id"] == str(channel_id))
 
 

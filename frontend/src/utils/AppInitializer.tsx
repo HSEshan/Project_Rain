@@ -5,6 +5,7 @@ import { useUserStore } from "../shared/userStore";
 import { useFriendStore } from "../friends/friendStore";
 import { useAuth } from "../auth/AuthContext";
 import { useReadStore } from "../shared/readStore";
+import { waitForSnapshot } from "../shared/snapshot";
 
 export default function AppInitializer() {
   const { fetchUserGuilds, fetchInvites } = useGuildStore();
@@ -35,25 +36,37 @@ export default function AppInitializer() {
   }, [selfId, fetchUsers]);
 
   useEffect(() => {
+    // The gateway's first frame carries these. rest_api answers when it does
+    // not: the socket was refused, is slow, or had no snapshot to send.
+    let unmounted = false;
+    const loadConversations = async () => {
+      const applied = await waitForSnapshot();
+      // Signed out while waiting: these would fail, and mark the next
+      // account's list as broken
+      if (applied || unmounted) return;
+      await Promise.all([fetchUserChannels(), fetchReadStates()]);
+      await fetchDMChannelParticipants();
+    };
+
     const initializeApp = async () => {
       try {
         await Promise.allSettled([
-          fetchUserChannels(),
+          loadConversations(),
           fetchUserGuilds(),
           fetchInvites(),
           fetchFriends(),
           fetchFriendRequests(),
           fetchOutgoingRequests(),
-          fetchReadStates(),
         ]);
-
-        await fetchDMChannelParticipants();
       } catch (error) {
         console.error("Failed to initialize app:", error);
       }
     };
 
     initializeApp();
+    return () => {
+      unmounted = true;
+    };
   }, [
     fetchUserGuilds,
     fetchInvites,

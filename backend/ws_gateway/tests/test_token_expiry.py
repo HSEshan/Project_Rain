@@ -26,6 +26,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -37,12 +38,14 @@ from libs.event.schema import (  # noqa: E402
     EventType,
     TargetType,
 )
+from src.api import router  # noqa: E402
 from src.api.router import websocket_endpoint  # noqa: E402
 from src.auth.models import CurrentUser  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.event.event_dispatcher import EventDispatcher  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
 from test_routing_race import ENDPOINT, FakeRedis, make_manager  # noqa: E402
+from test_socket_lifecycle import no_snapshot  # noqa: E402
 
 # Real ids: Event validates them, unlike the routing-race fakes
 USER = str(uuid4())
@@ -204,10 +207,11 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
         socket = RecordingSocket()
 
         try:
-            await asyncio.wait_for(
-                websocket_endpoint(socket, self.token(exp)),
-                timeout=exp - time.time() + 2,
-            )
+            with mock.patch.object(router, "ready_frame", no_snapshot):
+                await asyncio.wait_for(
+                    websocket_endpoint(socket, self.token(exp)),
+                    timeout=exp - time.time() + 2,
+                )
         except TimeoutError:
             self.fail("socket was still open two seconds after its token expired")
 

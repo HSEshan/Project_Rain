@@ -14,9 +14,12 @@ import {
 } from "../auth/refresh";
 import { readToken } from "../auth/tokenStore";
 import { eventBus } from "./EventBus";
+import { resumeChannels } from "../shared/messageStore";
+import { askToResume, resumeAnswered } from "../shared/resume";
 import { emitResync } from "../shared/resync";
+import { applySnapshot, snapshotUnavailable } from "../shared/snapshot";
 import { emitSessionExpired } from "../shared/session";
-import type { EventPayload } from "./eventType";
+import { EventType, type EventPayload } from "./eventType";
 
 interface WebSocketContextType {
   getWs: () => WebSocket | null;
@@ -77,7 +80,7 @@ const TRY_AGAIN_LATER_MIN_DELAY = 15000; // 15-30 seconds with jitter
  * looping tab spent the user's whole connect budget and locked their healthy
  * tabs out (2026-11-30 review, R-M1). So a socket is only *established* once it
  * has stayed open this long, or the server has sent it a frame (the gateway only
- * sends after registering; there is no hello frame). Until then a close is a
+ * sends after registering, `READY` first). Until then a close is a
  * failed attempt: backoff keeps growing and no resync fires.
  */
 const ESTABLISHED_AFTER_MS = 5000;
@@ -176,7 +179,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         establishTimeoutRef.current = null;
       }
     };
-    const markEstablished = () => {
+    const markEstablished = (snapshotApplied = false) => {
       if (established || wsRef.current !== newWs) return;
       established = true;
       clearEstablishTimeout();
@@ -190,7 +193,10 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       if (needsResyncRef.current) {
         needsResyncRef.current = false;
         console.log("🔁 Reconnected, resyncing stores");
-        emitResync();
+        emitResync(snapshotApplied);
+        resumeChannels((cursors) =>
+          askToResume((frame) => newWs.send(frame), cursors)
+        );
       }
     };
 
@@ -202,17 +208,30 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       // `ESTABLISHED_AFTER_MS`). Backoff and resync wait for `markEstablished`.
       clearEstablishTimeout();
       establishTimeoutRef.current = setTimeout(
-        markEstablished,
+        () => markEstablished(),
         ESTABLISHED_AFTER_MS
       );
     };
 
     newWs.onmessage = (msg) => {
       // A frame from the server means the gateway registered this socket.
-      markEstablished();
       try {
-        const data: EventPayload = JSON.parse(msg.data);
-        eventBus.emit(data);
+        const data = JSON.parse(msg.data);
+        if (data.event_type === EventType.READY) {
+          // Replaces whole stores, so never from a socket already let go of:
+          // the next account may have signed in since.
+          if (wsRef.current !== newWs) return;
+          if (data.snapshot) applySnapshot(data.snapshot);
+          else snapshotUnavailable();
+          markEstablished(Boolean(data.snapshot));
+          return;
+        }
+        if (data.event_type === EventType.RESUMED) {
+          if (wsRef.current === newWs) resumeAnswered(data.channels);
+          return;
+        }
+        markEstablished();
+        eventBus.emit(data as EventPayload);
         console.log("🔔 Message received:", data);
       } catch (err) {
         console.error("❌ Invalid WS event", err);
@@ -234,6 +253,8 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       // closed), the shared establish timer is the replacement's, and
       // scheduling a reconnect would open a second live socket beside it.
       if (wsRef.current !== newWs) return;
+      if (!established) snapshotUnavailable();
+      resumeAnswered({});
       // A close before `markEstablished` is a failed attempt: `retryCountRef`
       // was never reset, so `scheduleReconnect` keeps growing the delay.
       clearEstablishTimeout();

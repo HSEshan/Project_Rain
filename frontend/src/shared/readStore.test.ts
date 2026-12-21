@@ -19,6 +19,7 @@ vi.mock("./messageApiClient", () => ({
 
 const { useReadStore } = await import("./readStore");
 const { useMessageStore } = await import("./messageStore");
+const { applySnapshot } = await import("./snapshot");
 
 const CHANNEL = "c1";
 const SELF = "me";
@@ -321,5 +322,38 @@ describe("live messages and read state refreshes", () => {
     expect(useReadStore.getState().reads).toEqual({});
     arrives(4);
     expect(unread()).toBe(1);
+  });
+
+  /** The gateway's snapshot after a reconnect, with one unread through 4. */
+  const snapshot = () =>
+    applySnapshot({
+      channels: [],
+      participants: {},
+      voice_rosters: {},
+      read_states: [
+        {
+          channel_id: CHANNEL,
+          last_read_seq: 3,
+          last_message_seq: 4,
+          last_message_at: at(4),
+          unread_count: 1,
+        },
+      ],
+    });
+
+  it("ignores a refresh asked for before a snapshot", async () => {
+    const pending = serverSays({ last_message_seq: 3, unread_count: 3 });
+    snapshot();
+    await pending;
+    expect(unread()).toBe(1);
+  });
+
+  it("counts on from a snapshot without counting its messages again", () => {
+    arrives(4);
+    snapshot();
+    arrives(4);
+    expect(unread()).toBe(1);
+    arrives(5);
+    expect(unread()).toBe(2);
   });
 });

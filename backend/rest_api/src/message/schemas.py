@@ -1,9 +1,8 @@
-from datetime import datetime
 from typing import Optional
 
 from libs.db import MAX_MESSAGE_LENGTH
+from libs.db.changes import MessageResponse
 from pydantic import BaseModel, field_validator
-from src.media.schemas import AttachmentResponse
 
 
 class MessageEdit(BaseModel):
@@ -21,35 +20,6 @@ class MessageEdit(BaseModel):
         return value
 
 
-class MessageResponse(BaseModel):
-    """A message in a channel's history, with its images in composed order.
-
-    Same shape the gateway delivers live (`metadata.attachments` on a message
-    event carries these objects), so the client builds one `Message` from
-    either source.
-    """
-
-    id: str
-    content: str
-    sender_id: str
-    channel_id: str
-    created_at: datetime
-    # Position in the channel, and the number of this row's latest change
-    # (equal on a message never edited). See `libs.db.sequence`.
-    seq: int
-    change_seq: int
-    edited_at: Optional[datetime] = None
-    # Set only in the change feed: history leaves deleted messages out. A
-    # deleted message has no text and no images.
-    deleted_at: Optional[datetime] = None
-    attachments: list[AttachmentResponse] = []
-
-    @field_validator("id", "sender_id", "channel_id", mode="before")
-    @classmethod
-    def _as_str(cls, value):
-        return str(value)
-
-
 class MessagePage(BaseModel):
     """One page of a channel's history, oldest first.
 
@@ -65,24 +35,3 @@ class MessagePage(BaseModel):
     messages: list[MessageResponse]
     next_cursor: Optional[str] = None
     head: int
-
-
-class ChangeFeed(BaseModel):
-    """Every message created, edited or deleted in a channel after a number.
-
-    `changes` is in the order they happened, each row as it is now: a message
-    edited twice appears once, at its latest number. Apply them, then ask again
-    with `after=cursor` until `has_more` is false. `cursor` may be ahead of the
-    last change listed, because numbers a later change superseded belong to no
-    row any more; it is still the right place to continue from.
-
-    `reload` means this cursor cannot be caught up from: drop what is held for
-    the channel and load its newest page again. That is a cursor ahead of the
-    channel, which no number this channel gave out can be, or one older than
-    the tombstones it still keeps (`src/message/purge.py`).
-    """
-
-    changes: list[MessageResponse]
-    cursor: int
-    has_more: bool
-    reload: bool = False

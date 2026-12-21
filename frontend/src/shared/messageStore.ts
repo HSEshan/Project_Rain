@@ -1,8 +1,12 @@
 import { create } from "zustand";
 import type { Attachment, Message } from "./types";
-import { getChanges, getMessagePage } from "./messageApiClient";
+import {
+  getChanges,
+  getMessagePage,
+  type ChangeFeed,
+} from "./messageApiClient";
 import { eventBus } from "../utils/EventBus";
-import { onResync } from "./resync";
+import type { ResumeFeeds } from "./resume";
 import {
   EventAction,
   EventType,
@@ -40,7 +44,8 @@ export type OlderStatus = "idle" | "loading" | "error";
  * out of order, cannot make the screen wrong, which is what lets the server
  * deliver a change more than once (Phase 26 Stage B onwards).
  *
- * A reconnect catches up the same way instead of refetching and guessing.
+ * A reconnect catches up the same way (`resumeChannels`), from the gateway's
+ * answer instead of a request per channel.
  */
 interface MessageStore {
   messages: Record<string, Message>; // messageId -> Message object
@@ -70,7 +75,7 @@ interface MessageStore {
   clearAllMessages: () => void;
 
   /** Bring a channel up to date: its newest page the first time, the changes
-   * since the cursor after that. On open, on retry, and on every resync. */
+   * since the cursor after that. On open and on retry. */
   fetchChannelMessages: (channelId: string) => Promise<void>;
   /** The page before the oldest message held, when scrolling up. */
   fetchOlderMessages: (channelId: string) => Promise<void>;
@@ -100,9 +105,7 @@ const catchingUp = new Map<string, Promise<void>>();
 /** First loads in flight, so two views opening one channel share a request. */
 const loading = new Map<string, Promise<void>>();
 
-// A request started before a reconnect may have missed the whole outage.
-// One more read covers every reconnect up to the moment it starts.
-const resync = new Set<string>();
+/** Counts sign-outs, so an answer meant for the previous account is dropped. */
 let account = 0;
 
 type Edit = Partial<Message> & { change_seq: number };
@@ -119,6 +122,12 @@ function rememberEdit(channelId: string, id: string, edit: Edit) {
  * event or reconnect picks it up. Only reachable while a channel is very
  * busy, since each round reads up to the server's newest number. */
 const MAX_CATCH_UP_ROUNDS = 3;
+
+/** Set by the store, for `resumeChannels`. */
+let catchUp: (
+  channelId: string,
+  resumed?: Promise<ChangeFeed | undefined>
+) => Promise<void>;
 
 const note = (channelId: string, changeSeq: number) =>
   seen.set(channelId, Math.max(seen.get(channelId) ?? 0, changeSeq));
@@ -157,7 +166,6 @@ export const useMessageStore = create<MessageStore>((set, get) => {
    * changes away: whatever was held is replaced, never merged across a hole.
    */
   const loadNewest = async (channelId: string, session: number) => {
-    resync.delete(channelId);
     const page = await getMessagePage(channelId);
     if (session !== account) return;
     get().clearChannelMessages(channelId);
@@ -169,8 +177,13 @@ export const useMessageStore = create<MessageStore>((set, get) => {
   };
 
   /** Everything after the cursor, applied, until the cursor reaches what live
-   * events have shown exists. One at a time per channel. */
-  const catchUp = (channelId: string): Promise<void> => {
+   * events have shown exists. One at a time per channel. `resumed` is the
+   * gateway's answer to a reconnect, used for the first round if it has one;
+   * live events meanwhile join this catch-up instead of starting another. */
+  catchUp = (
+    channelId: string,
+    resumed?: Promise<ChangeFeed | undefined>
+  ): Promise<void> => {
     const running = catchingUp.get(channelId);
     if (running) return running;
 
@@ -178,10 +191,12 @@ export const useMessageStore = create<MessageStore>((set, get) => {
     const run = (async () => {
       try {
         for (let round = 0; round < MAX_CATCH_UP_ROUNDS; round++) {
-          resync.delete(channelId);
           const after = get().cursor[channelId];
           if (after === undefined) return;
-          const feed = await getChanges(channelId, after);
+          const answer = round === 0 ? await resumed : undefined;
+          // Signed out while waiting for the gateway
+          if (session !== account || get().cursor[channelId] === undefined) return;
+          const feed = answer ?? (await getChanges(channelId, after));
           // The channel was started over while this was out
           if (session !== account || get().cursor[channelId] === undefined) return;
           if (feed.reload || feed.has_more) {
@@ -206,10 +221,7 @@ export const useMessageStore = create<MessageStore>((set, get) => {
         // The cursor did not move, so the next event or reconnect tries again
         console.error("Failed to catch up a channel", error);
       } finally {
-        if (session === account) {
-          catchingUp.delete(channelId);
-          if (resync.has(channelId)) void catchUp(channelId);
-        }
+        if (session === account) catchingUp.delete(channelId);
       }
     })();
     catchingUp.set(channelId, run);
@@ -338,7 +350,6 @@ export const useMessageStore = create<MessageStore>((set, get) => {
       account++;
       loading.clear();
       catchingUp.clear();
-      resync.clear();
       olderEdits.clear();
       deleted.clear();
       seen.clear();
@@ -358,9 +369,7 @@ export const useMessageStore = create<MessageStore>((set, get) => {
       if (running) return running;
       const session = account;
       const run = firstLoad(channelId, session).finally(() => {
-        if (session !== account) return;
-        loading.delete(channelId);
-        if (resync.has(channelId)) void get().fetchChannelMessages(channelId);
+        if (session === account) loading.delete(channelId);
       });
       loading.set(channelId, run);
       return run;
@@ -485,23 +494,43 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
 });
 
 /**
- * Bring every channel this session has opened up to date. `cursor` is the
- * right scope: it is exactly the set the user can currently see stale, and it
- * does not grow with the size of the account. Each catches up from its own
- * number, so a reconnect after a short drop costs one small request a channel.
+ * After a reconnect, bring every channel this session has opened up to date.
+ * `cursor` is the right scope: it is exactly the set the user can currently see
+ * stale, and it does not grow with the size of the account. `ask` sends those
+ * cursors to the gateway; a channel it leaves out catches up over REST.
  */
-onResync(() => {
-  // Include first pages still loading and retry any that failed.
+export function resumeChannels(
+  ask: (cursors: Record<string, number>) => Promise<ResumeFeeds>
+): void {
   const { cursor, status } = useMessageStore.getState();
-  const channelIds = [
-    ...new Set([
-      ...Object.keys(cursor),
-      ...loading.keys(),
-      ...Object.keys(status).filter((id) => status[id] === "error"),
-    ]),
-  ];
-  channelIds.forEach((channelId) => {
-    if (loading.has(channelId) || catchingUp.has(channelId)) resync.add(channelId);
-    else void useMessageStore.getState().fetchChannelMessages(channelId);
+  const session = account;
+  const answer = ask(cursor);
+  Object.keys(cursor).forEach((channelId) => {
+    const feed = answer.then((feeds) => feeds[channelId]);
+    // After any catch-up still out: it may have been read before the gap ended
+    const running = catchingUp.get(channelId);
+    if (!running) {
+      void catchUp(channelId, feed);
+      return;
+    }
+    // Begun before the drop, so it may have been read before the gap ended. If
+    // it moves the cursor, the gateway's answer is no longer for this one.
+    void running.then(() => {
+      if (session !== account) return;
+      const moved =
+        useMessageStore.getState().cursor[channelId] !== cursor[channelId];
+      return catchUp(channelId, moved ? undefined : feed);
+    });
   });
-});
+  // First pages still out were asked for before the gap ended too
+  loading.forEach((page, channelId) => {
+    void page.then(() => {
+      if (session !== account) return;
+      return useMessageStore.getState().fetchChannelMessages(channelId);
+    });
+  });
+  // Those whose first load failed have no cursor yet, and show an error
+  Object.keys(status)
+    .filter((id) => status[id] === "error" && cursor[id] === undefined)
+    .forEach((id) => void useMessageStore.getState().fetchChannelMessages(id));
+}
