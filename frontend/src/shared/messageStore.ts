@@ -102,6 +102,12 @@ const bySeq = (ids: string[], messages: Record<string, Message>) =>
 const deleted = new Set<string>();
 const seen = new Map<string, number>();
 const catchingUp = new Map<string, Promise<void>>();
+/** The latest reconnect waiting for a catch-up (`behind`) to finish. Only the
+ * latest: its answer covers every gap before it. */
+const waiting = new Map<
+  string,
+  { behind: Promise<void>; from: number; feed: Promise<ChangeFeed | undefined> }
+>();
 /** First loads in flight, so two views opening one channel share a request. */
 const loading = new Map<string, Promise<void>>();
 
@@ -186,6 +192,9 @@ export const useMessageStore = create<MessageStore>((set, get) => {
   ): Promise<void> => {
     const running = catchingUp.get(channelId);
     if (running) return running;
+    // Without a cursor the run below would end before it is in the map, and
+    // then stay there for good
+    if (get().cursor[channelId] === undefined) return Promise.resolve();
 
     const session = account;
     const run = (async () => {
@@ -351,6 +360,7 @@ export const useMessageStore = create<MessageStore>((set, get) => {
       loading.clear();
       catchingUp.clear();
       olderEdits.clear();
+      waiting.clear();
       deleted.clear();
       seen.clear();
       set({
@@ -515,11 +525,16 @@ export function resumeChannels(
     }
     // Begun before the drop, so it may have been read before the gap ended. If
     // it moves the cursor, the gateway's answer is no longer for this one.
+    const queued = waiting.get(channelId)?.behind === running;
+    waiting.set(channelId, { behind: running, from: cursor[channelId], feed });
+    if (queued) return;
     void running.then(() => {
-      if (session !== account) return;
+      const next = waiting.get(channelId);
+      if (next?.behind !== running) return; // signed out since
+      waiting.delete(channelId);
       const moved =
-        useMessageStore.getState().cursor[channelId] !== cursor[channelId];
-      return catchUp(channelId, moved ? undefined : feed);
+        useMessageStore.getState().cursor[channelId] !== next.from;
+      return catchUp(channelId, moved ? undefined : next.feed);
     });
   });
   // First pages still out were asked for before the gap ended too
