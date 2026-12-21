@@ -228,11 +228,14 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
  * Messages from others after `readSeq` that this tab holds, or undefined when
  * it cannot know. History is paged, so this tab may hold only the newest page.
  * If what it holds does not reach back to the read point, a count over it
- * would be too low; the caller asks the server for the real one instead.
+ * would be too low; the caller asks the server for the real one instead. The
+ * same goes for the other end, while messages missed offline are on their way.
  */
 function heldUnread(channelId: string, readSeq: number): number | undefined {
   const messages = useMessageStore.getState();
   if (!messages.holdsAfter(channelId, readSeq)) return undefined;
+  const newestSeq = useReadStore.getState().reads[channelId]?.newestSeq ?? 0;
+  if ((messages.cursor[channelId] ?? 0) < newestSeq) return undefined;
   const selfId = useReadStore.getState().selfId;
   return messages
     .getChannelMessages(channelId)
