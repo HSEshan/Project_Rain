@@ -36,6 +36,84 @@ async def refused(origin: str | None) -> bool:
         return e.response.status_code == 403
 
 
+def rest(user: dict, path: str, body=None):
+    request = urllib.request.Request(
+        f"http://rest_api:8000{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Authorization": f"Bearer {user['token']}",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(request) as response:
+        return json.loads(response.read())
+
+
+async def ready_matches_rest(user: dict) -> bool:
+    """The first frame must say exactly what the REST routes it replaces say."""
+    async with connect(user) as socket:
+        ready = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
+    report("READY is the first frame", ready["event_type"] == "ready", ready)
+    snapshot = ready.get("snapshot") or {}
+
+    def by(key, rows):
+        return sorted(rows or [], key=lambda row: row[key])
+
+    channels = rest(user, "/channels/me")
+    direct = [c["id"] for c in channels if c["type"] in ("dm", "group_dm")]
+    callable_ids = [c["id"] for c in channels if c["type"] != "guild_text"]
+    checks = {
+        "channels": by("id", snapshot.get("channels")) == by("id", channels),
+        "read states": by("channel_id", snapshot.get("read_states"))
+        == by("channel_id", rest(user, "/channels/me/read-states")),
+        "DM participants": {
+            k: sorted(v) for k, v in snapshot.get("participants", {}).items()
+        }
+        == {
+            k: sorted(v)
+            for k, v in rest(user, "/channels/bulk/participants", direct).items()
+        },
+        "a roster for every channel with calls": sorted(
+            snapshot.get("voice_rosters", {})
+        )
+        == sorted(callable_ids),
+    }
+    for name, ok in checks.items():
+        report(f"READY matches rest_api: {name}", ok and bool(channels), snapshot)
+    return ready["event_type"] == "ready" and bool(channels) and all(checks.values())
+
+
+async def resume_matches_rest(user: dict, other: dict) -> bool:
+    """A resumed channel must get exactly what `/changes` says, and only its
+    members may ask."""
+    mine = [c["id"] for c in rest(user, "/channels/me")]
+    not_mine = [c["id"] for c in rest(other, "/channels/me") if c["id"] not in mine]
+    url = f"/channels/{CHANNEL}/changes?limit=200&after="
+    head = rest(user, url + "0")["cursor"]
+
+    async def resumed(cursors: dict) -> dict:
+        async with connect(user) as socket:
+            await socket.send(json.dumps({"event_type": "resume", "cursors": cursors}))
+            async with asyncio.timeout(10):
+                while True:
+                    frame = json.loads(await socket.recv())
+                    if frame["event_type"] == "resumed":
+                        return frame["channels"]
+
+    ok = True
+    for name, after in {
+        "one change behind": head - 1,
+        "up to date": head,
+        "ahead of the channel": head + 5,
+    }.items():
+        feeds = await resumed({CHANNEL: after, **dict.fromkeys(not_mine, 0)})
+        same = feeds == {CHANNEL: rest(user, f"{url}{after}")}
+        report(f"resume matches rest_api: {name}", same, feeds)
+        ok = ok and same
+    report("the resume asked for someone else's channel too", bool(not_mine))
+    return ok and bool(not_mine)
+
+
 async def main() -> int:
     hijack_refused = await refused("https://evil.example") and await refused(None)
     report("the cookie opens no socket for another site's page", hijack_refused)
@@ -43,6 +121,8 @@ async def main() -> int:
     # A tab loaded before the cookie was used. Goes with `?token=` (Phase 26 C1)
     async with websockets.connect(f"{GATEWAY}?token={ctx['receiver']['token']}"):
         report("a token in the query string still connects", True)
+
+    snapshot_matches = await ready_matches_rest(ctx["receiver"])
 
     async with connect(ctx["receiver"]) as receiver:
         async with connect(ctx["sender"]) as sender:
@@ -54,7 +134,11 @@ async def main() -> int:
                 )
             )
             try:
-                raw = await asyncio.wait_for(receiver.recv(), timeout=10)
+                async with asyncio.timeout(10):
+                    while True:
+                        raw = await receiver.recv()
+                        if json.loads(raw)["event_type"] == "message":
+                            break
             except asyncio.TimeoutError:
                 print("  FAIL  second client received the message (timed out)")
                 return 1
@@ -87,7 +171,9 @@ async def main() -> int:
     )
     report("the event carries the stored sequence numbers", numbered, event)
 
-    ok = hijack_refused and delivered and persisted and same_id and numbered
+    resumes = await resume_matches_rest(ctx["receiver"], ctx["sender"])
+
+    ok = resumes and hijack_refused and snapshot_matches and delivered and persisted and same_id and numbered
     return 0 if ok else 1
 
 

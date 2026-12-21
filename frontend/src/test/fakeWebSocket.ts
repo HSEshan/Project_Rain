@@ -31,6 +31,8 @@ export class FakeWebSocket {
   readonly token: string | null;
   readyState: number = FakeWebSocket.CONNECTING;
   closeCalls = 0;
+  /** What the client sent, parsed. */
+  readonly sent: unknown[] = [];
 
   onopen: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -56,6 +58,10 @@ export class FakeWebSocket {
     if (this.readyState === FakeWebSocket.CLOSED) return;
     this.readyState = FakeWebSocket.CLOSED;
     this.onclose?.({ code, reason, wasClean: code === 1000 } as CloseEvent);
+  }
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
   }
 
   close(code = 1005): void {

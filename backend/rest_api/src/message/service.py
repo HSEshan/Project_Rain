@@ -1,10 +1,16 @@
-from collections import defaultdict
-
 import structlog
 from fastapi import Depends
 from datetime import datetime, timezone
 
 from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs
+from libs.db.changes import (
+    AttachmentResponse,
+    ChangeFeed,
+    MessageResponse,
+    channel_head,
+    message_responses,
+    read_changes,
+)
 from libs.media import PENDING_DELETE
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,13 +21,10 @@ from src.database.core import get_db
 from src.database.service import BaseService
 from src.guild.permissions import GuildPermission, outranks
 from src.guild.repository import GuildRepository
-from src.media.schemas import AttachmentResponse
 from src.media.service import MediaService
 from src.message.schemas import (
-    ChangeFeed,
     MessageEdit,
     MessagePage,
-    MessageResponse,
 )
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
@@ -63,8 +66,8 @@ class MessageService(BaseService):
         """
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         limit = max(1, min(limit, MAX_PAGE_SIZE))
-        # Before the rows, for the reason `get_changes` gives
-        head = await self._head(channel_id)
+        # Before the rows, for the reason `read_changes` gives
+        head = await channel_head(self.db, channel_id)
 
         query = select(Message).where(
             Message.channel_id == channel_id, Message.deleted_at.is_(None)
@@ -82,7 +85,7 @@ class MessageService(BaseService):
         rows.reverse()
 
         return MessagePage(
-            messages=await self._responses(rows),
+            messages=await message_responses(self.db, rows),
             next_cursor=encode_cursor(rows[0].seq) if has_older else None,
             head=head,
         )
@@ -94,97 +97,10 @@ class MessageService(BaseService):
         after: int,
         limit: int = DEFAULT_CHANGES_SIZE,
     ) -> ChangeFeed:
-        """Every row whose latest change is numbered after `after`, in order,
-        tombstones included. How a client that missed live events catches up
-        exactly, rather than refetching a page and guessing what went.
-
-        Two reads, in this order, and the order is what makes it correct. The
-        counter is read first: every number up to it was committed together
-        with its row, because a change and its number commit in one
-        transaction. The rows are then read with no upper bound, so a row
-        changed again in between is still listed, under its newer number, and
-        the cursor follows the rows. Stopping at the counter left such a row
-        out: the client's cursor then passed the number it was created under,
-        and it took the row, when it did come, for history it had never loaded.
-        """
+        """What a client missed after change number `after`. See `read_changes`."""
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         limit = max(1, min(limit, MAX_CHANGES_SIZE))
-
-        head = await self._head(channel_id)
-        if after > head:
-            return ChangeFeed(changes=[], cursor=head, has_more=False, reload=True)
-
-        result = await self.db.execute(
-            select(Message)
-            .where(
-                Message.channel_id == channel_id,
-                Message.change_seq > after,
-            )
-            .order_by(Message.change_seq)
-            .limit(limit + 1)
-        )
-        rows = list(result.scalars().all())
-
-        # After the rows, not with the head: a purge commits its deletes and
-        # its `purged_seq` together, so if it landed between the two reads
-        # above and took rows this feed should have listed, this read sees it.
-        if after < await self._purged(channel_id):
-            return ChangeFeed(changes=[], cursor=head, has_more=False, reload=True)
-
-        has_more = len(rows) > limit
-        rows = rows[:limit]
-        return ChangeFeed(
-            changes=await self._responses(rows),
-            # The counter is older than the rows, so either may be the higher
-            cursor=rows[-1].change_seq if has_more else max([head, *(r.change_seq for r in rows)]),
-            has_more=has_more,
-        )
-
-    async def _head(self, channel_id: str) -> int:
-        """The channel's newest change number."""
-        result = await self.db.execute(
-            select(Channel.last_seq).where(Channel.id == channel_id)
-        )
-        return result.scalar_one()
-
-    async def _purged(self, channel_id: str) -> int:
-        """The newest change number whose tombstone may already be gone."""
-        result = await self.db.execute(
-            select(Channel.purged_seq).where(Channel.id == channel_id)
-        )
-        return result.scalar_one()
-
-    async def _responses(self, messages) -> list[MessageResponse]:
-        """Messages as the client sees them, each with its images in order."""
-        # One query for every attachment in the page rather than one per
-        # message. Most messages have none, so this is usually an empty result.
-        by_message: dict[str, list[AttachmentResponse]] = defaultdict(list)
-        if messages:
-            attachments = await self.db.execute(
-                select(Attachment)
-                .where(Attachment.message_id.in_([m.id for m in messages]))
-                .order_by(Attachment.position)
-            )
-            for row in attachments.scalars().all():
-                by_message[str(row.message_id)].append(
-                    AttachmentResponse.from_row(row)
-                )
-
-        return [
-            MessageResponse(
-                id=message.id,
-                content=message.content,
-                sender_id=message.sender_id,
-                channel_id=message.channel_id,
-                created_at=message.created_at,
-                seq=message.seq,
-                change_seq=message.change_seq,
-                edited_at=message.edited_at,
-                deleted_at=message.deleted_at,
-                attachments=by_message.get(str(message.id), []),
-            )
-            for message in messages
-        ]
+        return await read_changes(self.db, channel_id, after, limit)
 
     async def _visible_message(self, user: CurrentUser, message_id: str) -> Message:
         """The message, for a member of its channel, locked until the caller's

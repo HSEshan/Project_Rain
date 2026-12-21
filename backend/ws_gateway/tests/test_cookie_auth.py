@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import jwt  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
+from src.api import router as router_module  # noqa: E402
 from src.api.router import router  # noqa: E402
 from src.core.config import Settings, settings  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
@@ -47,7 +48,7 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.connected = []
 
-        async def add_client(current_user, websocket):
+        async def add_client(current_user, websocket, hold):
             self.connected.append(current_user.id)
             await websocket.accept()
             return True
@@ -55,9 +56,14 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
         async def remove_client(user_id, websocket):
             await asyncio.sleep(0)
 
+        async def ready_frame(user_id, redis):
+            return {}
+
         for target, name, value in (
             (websocket_manager, "add_client", add_client),
             (websocket_manager, "remove_client", remove_client),
+            (websocket_manager, "redis_manager", mock.Mock()),
+            (router_module, "ready_frame", ready_frame),
             (settings, "CORS_ALLOWED_ORIGINS", OURS),
         ):
             patcher = mock.patch.object(target, name, value)

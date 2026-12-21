@@ -91,6 +91,7 @@ timeline.md
 deploy.md
 /.claude
 devnotes.md
+design.md
 
 # ---- Database dumps ----
 # A dump holds every account, every email, every password hash and every
@@ -105,6 +106,10 @@ media-*.tar.partial
 
 # Old long-form devnotes, kept for reference
 devnotes.archive.md
+# Full living docs as of 2026-12-09, before they were condensed
+AGENTS.archive.md
+tasks.archive.md
+timeline.archive.md
 
 # unslop-anything design reviews (local)
 .unslop-anything/

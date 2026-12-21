@@ -1,9 +1,10 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
+from libs.db.changes import ChangeFeed, MessageResponse
 from src.auth.utils import user_dependency
 from src.core.rate_limit import MESSAGE_WRITE_USER, limit_user
-from src.message.schemas import ChangeFeed, MessageEdit, MessagePage, MessageResponse
+from src.message.schemas import MessageEdit, MessagePage
 from src.message.service import (
     DEFAULT_CHANGES_SIZE,
     DEFAULT_PAGE_SIZE,

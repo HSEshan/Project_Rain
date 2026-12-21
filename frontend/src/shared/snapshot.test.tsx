@@ -1,0 +1,188 @@
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AppInitializer from "../utils/AppInitializer";
+import { useVoiceStore } from "../voice/voiceStore";
+import { useChannelStore } from "./channelStore";
+import { useReadStore } from "./readStore";
+import { resetAllStores } from "./resetStores";
+import { emitResync } from "./resync";
+import { applySnapshot, snapshotUnavailable, type Snapshot } from "./snapshot";
+import { ChannelType } from "./types";
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../utils/apiClientBase", () => ({ default: api }));
+vi.mock("../auth/AuthContext", () => ({
+  useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
+}));
+
+const snapshot = {
+  channels: [{ id: "dm", type: ChannelType.DM, name: null }],
+  read_states: [
+    {
+      channel_id: "dm",
+      last_read_seq: 3,
+      last_message_seq: 5,
+      last_message_at: "2026-12-18T12:00:00Z",
+      unread_count: 2,
+    },
+  ],
+  participants: { dm: ["ada"] },
+  voice_rosters: { dm: ["ada"] },
+} as unknown as Snapshot;
+
+const CONVERSATION_ROUTES = [
+  "/channels/me",
+  "/channels/me/read-states",
+  "/channels/dm/voice/participants",
+];
+const conversationRequests = () =>
+  api.get.mock.calls
+    .map(([url]) => url as string)
+    .filter((url) => CONVERSATION_ROUTES.includes(url));
+
+const tick = (ms = 0) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetAllStores();
+  api.get.mockReset().mockResolvedValue({ data: [] });
+  api.post.mockReset().mockResolvedValue({ data: {} });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("a snapshot", () => {
+  it("fills the stores its REST routes would", () => {
+    applySnapshot(snapshot);
+
+    expect(useChannelStore.getState().channelsStatus).toBe("ready");
+    expect(Object.keys(useChannelStore.getState().channels)).toEqual(["dm"]);
+    expect(useChannelStore.getState().getParticipants("dm")).toEqual(["ada"]);
+    expect(useReadStore.getState().reads.dm).toEqual({
+      lastReadSeq: 3,
+      newestSeq: 5,
+      lastMessageAt: "2026-12-18T12:00:00Z",
+      unread: 2,
+    });
+    expect(useVoiceStore.getState().getRoster("dm")).toEqual(["ada"]);
+  });
+
+  it("replaces what a reconnect finds stale", () => {
+    useChannelStore.setState({
+      channels: { gone: { id: "gone" } as Snapshot["channels"][number] },
+    });
+    useVoiceStore.setState({ rosters: { dm: ["ada", "left"] } });
+    applySnapshot(snapshot);
+    expect(Object.keys(useChannelStore.getState().channels)).toEqual(["dm"]);
+    expect(useVoiceStore.getState().getRoster("dm")).toEqual(["ada"]);
+  });
+
+  it("does not mark the channel on screen unread", () => {
+    useReadStore.getState().setActiveChannel("dm");
+    applySnapshot(snapshot);
+    expect(useReadStore.getState().reads.dm.unread).toBe(0);
+  });
+});
+
+describe("the first load", () => {
+  it("asks rest_api for none of it once a snapshot arrives", async () => {
+    render(<AppInitializer />);
+    await tick(500);
+    applySnapshot(snapshot);
+    await tick(10_000);
+    expect(conversationRequests()).toEqual([]);
+    // Friends and guilds are not in the snapshot
+    expect(api.get).toHaveBeenCalled();
+  });
+
+  it("asks at once when the gateway has no snapshot", async () => {
+    render(<AppInitializer />);
+    await tick();
+    expect(conversationRequests()).toEqual([]);
+    snapshotUnavailable();
+    await tick();
+    expect(conversationRequests()).toEqual([
+      "/channels/me",
+      "/channels/me/read-states",
+    ]);
+  });
+
+  it("asks for nothing after signing out while it waits", async () => {
+    const { unmount } = render(<AppInitializer />);
+    await tick(500);
+    unmount();
+    await tick(10_000);
+    expect(conversationRequests()).toEqual([]);
+  });
+
+  it("asks after 3 s when no socket ever answers", async () => {
+    render(<AppInitializer />);
+    await tick(2999);
+    expect(conversationRequests()).toEqual([]);
+    await tick(1);
+    expect(conversationRequests()).toHaveLength(2);
+  });
+});
+
+describe("a REST answer older than the snapshot", () => {
+  // It was read before the snapshot, so it lacks what the snapshot has, and no
+  // event is coming to put that back.
+  const answerAfterSnapshot = async (
+    fetch: () => Promise<void>,
+    stale: unknown
+  ) => {
+    let answer: (response: { data: unknown }) => void = () => {};
+    const held = new Promise((resolve) => (answer = resolve));
+    api.get.mockReturnValue(held);
+    api.post.mockReturnValue(held);
+    const fetching = fetch();
+    applySnapshot(snapshot);
+    answer({ data: stale });
+    await fetching;
+  };
+
+  it("does not clear an unread mark", async () => {
+    await answerAfterSnapshot(useReadStore.getState().fetchReadStates, [
+      { ...snapshot.read_states[0], last_message_seq: 3, unread_count: 0 },
+    ]);
+    expect(useReadStore.getState().reads.dm.unread).toBe(2);
+  });
+
+  it("does not remove a channel", async () => {
+    await answerAfterSnapshot(useChannelStore.getState().fetchUserChannels, []);
+    expect(Object.keys(useChannelStore.getState().channels)).toEqual(["dm"]);
+  });
+
+  it("does not change who is in a DM", async () => {
+    useChannelStore.setState({ channels: { dm: snapshot.channels[0] } });
+    await answerAfterSnapshot(
+      useChannelStore.getState().fetchDMChannelParticipants,
+      { dm: ["someone who left"] }
+    );
+    expect(useChannelStore.getState().getParticipants("dm")).toEqual(["ada"]);
+  });
+});
+
+describe("a reconnect", () => {
+  beforeEach(() => {
+    applySnapshot(snapshot);
+  });
+
+  it("fetches nothing the snapshot already brought", async () => {
+    emitResync(true);
+    await tick();
+    expect(conversationRequests()).toEqual([]);
+  });
+
+  it("fetches all of it without a snapshot", async () => {
+    emitResync(false);
+    await tick();
+    expect(conversationRequests().sort()).toEqual([...CONVERSATION_ROUTES].sort());
+  });
+});
