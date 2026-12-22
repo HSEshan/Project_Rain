@@ -330,10 +330,21 @@ function detachAll() {
  *
  * Module scope rather than store state: nothing renders from it.
  */
-const rosterTouchedAt = new Map<string, number>();
+let rosterSequence = 0;
+const rosterVersions = new Map<string, number>();
 
 function markRosterTouched(channelId: string) {
-  rosterTouchedAt.set(channelId, Date.now());
+  rosterVersions.set(channelId, ++rosterSequence);
+}
+
+// Order requests by issue, even when two start in the same millisecond.
+// An older fetch completing first must not suppress a newer join response.
+function applyRoster(channelId: string, participants: string[], issued: number) {
+  if ((rosterVersions.get(channelId) ?? 0) > issued) return;
+  rosterVersions.set(channelId, issued);
+  useVoiceStore.setState((state) => ({
+    rosters: { ...state.rosters, [channelId]: participants },
+  }));
 }
 
 /**
@@ -388,19 +399,10 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   getRoster: (channelId) => get().rosters[channelId] ?? [],
 
   fetchRoster: async (channelId) => {
-    const issuedAt = Date.now();
+    const issued = ++rosterSequence;
     try {
       const participants = await getVoiceParticipants(channelId);
-      // Discard a snapshot that an event has already overtaken. Without this a
-      // fetch issued before you joined can land after the event announcing you
-      // and quietly take you back out of the room you are sitting in.
-      const touchedAt = rosterTouchedAt.get(channelId);
-      if (touchedAt !== undefined && touchedAt > issuedAt) return;
-
-      markRosterTouched(channelId);
-      set((state) => ({
-        rosters: { ...state.rosters, [channelId]: participants },
-      }));
+      applyRoster(channelId, participants, issued);
     } catch (error) {
       console.error("Failed to fetch voice participants", error);
     }
@@ -409,7 +411,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   join: async (channelId) => {
     if (get().activeChannelId === channelId || get().connecting) return;
     // Discord-style: joining a second channel leaves the first
-    if (get().activeChannelId) await get().leave();
+    const leaving = get().activeChannelId ? get().leave() : null;
 
     set({ connecting: true, error: null });
     const attempt: JoinAttempt = { room: null, lost: false };
@@ -417,7 +419,16 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     // `reset` ran, and perhaps another join since: this one owns nothing in the
     // store any more and must not write to it. Asked after every await.
     const abandoned = () => joinAttempt !== attempt;
+    // Cameras already on show before the join settles, so their changes count too.
+    const ours = () =>
+      !abandoned() || (attempt.room !== null && get().room === attempt.room);
     try {
+      // Own the switch before waiting, so leave or reset can cancel it.
+      if (leaving) {
+        await leaving;
+        if (abandoned()) return;
+      }
+      const issued = ++rosterSequence;
       // Fetched alongside the token rather than after it, so the first join
       // costs one round trip of latency rather than two.
       const [session, { Room, RoomEvent }] = await Promise.all([
@@ -430,10 +441,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // comes back as a VOICE_STATE event while `connect` is still running,
       // and setting this snapshot afterwards would overwrite it — leaving the
       // panel insisting nobody is in a room we are demonstrably in.
-      markRosterTouched(channelId);
-      set((state) => ({
-        rosters: { ...state.rosters, [channelId]: session.participants },
-      }));
+      // READY or a presence event can also arrive during the token request.
+      applyRoster(channelId, session.participants, issued);
 
       // Both only affect video. Adaptive streaming subscribes each video at the
       // size its tile is drawn and pauses one nobody is looking at (a call
@@ -479,11 +488,11 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         // subscribe/unsubscribe, are what a remote camera going dark looks like.
         // They fire for our own camera too.
         .on(RoomEvent.TrackMuted, (publication, participant) => {
-          if (get().room !== room || !isCamera(publication)) return;
+          if (!ours() || !isCamera(publication)) return;
           setVideo(participant.identity, null);
         })
         .on(RoomEvent.TrackUnmuted, (publication, participant) => {
-          if (get().room !== room || !isCamera(publication) || !publication.track) {
+          if (!ours() || !isCamera(publication) || !publication.track) {
             return;
           }
           setVideo(participant.identity, publication.track as VideoTrack);
@@ -513,7 +522,11 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
           set({
             activeChannelId: null,
             room: null,
-            connecting: false,
+            connecting: joinAttempt !== null,
+            error: null,
+            muted: false,
+            deafened: false,
+            mutedBeforeDeafen: null,
             speaking: {},
             audible: [],
             cameraOn: false,
@@ -575,6 +588,10 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // Disconnecting a room mid-connect rejects; nobody is waiting to hear it
       if (abandoned()) return;
       joinAttempt = null;
+      if (get().room) {
+        set({ connecting: false, error: "Could not leave the current call." });
+        return;
+      }
       console.error("Failed to join voice channel", error);
       set({
         connecting: false,
@@ -593,12 +610,18 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   },
 
   leave: async () => {
-    const { room, activeChannelId } = get();
-    if (!activeChannelId) return;
+    const { room } = get();
+    if (joinAttempt) {
+      const pending = joinAttempt.room;
+      joinAttempt = null;
+      set({ connecting: false });
+      if (pending) await pending.disconnect();
+    } else if (!room) return;
 
     // Disconnecting *is* the leave. LiveKit reports it to the server, which is
     // what keeps the roster right for a refresh or a crash too.
     await room?.disconnect();
+    if (get().room !== room || (joinAttempt && !room)) return;
     detachAll();
     set({
       activeChannelId: null,
@@ -626,11 +649,13 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     try {
       await room.localParticipant.setMicrophoneEnabled(!next);
     } catch (error) {
+      if (get().room !== room) return;
       // Unmuting is where a missing or refused microphone surfaces
       console.warn("Could not change the microphone state", error);
       set({ muted: true, error: "No microphone available." });
       return;
     }
+    if (get().room !== room) return;
     // Changing it by hand replaces whatever deafening remembered. Otherwise
     // undeafening would undo a choice made after it.
     set({ muted: next, mutedBeforeDeafen: null, error: null });
@@ -640,23 +665,38 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     const { room, deafened, muted, mutedBeforeDeafen } = get();
     if (!room) return;
     const next = !deafened;
+    // At once: the microphone call below can take a moment.
     applyDeafen(next);
+    const finishDeafen = (changes: Partial<VoiceStore>) => {
+      if (get().room !== room) return;
+      // Include tracks subscribed while the microphone change was pending.
+      applyDeafen(next);
+      set({ ...changes, deafened: next });
+    };
 
     // Deafening also mutes, the way Discord does it: it would be rude to keep
     // talking to people you have stopped listening to.
     if (next) {
-      await room.localParticipant.setMicrophoneEnabled(false);
+      try {
+        await room.localParticipant.setMicrophoneEnabled(false);
+      } catch (error) {
+        if (get().room !== room) return;
+        console.warn("Could not deafen", error);
+        applyDeafen(false);
+        set({ error: "Could not mute the microphone." });
+        return;
+      }
       // Remember what you had, so undeafening can hand it back. Someone who
       // was talking before they deafened is not asking to be muted afterwards
       // as well; they used one control and expect one thing to change.
-      set({ deafened: true, muted: true, mutedBeforeDeafen: muted });
+      finishDeafen({ muted: true, mutedBeforeDeafen: muted });
       return;
     }
 
     // Undeafening. Nothing remembered (you muted or unmuted by hand while
     // deafened) means the current state is the one you chose, so leave it.
     if (mutedBeforeDeafen === null || mutedBeforeDeafen) {
-      set({ deafened: false, mutedBeforeDeafen: null });
+      finishDeafen({ mutedBeforeDeafen: null });
       return;
     }
 
@@ -667,15 +707,14 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // "unmuted" then has to fail visibly rather than leave the button
       // claiming you are live when nothing is being published.
       console.warn("Could not restore the microphone", error);
-      set({
-        deafened: false,
+      finishDeafen({
         muted: true,
         mutedBeforeDeafen: null,
         error: "No microphone available.",
       });
       return;
     }
-    set({ deafened: false, muted: false, mutedBeforeDeafen: null, error: null });
+    finishDeafen({ muted: false, mutedBeforeDeafen: null, error: null });
   },
 
   toggleCamera: async () => {

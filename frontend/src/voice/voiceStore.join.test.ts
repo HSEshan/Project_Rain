@@ -5,24 +5,31 @@ import { beforeEach, expect, it, vi } from "vitest";
  * livekit-client. `connect` and the microphone prompt settle when the test says.
  */
 const rtc = vi.hoisted(() => ({
+  participants: [] as string[],
   rooms: [] as {
     connected: () => void;
     micReady: () => void;
     mic: ReturnType<typeof vi.fn>;
     disconnect: ReturnType<typeof vi.fn>;
+    audio: () => HTMLAudioElement;
+    cameraMuted: (muted: boolean) => void;
     drop: () => void;
   }[],
 }));
 vi.mock("../shared/channelStore", () => ({ useChannelStore: { subscribe: vi.fn() } }));
 vi.mock("./apiClient", () => ({
-  joinVoiceChannel: async () => ({ participants: [], url_path: "", token: "" }),
+  joinVoiceChannel: async () => ({ participants: rtc.participants, url_path: "", token: "" }),
   livekitUrl: () => "",
   getVoiceParticipants: async () => [],
 }));
 vi.mock("livekit-client", () => ({
-  RoomEvent: { Disconnected: "disconnected" },
+  RoomEvent: {
+    Disconnected: "disconnected", TrackSubscribed: "subscribed",
+    TrackMuted: "muted", TrackUnmuted: "unmuted",
+  },
+  Track: { Kind: { Audio: "audio", Video: "video" }, Source: { Camera: "camera" } },
   Room: class {
-    handlers = new Map<string, () => void>();
+    handlers = new Map<string, (...args: unknown[]) => void>();
     connected = () => {};
     micReady = () => {};
     mic = vi.fn(() => new Promise<void>((resolve) => (this.micReady = resolve)));
@@ -36,10 +43,23 @@ vi.mock("livekit-client", () => ({
       return this;
     }
     connect = () => new Promise<void>((resolve) => (this.connected = resolve));
+    audio = () => {
+      const element = document.createElement("audio");
+      this.handlers.get("subscribed")?.(
+        { kind: "audio", attach: () => element }, { trackSid: "mic" }, { identity: "peer" }
+      );
+      return element;
+    };
+    cameraMuted = (muted: boolean) => {
+      this.handlers.get(muted ? "muted" : "unmuted")?.(
+        { source: "camera", track: {} }, { identity: "peer" }
+      );
+    };
     drop = () => this.handlers.get("disconnected")?.();
   },
 }));
 
+import { applySnapshot } from "../shared/snapshot";
 import { useVoiceStore } from "./voiceStore";
 
 const store = useVoiceStore.getState;
@@ -59,6 +79,7 @@ async function untilMicPrompt(room: (typeof rtc.rooms)[number]) {
 beforeEach(() => {
   store().reset();
   rtc.rooms.length = 0;
+  rtc.participants = [];
 });
 
 it("joins once the microphone is settled", async () => {
@@ -115,4 +136,112 @@ it("says so when the call drops behind the microphone prompt, and can rejoin", a
   expect(store()).toMatchObject({ activeChannelId: null, connecting: false });
   expect(store().error).toMatch(/disconnected/);
   await startJoin("a");
+});
+
+async function joined(id: string) {
+  const { done, room } = await startJoin(id);
+  await untilMicPrompt(room);
+  room.micReady();
+  await done;
+  return room;
+}
+
+it("cancels a switch when sign-out interrupts the old disconnect", async () => {
+  const room = await joined("a");
+  let finish!: () => void;
+  room.disconnect.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  const switching = store().join("b");
+  store().reset();
+  finish();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(store().connecting).toBe(false);
+  await switching;
+  expect(rtc.rooms).toHaveLength(1);
+});
+
+it("ignores the old room's mute result after switching", async () => {
+  const room = await joined("a");
+  const pending = store().toggleMute();
+  await joined("b");
+  room.micReady();
+  await pending;
+  expect(store().muted).toBe(false);
+});
+
+it("deafens audio subscribed while microphone mute is pending", async () => {
+  const room = await joined("a");
+  const pending = store().toggleDeafen();
+  const audio = room.audio();
+  room.micReady();
+  await pending;
+  expect(audio.muted).toBe(true);
+});
+
+it("silences the call at once when deafening, and gives it back if the microphone refuses", async () => {
+  const room = await joined("a");
+  const audio = room.audio();
+  const pending = store().toggleDeafen();
+  expect(audio.muted).toBe(true);
+  room.micReady();
+  await pending;
+  const restore = store().toggleDeafen();
+  expect(audio.muted).toBe(false);
+  room.micReady();
+  await restore;
+
+  room.mic.mockRejectedValueOnce(new Error("stuck"));
+  await store().toggleDeafen();
+  expect(audio.muted).toBe(false);
+  expect(store().deafened).toBe(false);
+  expect(store().error).toBe("Could not mute the microphone.");
+});
+
+it("plays new room audio after a deafened room drops", async () => {
+  const room = await joined("a");
+  const pending = store().toggleDeafen();
+  room.micReady();
+  await pending;
+  room.drop();
+  const next = await startJoin("b");
+  await untilMicPrompt(next.room);
+  const audio = next.room.audio();
+  next.room.micReady();
+  await next.done;
+  expect(audio.muted).toBe(false);
+});
+
+it("keeps a newer READY roster received while joining", async () => {
+  const pending = store().join("a");
+  applySnapshot({ channels: [], participants: {}, read_states: [], voice_rosters: { a: ["peer"] } });
+  await vi.waitFor(() => expect(rtc.rooms).toHaveLength(1));
+  await untilMicPrompt(rtc.rooms[0]);
+  rtc.rooms[0].micReady();
+  await pending;
+  expect(store().getRoster("a")).toEqual(["peer"]);
+});
+
+it("tracks remote camera changes behind the microphone prompt", async () => {
+  const { done, room } = await startJoin("a");
+  await untilMicPrompt(room);
+  room.cameraMuted(false);
+  room.micReady();
+  await done;
+  expect(store().videos.peer).toBeDefined();
+});
+
+it("accepts the join roster when an older mount fetch finishes first", async () => {
+  rtc.participants = ["peer"];
+  const fetch = store().fetchRoster("a");
+  await joined("a");
+  await fetch;
+  expect(store().getRoster("a")).toEqual(["peer"]);
+});
+
+it("clears a call error when disconnect emits before leave resolves", async () => {
+  const room = await joined("a");
+  useVoiceStore.setState({ error: "No microphone available." });
+  room.disconnect.mockImplementationOnce(async () => room.drop());
+  await store().leave();
+  expect(store().error).toBeNull();
 });
