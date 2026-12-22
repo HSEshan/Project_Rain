@@ -89,7 +89,8 @@ async def livekit_webhook(
 async def _handle(*, payload: dict, voice_service: VoiceService) -> None:
     livekit_event = payload.get("event")
     room = (payload.get("room") or {}).get("name")
-    identity = (payload.get("participant") or {}).get("identity")
+    participant = payload.get("participant") or {}
+    identity = participant.get("identity")
 
     if not room:
         logger.debug("Ignoring LiveKit webhook with no room", lk_event=livekit_event)
@@ -102,7 +103,12 @@ async def _handle(*, payload: dict, voice_service: VoiceService) -> None:
 
     if identity and (left or livekit_event == "participant_joined"):
         await voice_service.handle_participant_change(
-            room=room, user_id=identity, joined=not left
+            room=room,
+            user_id=identity,
+            joined=not left,
+            sid=participant.get("sid"),
+            joined_at_ms=int(participant.get("joinedAtMs") or 0)
+            or int(participant.get("joinedAt") or 0) * 1000,
         )
     elif livekit_event == "room_started":
         await voice_service.handle_room_started(room=room)

@@ -85,7 +85,8 @@ class VoiceService(BaseService):
         )
 
     async def handle_participant_change(
-        self, *, room: str, user_id: str, joined: bool
+        self, *, room: str, user_id: str, joined: bool,
+        sid: str | None = None, joined_at_ms: int = 0,
     ) -> None:
         """A LiveKit `participant_joined` / `participant_left` webhook.
 
@@ -123,16 +124,16 @@ class VoiceService(BaseService):
             await remove_from_rooms([room], user_id)
             return
 
-        if joined:
-            await voice_roster.add(room, user_id)
-        else:
-            await voice_roster.remove(room, user_id)
+        if not await voice_roster.apply_change(
+            room, user_id, joined=joined, sid=sid, joined_at_ms=joined_at_ms
+        ):
+            return
 
-        username = await self._username(user_id)
+        names = await self._usernames([user_id])
         await realtime_publisher.publish(
             events.voice_state_changed(
                 actor_id=user_id,
-                actor_username=username,
+                actor_username=names.get(user_id, "Someone"),
                 channel_id=room,
                 joined=joined,
             )
@@ -153,27 +154,24 @@ class VoiceService(BaseService):
             return
 
         logger.warning("Cleared stale voice roster", room=room, members=len(stale))
-        for user_id in stale:
-            await realtime_publisher.publish(
-                events.voice_state_changed(
-                    actor_id=user_id,
-                    actor_username=await self._username(user_id),
-                    channel_id=room,
-                    joined=False,
-                )
-            )
+        await self._announce_departures(room, stale)
 
     async def handle_room_finished(self, *, room: str) -> None:
-        """Everyone has gone. Drop the key rather than leaving an empty set."""
-        for user_id in await voice_roster.clear(room):
-            await realtime_publisher.publish(
-                events.voice_state_changed(
-                    actor_id=user_id,
-                    actor_username=await self._username(user_id),
-                    channel_id=room,
-                    joined=False,
-                )
+        await self._announce_departures(room, await voice_roster.clear(room))
+
+    async def _announce_departures(self, room: str, members: list[str]) -> None:
+        if not members:
+            return
+        names = await self._usernames(members)
+        await realtime_publisher.publish_many(
+            events.voice_state_changed(
+                actor_id=user_id,
+                actor_username=names.get(user_id, "Someone"),
+                channel_id=room,
+                joined=False,
             )
+            for user_id in members
+        )
 
     async def _is_member_with_retry(
         self, channel_id: str, user_id: str
@@ -214,7 +212,7 @@ class VoiceService(BaseService):
         )
         return result.first() is not None
 
-    async def _username(self, user_id: str) -> str:
+    async def _usernames(self, user_ids: list[str]) -> dict[str, str]:
         """The name for the event text, never a reason to drop the event.
 
         It runs after the roster has already changed, so raising here would
@@ -224,9 +222,9 @@ class VoiceService(BaseService):
         """
         try:
             result = await self.db.execute(
-                select(User.username).where(User.id == user_id)
+                select(User.username, User.id).where(User.id.in_(user_ids))
             )
-            return result.scalar_one_or_none() or "Someone"
+            return {str(uid): name for name, uid in result}
         except SQLAlchemyError as exc:
             try:
                 await self.db.rollback()
@@ -234,10 +232,10 @@ class VoiceService(BaseService):
                 pass
             logger.warning(
                 "Voice username lookup failed, announcing without it",
-                user_id=user_id,
+                members=len(user_ids),
                 error=type(exc).__name__,
             )
-            return "Someone"
+            return {}
 
     async def _get_voice_channel(self, user: CurrentUser, channel_id: str) -> Channel:
         # 404 rather than 403 when they are not a member: whether the channel

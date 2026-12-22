@@ -164,7 +164,6 @@ class InviteLinkService(GuildService):
             )
 
     async def accept(self, user: CurrentUser, code: str) -> InviteLinkAccepted:
-        now = datetime.now(timezone.utc)
         async with self.db.begin():
             link = await self.db.execute(
                 select(GuildInviteLink.guild_id).where(GuildInviteLink.code == code)
@@ -186,6 +185,8 @@ class InviteLinkService(GuildService):
 
             # The check and the increment are one statement. Read-then-write here
             # lets two people through on the last use of a limited link.
+            # Read the clock here, not on entry: the lookups above can take a while.
+            now = datetime.now(timezone.utc)
             spent = await self.db.execute(
                 update(GuildInviteLink)
                 .where(GuildInviteLink.code == code, *_usable(now))

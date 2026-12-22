@@ -203,7 +203,11 @@ function persist(key: string, value: string) {
   }
 }
 
+// Track the actual output while the microphone operation is still pending.
+let outputMuted = false;
+
 function applyDeafen(deafened: boolean) {
+  outputMuted = deafened;
   audioElements.forEach(({ element }) => {
     element.muted = deafened;
   });
@@ -285,7 +289,7 @@ function attachTrack(
   if (track.kind !== livekitModule.Track.Kind.Audio) return;
   const element = track.attach() as HTMLAudioElement;
   element.autoplay = true;
-  element.muted = useVoiceStore.getState().deafened;
+  element.muted = outputMuted;
   element.style.display = "none";
   document.body.appendChild(element);
   // `identity` is the user id: the join token sets it that way, so every
@@ -317,6 +321,7 @@ function detachTrack(
 }
 
 function detachAll() {
+  outputMuted = false;
   audioElements.forEach(({ element }) => element.remove());
   audioElements.clear();
 }
@@ -335,6 +340,13 @@ function detachAll() {
 let rosterSequence = 0;
 const rosterVersions = new Map<string, number>();
 
+let rosterReplacedAt = 0;
+
+function invalidateRosterRequests() {
+  rosterReplacedAt = ++rosterSequence;
+  rosterVersions.clear();
+}
+
 function markRosterTouched(channelId: string) {
   rosterVersions.set(channelId, ++rosterSequence);
 }
@@ -342,7 +354,7 @@ function markRosterTouched(channelId: string) {
 // Order requests by issue, even when two start in the same millisecond.
 // An older fetch completing first must not suppress a newer join response.
 function applyRoster(channelId: string, participants: string[], issued: number) {
-  if ((rosterVersions.get(channelId) ?? 0) > issued) return;
+  if ((rosterVersions.get(channelId) ?? rosterReplacedAt) > issued) return;
   rosterVersions.set(channelId, issued);
   useVoiceStore.setState((state) => ({
     rosters: { ...state.rosters, [channelId]: participants },
@@ -809,6 +821,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   },
 
   reset: () => {
+    invalidateRosterRequests();
     joinAttempt?.room?.disconnect();
     joinAttempt = null;
     get().room?.disconnect();
@@ -881,6 +894,6 @@ onResync((snapshotApplied) => {
 
 onSnapshot(({ voice_rosters }) => {
   // Overtakes any `fetchRoster` still in flight, as an event would
-  Object.keys(voice_rosters).forEach(markRosterTouched);
+  invalidateRosterRequests();
   useVoiceStore.setState({ rosters: voice_rosters });
 });

@@ -163,6 +163,38 @@ class Reclaim(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redis.autoclaim_calls[1][0], b"0-1", "continues from the cursor")
         self.assertEqual(len(pool.sent), stream_worker.RECLAIM_MAX_PAGES)
 
+    async def test_stop_during_claim_finishes_only_that_page(self):
+        worker, redis, pool = await self.worker([])
+        entered = asyncio.Event()
+
+        async def claim(*args):
+            entered.set()
+            await asyncio.sleep(0)
+            return b"9-0", [entry(1000)]
+
+        redis.autoclaim = mock.AsyncMock(side_effect=claim)
+        redis.read_stream = mock.AsyncMock(return_value=[])
+        worker.start()
+        await entered.wait()
+        await worker.stop()
+        self.assertEqual(pool.sent, ["hi"])
+        redis.read_stream.assert_not_awaited()
+
+    async def test_timeout_waits_for_worker_cancellation(self):
+        worker, redis, _ = await self.worker([])
+        entered = asyncio.Event()
+
+        async def blocked(*args):
+            entered.set()
+            await asyncio.Event().wait()
+
+        redis.read_stream = blocked
+        worker.start()
+        await entered.wait()
+        with mock.patch.object(stream_worker, "STOP_GRACE_SECONDS", 0):
+            await worker.stop()
+        self.assertTrue(worker.task.cancelled())
+
     async def test_nothing_pending_costs_one_call(self):
         worker, redis, pool = await self.worker([])
 
