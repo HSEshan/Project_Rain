@@ -310,6 +310,8 @@ function detachTrack(
     return;
   }
   track.detach().forEach((element) => element.remove());
+  // LiveKit has often detached it already, and then returns nothing above.
+  audioElements.get(publication.trackSid)?.element.remove();
   audioElements.delete(publication.trackSid);
   useVoiceStore.setState({ audible: audibleUserIds() });
 }

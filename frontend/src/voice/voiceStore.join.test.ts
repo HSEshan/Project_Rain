@@ -12,6 +12,7 @@ const rtc = vi.hoisted(() => ({
     mic: ReturnType<typeof vi.fn>;
     disconnect: ReturnType<typeof vi.fn>;
     audio: () => HTMLAudioElement;
+    audioGone: () => void;
     cameraMuted: (muted: boolean) => void;
     drop: () => void;
   }[],
@@ -25,7 +26,7 @@ vi.mock("./apiClient", () => ({
 vi.mock("livekit-client", () => ({
   RoomEvent: {
     Disconnected: "disconnected", TrackSubscribed: "subscribed",
-    TrackMuted: "muted", TrackUnmuted: "unmuted",
+    TrackUnsubscribed: "unsubscribed", TrackMuted: "muted", TrackUnmuted: "unmuted",
   },
   Track: { Kind: { Audio: "audio", Video: "video" }, Source: { Camera: "camera" } },
   Room: class {
@@ -49,6 +50,11 @@ vi.mock("livekit-client", () => ({
         { kind: "audio", attach: () => element }, { trackSid: "mic" }, { identity: "peer" }
       );
       return element;
+    };
+    audioGone = () => {
+      this.handlers.get("unsubscribed")?.(
+        { kind: "audio", detach: () => [] }, { trackSid: "mic" }, { identity: "peer" }
+      );
     };
     cameraMuted = (muted: boolean) => {
       this.handlers.get(muted ? "muted" : "unmuted")?.(
@@ -195,6 +201,14 @@ it("silences the call at once when deafening, and gives it back if the microphon
   expect(audio.muted).toBe(false);
   expect(store().deafened).toBe(false);
   expect(store().error).toBe("Could not mute the microphone.");
+});
+
+it("removes the audio of someone who left, even when LiveKit detached it first", async () => {
+  const room = await joined("a");
+  const audio = room.audio();
+  expect(audio.isConnected).toBe(true);
+  room.audioGone();
+  expect(audio.isConnected).toBe(false);
 });
 
 it("plays new room audio after a deafened room drops", async () => {
