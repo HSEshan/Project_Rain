@@ -43,16 +43,22 @@ class VoiceRoster:
         sessions = f"{key}:sessions"
 
         async def update(pipe):
+            joined_at = joined_at_ms
             current = await pipe.hget(sessions, user_id)
             if sid and current:
-                started, active_sid = current.decode().split(":", 1)
-                # The same connection again is let through: LiveKit repeats a
-                # webhook whose first delivery failed after this write. So is
-                # the end of a newer connection whose join never got here.
-                if sid != active_sid and (
-                    joined_at_ms < int(started) if joined and joined_at_ms
-                    else not joined and joined_at_ms <= int(started)
-                ):
+                started, stored = current.decode().split(":", 1)
+                # A departed SID cannot join again. Keep its timestamp until
+                # room cleanup so a late join from an older SID also loses.
+                departed = stored.startswith("!")
+                same = sid == stored.removeprefix("!")
+                if same:
+                    if departed and joined:
+                        return False
+                    joined_at = int(started) or joined_at_ms
+                elif joined:
+                    if joined_at_ms and joined_at_ms < int(started):
+                        return False
+                elif joined_at_ms <= int(started):
                     return False
 
             pipe.multi()
@@ -60,8 +66,9 @@ class VoiceRoster:
                 pipe.sadd(key, user_id)
             else:
                 pipe.srem(key, user_id)
-            if joined and sid:
-                pipe.hset(sessions, user_id, f"{joined_at_ms}:{sid}")
+            if sid:
+                stored = sid if joined else f"!{sid}"
+                pipe.hset(sessions, user_id, f"{joined_at}:{stored}")
             else:
                 pipe.hdel(sessions, user_id)
             return True

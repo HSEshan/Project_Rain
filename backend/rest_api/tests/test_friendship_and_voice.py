@@ -490,11 +490,12 @@ def test_old_connection_cannot_remove_replacement(departure, side_effects, monke
             await webhook("participant_joined", "PA_new")
             assert len(voice_events(side_effects)) == before + 1
             await webhook("participant_left", "PA_new")
-            assert not members and not sessions
+            assert not members and sessions[owner.id] == b"1001:!PA_new"
             assert len(voice_events(side_effects)) == before + 2
-            # A newer connection whose join was lost can still leave
+            # Start a fresh room. A newer connection whose join was lost can still leave
+            sessions.clear()
             await webhook("participant_joined", "PA_old")
             await webhook("participant_left", "PA_new")
-            assert not members and not sessions
+            assert not members and sessions[owner.id] == b"1001:!PA_new"
 
     run(scenario())

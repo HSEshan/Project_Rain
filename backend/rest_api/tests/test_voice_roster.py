@@ -28,3 +28,43 @@ def test_clear_returns_the_members_deleted_in_one_transaction():
     redis.pipeline.assert_called_once_with(transaction=True)
     pipe.smembers.assert_called_once_with(key)
     pipe.delete.assert_called_once_with(key, f"{key}:sessions")
+
+
+def test_departure_blocks_replayed_joins_until_a_new_connection():
+    redis = Mock()
+    pipe = Mock()
+    sessions = {}
+    members = {"a"}  # Already present at deploy, without a stored SID.
+    pipe.hget = AsyncMock(side_effect=lambda key, user: sessions.get(user))
+    pipe.hset.side_effect = lambda key, user, value: sessions.update({user: value.encode()})
+    pipe.hdel.side_effect = lambda key, user: sessions.pop(user, None)
+    pipe.sadd.side_effect = lambda key, user: members.add(user)
+    pipe.srem.side_effect = lambda key, user: members.discard(user)
+
+    async def transaction(callback, *keys, **kwargs):
+        return await callback(pipe)
+
+    redis.transaction = transaction
+    roster = VoiceRoster(Mock(redis=redis))
+
+    async def change(sid, timestamp, joined):
+        return await roster.apply_change(
+            "room", "a", joined=joined, sid=sid, joined_at_ms=timestamp
+        )
+
+    async def scenario():
+        assert await change("first", 1, False)
+        assert not members
+        assert await change("second", 2, True)
+        assert await change("second", 2, False)
+        assert not await change("second", 2, True)
+        assert not await change("first", 1, True)
+        assert not members
+        assert await change("third", 3, True)
+        assert members == {"a"}
+        # Lost join, then late delivery after the leave.
+        assert await change("fourth", 4, False)
+        assert not await change("fourth", 4, True)
+        assert not members
+
+    run(scenario())
