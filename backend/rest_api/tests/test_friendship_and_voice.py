@@ -157,11 +157,12 @@ class RecordingRoster:
     def __init__(self):
         self.rooms: dict[str, set[str]] = {}
 
-    async def add(self, room, user_id):
-        self.rooms.setdefault(room, set()).add(user_id)
-
-    async def remove(self, room, user_id):
-        self.rooms.get(room, set()).discard(user_id)
+    async def apply_change(self, room, user_id, *, joined, **kwargs):
+        if joined:
+            self.rooms.setdefault(room, set()).add(user_id)
+        else:
+            self.rooms.get(room, set()).discard(user_id)
+        return True
 
     async def members(self, room):
         return sorted(self.rooms.get(room, set()))
@@ -247,7 +248,7 @@ def test_leaving_needs_no_membership(side_effects, livekit):
         async with world() as w:
             owner, stranger = await w.user("owner"), await w.user("stranger")
             room = await guild_voice_channel(w, await w.guild(owner))
-            await livekit.add(room, stranger.id)
+            await livekit.apply_change(room, stranger.id, joined=True)
 
             await w.call(
                 VoiceService, "handle_participant_change", room=room, user_id=stranger.id, joined=False
@@ -343,7 +344,7 @@ def test_a_failed_username_lookup_still_announces_the_join(side_effects, livekit
     lookups = {"n": 0}
 
     async def execute(self, statement, *args, **kwargs):
-        # Only `SELECT users.username FROM users ...`; the membership check
+        # Only `SELECT users.username, users.id FROM users ...`; the membership check
         # still works
         if str(statement).startswith("SELECT users.username"):
             lookups["n"] += 1
@@ -410,3 +411,90 @@ def test_answering_a_friend_request_locks_it():
     asyncio.run(scenario())
     assert len(statements) == 2
     assert all("FOR UPDATE" in s for s in statements)
+
+
+@pytest.mark.parametrize("handler", ["handle_room_started", "handle_room_finished"])
+def test_room_cleanup_batches_names(handler, side_effects, livekit, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    async def scenario():
+        async with world() as w:
+            a, b = [await w.user(n) for n in ("alice", "bob")]
+            room = await w.channel(ChannelType.DM, a, b)
+            clear = AsyncMock(side_effect=[[], [a.id, b.id]])
+            monkeypatch.setattr(livekit, "clear", clear, raising=False)
+            async with w.session() as db:
+                execute = AsyncMock(wraps=db.execute)
+                monkeypatch.setattr(db, "execute", execute)
+                cleanup = getattr(VoiceService(db), handler)
+                await cleanup(room=room)
+                assert execute.await_count == 0
+                await cleanup(room=room)
+                assert execute.await_count == 1
+                assert [e.text for e in voice_events(side_effects)] == [
+                    "alice left voice", "bob left voice"
+                ]
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("departure", [
+    "participant_left", "participant_connection_aborted", "replayed_join"
+])
+def test_old_connection_cannot_remove_replacement(departure, side_effects, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    from src.voice.roster import VoiceRoster
+    from src.voice.routes import _handle
+
+    async def scenario():
+        async with world() as w, w.session() as db:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+            members, sessions = set(), {}
+            redis = Mock()
+            pipe = redis.pipeline.return_value
+            pipe.sadd.side_effect = lambda key, user: members.add(user)
+            pipe.srem.side_effect = lambda key, user: members.discard(user)
+            pipe.hset.side_effect = lambda key, user, sid: sessions.update({user: sid.encode()})
+            pipe.hget = AsyncMock(side_effect=lambda key, user: sessions.get(user))
+            pipe.hdel.side_effect = lambda key, user: sessions.pop(user, None)
+            pipe.execute = AsyncMock()
+
+            async def transaction(callback, *keys, **kwargs):
+                return await callback(pipe)
+
+            redis.transaction = transaction
+            monkeypatch.setattr(voice_service, "voice_roster", VoiceRoster(Mock(redis=redis)))
+
+            async def webhook(event, sid):
+                await _handle(payload={
+                    "event": event, "room": {"name": room},
+                    "participant": {
+                        "identity": owner.id, "sid": sid,
+                        "joinedAtMs": "1000" if sid == "PA_old" else "1001",
+                    },
+                }, voice_service=VoiceService(db))
+
+            if departure != "participant_connection_aborted":
+                await webhook("participant_joined", "PA_old")
+            await webhook("participant_joined", "PA_new")
+            before = len(voice_events(side_effects))
+            if departure == "replayed_join":
+                await webhook("participant_joined", "PA_old")
+            else:
+                await webhook(departure, "PA_old")
+            assert members == {owner.id}
+            assert len(voice_events(side_effects)) == before
+            # A repeated delivery of the current join is announced again
+            await webhook("participant_joined", "PA_new")
+            assert len(voice_events(side_effects)) == before + 1
+            await webhook("participant_left", "PA_new")
+            assert not members and not sessions
+            assert len(voice_events(side_effects)) == before + 2
+            # A newer connection whose join was lost can still leave
+            await webhook("participant_joined", "PA_old")
+            await webhook("participant_left", "PA_new")
+            assert not members and not sessions
+
+    run(scenario())
