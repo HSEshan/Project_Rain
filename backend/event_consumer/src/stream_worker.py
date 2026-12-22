@@ -96,6 +96,7 @@ class StreamWorker:
             await asyncio.wait_for(asyncio.shield(self.task), STOP_GRACE_SECONDS)
         except asyncio.TimeoutError:
             self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
         except Exception:
             # The loop handles its own errors; anything here is already logged
             pass
@@ -109,6 +110,8 @@ class StreamWorker:
                 if time.monotonic() >= self._next_reclaim:
                     self._next_reclaim = time.monotonic() + RECLAIM_INTERVAL_SECONDS
                     await self._reclaim()
+                    if not self.running:
+                        return
 
                 event_batch = await self.redis_manager.read_stream(
                     self.consumer_id, self.stream_name, self.consumer_group
@@ -186,7 +189,7 @@ class StreamWorker:
                         events=len(fresh),
                     )
                     await self._process_batch([(self.stream_name.encode(), fresh)])
-            if start_id in (b"0-0", "0-0"):
+            if not self.running or start_id in (b"0-0", "0-0"):
                 return
 
     async def _process_batch(self, event_batch):

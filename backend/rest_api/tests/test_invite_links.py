@@ -233,3 +233,33 @@ def test_a_link_from_a_member_who_left_stops_working(side_effects):
             ) is None
 
     run(scenario())
+
+
+def test_link_expires_while_acceptance_waits(side_effects, monkeypatch):
+    from unittest.mock import Mock
+
+    from src.guild import invite_links
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await setup(w)
+            link = await make(w, p["owner"], guild_id, expires_in_hours=1)
+            clock = Mock()
+            clock.now.return_value = link.expires_at - timedelta(seconds=1)
+            monkeypatch.setattr(invite_links, "datetime", clock)
+            original = invite_links.GuildRepository.get_standing
+
+            async def delayed_standing(*args):
+                standing = await original(*args)
+                clock.now.return_value = link.expires_at
+                return standing
+
+            monkeypatch.setattr(invite_links.GuildRepository, "get_standing", delayed_standing)
+            with pytest.raises(NotFoundException):
+                await w.call(InviteLinkService, "accept", p["out"], link.code)
+            assert await uses(w, link.code) == 0
+            assert await w.scalar(select(GuildMember).where(
+                GuildMember.guild_id == guild_id, GuildMember.user_id == p["out"].id
+            )) is None
+
+    run(scenario())

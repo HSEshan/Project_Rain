@@ -38,6 +38,19 @@ class RecordingRedis:
     "needs lease_manager's env and packages",
 )
 class RedisTimeoutTests(unittest.TestCase):
+    def test_exhausted_pings_raise_and_close_the_client(self):
+        client = mock.AsyncMock()
+        client.ping.side_effect = ConnectionError("offline")
+        manager = lease_manager_module.LeaseManager()
+        with mock.patch.object(lease_manager_module, "Redis", return_value=client), mock.patch(
+            "asyncio.sleep", new_callable=mock.AsyncMock
+        ) as sleep:
+            with self.assertRaises(ConnectionError):
+                asyncio.run(manager.connect("unused", 6379, 0))
+        self.assertEqual(client.ping.await_count, 5)
+        self.assertEqual(sleep.await_count, 4)
+        client.aclose.assert_awaited_once()
+
     def test_the_client_is_built_with_timeouts(self):
         if lease_manager_module is None:
             raise _import_error

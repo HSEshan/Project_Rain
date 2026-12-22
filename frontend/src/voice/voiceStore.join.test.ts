@@ -21,7 +21,7 @@ vi.mock("../shared/channelStore", () => ({ useChannelStore: { subscribe: vi.fn()
 vi.mock("./apiClient", () => ({
   joinVoiceChannel: async () => ({ participants: rtc.participants, url_path: "", token: "" }),
   livekitUrl: () => "",
-  getVoiceParticipants: async () => [],
+  getVoiceParticipants: async () => rtc.participants,
 }));
 vi.mock("livekit-client", () => ({
   RoomEvent: {
@@ -179,6 +179,7 @@ it("deafens audio subscribed while microphone mute is pending", async () => {
   const room = await joined("a");
   const pending = store().toggleDeafen();
   const audio = room.audio();
+  expect(audio.muted).toBe(true);
   room.micReady();
   await pending;
   expect(audio.muted).toBe(true);
@@ -245,8 +246,8 @@ it("tracks remote camera changes behind the microphone prompt", async () => {
 });
 
 it("accepts the join roster when an older mount fetch finishes first", async () => {
-  rtc.participants = ["peer"];
   const fetch = store().fetchRoster("a");
+  rtc.participants = ["peer"];
   await joined("a");
   await fetch;
   expect(store().getRoster("a")).toEqual(["peer"]);
@@ -258,4 +259,13 @@ it("clears a call error when disconnect emits before leave resolves", async () =
   room.disconnect.mockImplementationOnce(async () => room.drop());
   await store().leave();
   expect(store().error).toBeNull();
+});
+
+it.each(["reset", "READY"])("drops requests for channels removed by %s", async (reason) => {
+  rtc.participants = ["peer"];
+  const pending = store().fetchRoster("a");
+  if (reason === "reset") store().reset();
+  else applySnapshot({ channels: [], participants: {}, read_states: [], voice_rosters: {} });
+  await pending;
+  expect(store().rosters).toEqual({});
 });

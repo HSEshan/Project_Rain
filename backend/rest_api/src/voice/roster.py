@@ -30,22 +30,55 @@ class VoiceRoster:
     def _redis(self):
         return self._publisher.redis
 
-    async def add(self, channel_id: str, user_id: str) -> None:
+    async def apply_change(
+        self, channel_id: str, user_id: str, *, joined: bool,
+        sid: str | None = None, joined_at_ms: int = 0,
+    ) -> bool:
+        """Return False for stale events that must not reach listeners."""
         if not self._redis:
-            return
-        try:
-            await self._redis.sadd(RediKeys.channel_voice_members(channel_id), user_id)
-        except Exception:
-            logger.exception("Failed to add voice member", channel_id=channel_id)
-
-    async def remove(self, channel_id: str, user_id: str) -> None:
-        if not self._redis:
-            return
+            return True
         key = RediKeys.channel_voice_members(channel_id)
+        # The gateway reads the set directly. Keep the current LiveKit
+        # connection and its start time in a separate hash per room.
+        sessions = f"{key}:sessions"
+
+        async def update(pipe):
+            joined_at = joined_at_ms
+            current = await pipe.hget(sessions, user_id)
+            if sid and current:
+                started, stored = current.decode().split(":", 1)
+                # A departed SID cannot join again. Keep its timestamp until
+                # room cleanup so a late join from an older SID also loses.
+                departed = stored.startswith("!")
+                same = sid == stored.removeprefix("!")
+                if same:
+                    if departed and joined:
+                        return False
+                    joined_at = int(started) or joined_at_ms
+                elif joined:
+                    if joined_at_ms and joined_at_ms < int(started):
+                        return False
+                elif joined_at_ms <= int(started):
+                    return False
+
+            pipe.multi()
+            if joined:
+                pipe.sadd(key, user_id)
+            else:
+                pipe.srem(key, user_id)
+            if sid:
+                stored = sid if joined else f"!{sid}"
+                pipe.hset(sessions, user_id, f"{joined_at}:{stored}")
+            else:
+                pipe.hdel(sessions, user_id)
+            return True
+
         try:
-            await self._redis.srem(key, user_id)
+            # WATCH retries if a join replaces the connection before EXEC.
+            return await self._redis.transaction(update, sessions, value_from_callable=True)
         except Exception:
-            logger.exception("Failed to remove voice member", channel_id=channel_id)
+            logger.exception("Failed to update voice member", channel_id=channel_id)
+            return True
 
     async def clear(self, channel_id: str) -> list[str]:
         """Empty the roster, returning who was in it.
@@ -60,7 +93,7 @@ class VoiceRoster:
         try:
             pipe = self._redis.pipeline(transaction=True)
             pipe.smembers(key)
-            pipe.delete(key)
+            pipe.delete(key, f"{key}:sessions")
             raw, _ = await pipe.execute()
             return sorted(member.decode() for member in raw)
         except Exception:
