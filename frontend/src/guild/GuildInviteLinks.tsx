@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FiCheck, FiCopy, FiLink, FiTrash2 } from "react-icons/fi";
 import { Button } from "../shared/Button";
 import { errorText } from "../shared/errors";
@@ -99,6 +99,8 @@ function LinkRow({
 /** Links anyone can use. The server lists what this viewer may see and revoke. */
 export default function GuildInviteLinks({ guildId }: { guildId: string }) {
   const [links, setLinks] = useState<InviteLink[]>([]);
+  // The first list request can finish after both creation and revocation.
+  const revoked = useRef(new Set<string>());
   const [useIndex, setUseIndex] = useState(0);
   const [expiryIndex, setExpiryIndex] = useState(2);
   const [busy, setBusy] = useState(false);
@@ -108,7 +110,12 @@ export default function GuildInviteLinks({ guildId }: { guildId: string }) {
     let current = true;
     getInviteLinks(guildId)
       .then((found) => {
-        if (current) setLinks(found);
+        if (!current) return;
+        const available = found.filter((link) => !revoked.current.has(link.code));
+        setLinks((created) => [
+          ...created.filter((link) => !available.some((row) => row.code === link.code)),
+          ...available,
+        ]);
       })
       .catch((err) => {
         if (current) setError(errorText(err, "Could not load invite links."));
@@ -126,7 +133,10 @@ export default function GuildInviteLinks({ guildId }: { guildId: string }) {
         expires_in_hours: EXPIRY_OPTIONS[expiryIndex].hours,
         max_uses: USE_OPTIONS[useIndex].uses,
       });
-      setLinks((current) => [link, ...current]);
+      if (revoked.current.has(link.code)) return;
+      setLinks((current) =>
+        current.some((row) => row.code === link.code) ? current : [link, ...current]
+      );
     } catch (err) {
       setError(errorText(err, "Could not make that link."));
     } finally {
@@ -138,6 +148,7 @@ export default function GuildInviteLinks({ guildId }: { guildId: string }) {
     setError("");
     try {
       await deleteInviteLink(guildId, code);
+      revoked.current.add(code);
       setLinks((current) => current.filter((link) => link.code !== code));
     } catch (err) {
       setError(errorText(err, "Could not revoke that link."));

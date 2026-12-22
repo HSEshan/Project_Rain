@@ -29,14 +29,17 @@ const JOINED = (iso: string) =>
  * you have never met, and offers exactly the action that fits.
  */
 export default function ProfileCard() {
-  const { userId, profile, loading, error, close, refresh, applyProfile } =
+  const userId = useProfileStore((state) => state.userId);
+  return userId ? <OpenProfile key={userId} /> : null;
+}
+
+function OpenProfile() {
+  const { profile, loading, error, close, refresh, applyProfile } =
     useProfileStore();
   const mergeUsers = useUserStore((state) => state.mergeUsers);
   const navigate = useNavigate();
   const [sending, setSending] = useState(false);
   const [actionError, setActionError] = useState("");
-
-  const isOpen = !!userId;
 
   const sendFriendRequest = async () => {
     if (!profile) return;
@@ -46,7 +49,7 @@ export default function ProfileCard() {
       await createFriendRequest(profile.username);
       // Refetch rather than patching the state locally: the server decides what
       // the relationship is now, and it may have moved for another reason.
-      await refresh();
+      if (useProfileStore.getState().userId === profile.id) await refresh();
     } catch (requestError) {
       setActionError(errorText(requestError, "Could not send that request."));
     } finally {
@@ -80,7 +83,7 @@ export default function ProfileCard() {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={close} title="Profile">
+    <Modal isOpen onClose={close} title="Profile">
       {loading && (
         <div className="flex justify-center py-10">
           <Spinner />

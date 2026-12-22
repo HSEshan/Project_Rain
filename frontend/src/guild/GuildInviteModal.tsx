@@ -13,33 +13,38 @@ import GuildInviteLinks from "./GuildInviteLinks";
 type Result = { ok: boolean; text: string } | null;
 
 export default function GuildInviteModal() {
-  const { inviteModalGuildId, setInviteModalGuildId, getGuild, getMembers } =
-    useGuildStore();
+  const guildId = useGuildStore((state) => state.inviteModalGuildId);
+  return guildId ? <InviteForm key={guildId} guildId={guildId} /> : null;
+}
+
+function InviteForm({ guildId }: { guildId: string }) {
+  const { setInviteModalGuildId, getGuild, getMembers } = useGuildStore();
   const { friends, fetchFriends } = useFriendStore();
   const [username, setUsername] = useState("");
   const [result, setResult] = useState<Result>(null);
   const [pending, setPending] = useState<string | null>(null);
 
-  const guildId = inviteModalGuildId;
-  const guild = getGuild(guildId ?? "");
-  const memberIds = new Set(getMembers(guildId ?? "").map((m) => m.user_id));
+  const guild = getGuild(guildId);
+  const memberIds = new Set(getMembers(guildId).map((m) => m.user_id));
   // Someone already in the guild cannot be invited again, so do not offer it
   const invitable = friends.filter((friend) => !memberIds.has(friend.id));
 
   useEffect(() => {
-    if (guildId) void fetchFriends();
+    void fetchFriends();
   }, [guildId, fetchFriends]);
 
   const invite = async (
     target: { username: string } | { user_id: string },
     label: string
   ) => {
-    if (!guildId) return;
+    if (pending !== null) return;
     setPending(label);
     try {
       await postGuildInvite(guildId, target);
       setResult({ ok: true, text: `Invited ${label}` });
-      setUsername("");
+      if ("username" in target) {
+        setUsername((current) => current === username ? "" : current);
+      }
     } catch (error) {
       setResult({
         ok: false,
@@ -50,15 +55,11 @@ export default function GuildInviteModal() {
     }
   };
 
-  const handleClose = () => {
-    setResult(null);
-    setUsername("");
-    setInviteModalGuildId(null);
-  };
+  const handleClose = () => setInviteModalGuildId(null);
 
   return (
     <Modal
-      isOpen={guildId !== null}
+      isOpen
       onClose={handleClose}
       title={guild ? `Invite to ${guild.name}` : "Invite"}
       description="They will see the invitation the moment you send it."
@@ -85,7 +86,7 @@ export default function GuildInviteModal() {
             <Button
               type="submit"
               variant="primary"
-              disabled={!username.trim()}
+              disabled={pending !== null || !username.trim()}
               loading={pending === username.trim() && !!username.trim()}
             >
               Invite
@@ -131,7 +132,7 @@ export default function GuildInviteModal() {
           )}
         </div>
 
-        {guildId && <GuildInviteLinks guildId={guildId} />}
+        <GuildInviteLinks guildId={guildId} />
 
         {result && (
           <p
