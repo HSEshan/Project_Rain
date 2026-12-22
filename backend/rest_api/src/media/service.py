@@ -8,6 +8,7 @@ message that will carry it (see `libs.db.models.attachment`).
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import structlog
@@ -22,7 +23,7 @@ from src.database.core import get_db
 from src.database.service import BaseService
 from src.media.images import ImageKind, ProcessedImage, process_image
 from libs.db.changes import AttachmentResponse
-from src.media.storage import get_storage
+from src.media.storage import delete_quietly, get_storage
 from src.utils.exceptions import PayloadTooLargeException
 
 logger = structlog.get_logger()
@@ -75,6 +76,22 @@ async def store_image(
     return key, image
 
 
+@asynccontextmanager
+async def record_upload(db: AsyncSession, key: str | None):
+    """Discard the new object only while we know commit has not started."""
+    committing = False
+    try:
+        async with db.begin():
+            yield
+            await db.flush()
+            # A connection loss during commit has an unknown outcome.
+            committing = True
+    except BaseException:
+        if not committing and key is not None:
+            await delete_quietly([key])
+        raise
+
+
 class MediaService(BaseService):
     async def upload_attachment(
         self, user: CurrentUser, upload: UploadFile
@@ -91,7 +108,7 @@ class MediaService(BaseService):
             width=image.width,
             height=image.height,
         )
-        async with self.db.begin():
+        async with record_upload(self.db, key):
             self.db.add(attachment)
         return AttachmentResponse.from_row(attachment)
 

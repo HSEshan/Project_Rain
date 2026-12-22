@@ -67,3 +67,68 @@ it("loads authors when switching between equally long histories", () => {
   view.rerender(<MessageView channelId="b" title="B" />);
   expect(fetchUsers).toHaveBeenCalledWith(["b"]);
 });
+
+it("opens cached history immediately on channel change", () => {
+  const view = render(<MessageView channelId="a" title="A" />);
+  view.rerender(<MessageView channelId="b" title="B" />);
+  expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(2);
+  expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
+    top: 0, behavior: undefined,
+  });
+});
+
+it("does not jump to the bottom when the newest message is deleted", () => {
+  const first = useMessageStore.getState().getChannelMessages("a")[0];
+  const history = [first, { ...first, id: "second", seq: 2 }];
+  useMessageStore.setState({ getChannelMessages: () => [...history] });
+  const chat = <MessageView channelId="a" title="A" />;
+  const view = render(chat);
+  history.pop();
+  view.rerender(<MessageView channelId="a" title="A" />);
+  expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(1);
+  history.pop();
+  view.rerender(<MessageView channelId="a" title="A" />);
+  history.push({ ...first, id: "third", seq: 3 });
+  view.rerender(<MessageView channelId="a" title="A" />);
+  expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(2);
+});
+
+it("resets a tall composer when switching to an empty draft", () => {
+  const view = render(<MessageView channelId="a" title="A" />);
+  const input = screen.getByLabelText("Message A");
+  Object.defineProperty(input, "scrollHeight", { value: 200 });
+  fireEvent.change(input, { target: { value: "line\n".repeat(12) } });
+  expect(input.style.height).toBe("160px");
+  view.rerender(<MessageView channelId="b" title="B" />);
+  expect(screen.getByLabelText("Message B").style.height).toBe("");
+});
+
+it("keeps the picker open during IME Escape and closes it before cancelling an edit", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  try {
+    compose();
+    fireEvent.click(screen.getByLabelText("Edit message"));
+    const editor = screen.getByLabelText("Edit message");
+    fireEvent.change(editor, { target: { value: "unsaved" } });
+    fireEvent.click(screen.getAllByLabelText("Emoji")[0]);
+    const search = screen.getByLabelText("Search emoji");
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(search.isConnected).toBe(true);
+    // Nor does the Enter that confirms a composition pick the first result.
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(/^Message /);
+    const before = composer.value;
+    fireEvent.change(search, { target: { value: "smile" } });
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+    expect(composer.value).toBe(before);
+    expect(editor).toHaveProperty("value", "unsaved");
+    // Shift+Tab back through the trigger to the editor.
+    editor.focus();
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(search.isConnected).toBe(false);
+    expect(editor.isConnected).toBe(true);
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(editor.isConnected).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

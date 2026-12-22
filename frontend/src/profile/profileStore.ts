@@ -36,6 +36,8 @@ interface ProfileStore {
   close: () => void;
 }
 
+let latestRead = 0;
+
 export const useProfileStore = create<ProfileStore>((set, get) => ({
   userId: null,
   profile: null,
@@ -43,16 +45,17 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
   error: "",
 
   openProfile: async (userId) => {
+    const read = ++latestRead;
     // Clear the previous card's contents: showing the last person you looked
     // at under the new person's name for a moment is worse than a spinner.
     set({ userId, profile: null, loading: true, error: "" });
     try {
       const profile = await getUserProfile(userId);
       // Another card may have been opened while this request was in flight.
-      if (get().userId !== userId) return;
+      if (read !== latestRead || get().userId !== userId) return;
       set({ profile, loading: false });
     } catch (error) {
-      if (get().userId !== userId) return;
+      if (read !== latestRead || get().userId !== userId) return;
       set({ loading: false, error: errorText(error, "Could not load this profile.") });
     }
   },
@@ -66,7 +69,8 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     // Ignore a result for a card that is no longer the open one: a save can
     // land after the user has clicked through to somebody else.
     if (get().userId !== profile.id) return;
-    set({ profile });
+    latestRead += 1;
+    set({ profile, loading: false, error: "" });
   },
 
   close: () => set({ userId: null, profile: null, loading: false, error: "" }),

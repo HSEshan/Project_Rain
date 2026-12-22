@@ -82,16 +82,19 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape" || event.isComposing) return;
+      // Claim Escape before the focused editor can discard its draft.
+      event.preventDefault();
+      setOpen(false);
     };
     document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
     // Search is where a keyboard user starts. Not on touch screens, where it
     // would pull up the keyboard over the grid they opened this to see.
     if (window.matchMedia("(pointer: fine)").matches) searchRef.current?.focus();
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 
@@ -159,7 +162,8 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                // An Enter that confirms an IME composition is not a pick.
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   pickFirstResult();
                 }

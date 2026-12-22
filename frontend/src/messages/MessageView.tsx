@@ -183,7 +183,7 @@ function MessageEditor({
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === "Escape") onDone();
+          if (e.key === "Escape" && !e.defaultPrevented) onDone();
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             void save();
@@ -462,7 +462,6 @@ export function MessageView({
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
   // What went out last, and where, so a refusal can put it back. The channel is
@@ -480,16 +479,9 @@ export function MessageView({
 
   const rows = useMemo(() => buildRows(messages), [messages]);
 
-  const scrollToBottom = (smooth = false) => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: smooth ? "smooth" : undefined,
-    });
-  };
-
   useEffect(() => {
     if (!channelId) return;
-    setIsInitialLoad(true);
+    if (inputRef.current) inputRef.current.style.height = "";
     setDraft("");
     setSendError("");
     fetchChannelMessages(channelId);
@@ -518,26 +510,13 @@ export function MessageView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId, messages.length, fetchUsers]);
 
-  // Keyed on the newest message, not the count: an older page arriving at the
-  // top changes the count, and must not throw the reader to the bottom.
-  useEffect(() => {
-    if (messages.length === 0) return;
-    if (isInitialLoad) {
-      setIsInitialLoad(false);
-      scrollToBottom(false);
-    } else {
-      scrollToBottom(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelId, newest?.id]);
-
   // An older page is inserted above what the reader is looking at, which pushes
   // it down by the page's height. Before paint, move the scroll position by the
   // same amount so the words under their eyes stay put.
   const anchorRef = useRef<{
     channelId: string;
     oldestId?: string;
-    newestId?: string;
+    newestSeq?: number;
     scrollHeight: number;
   }>({ channelId, scrollHeight: 0 });
   useLayoutEffect(() => {
@@ -545,18 +524,22 @@ export function MessageView({
     if (!node) return;
     const previous = anchorRef.current;
     const oldestId = messages[0]?.id;
-    if (
+    const lastSeq = previous.channelId === channelId ? previous.newestSeq : undefined;
+    // Deleting the last message moves the sequence backwards. Leave the reader in place.
+    if (newest && (lastSeq === undefined || newest.seq > lastSeq)) {
+      node.scrollTo({ top: node.scrollHeight, behavior: lastSeq === undefined ? undefined : "smooth" });
+    } else if (
       previous.channelId === channelId &&
       previous.oldestId !== undefined &&
       oldestId !== previous.oldestId &&
-      newest?.id === previous.newestId
+      newest?.seq === previous.newestSeq
     ) {
       node.scrollTop += node.scrollHeight - previous.scrollHeight;
     }
     anchorRef.current = {
       channelId,
       oldestId,
-      newestId: newest?.id,
+      newestSeq: newest?.seq,
       scrollHeight: node.scrollHeight,
     };
   });
