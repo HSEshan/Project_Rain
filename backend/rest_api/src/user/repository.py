@@ -14,8 +14,13 @@ class UserRepository:
         return result
 
     @staticmethod
-    async def get_user_by_id(db: AsyncSession, user_id: str) -> User:
-        user = await db.execute(select(User).where(User.id == user_id))
+    async def get_user_by_id(
+        db: AsyncSession, user_id: str, *, for_update: bool = False
+    ) -> User:
+        query = select(User).where(User.id == user_id)
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        user = await db.execute(query)
         result = user.scalar_one_or_none()
         if not result:
             raise NotFoundException("User not found")
