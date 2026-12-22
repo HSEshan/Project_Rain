@@ -18,12 +18,6 @@ class FriendshipRepository:
         if str(to_user.id) == str(friend_request.from_user_id):
             raise AlreadyExistsException("You cannot add yourself as a friend")
 
-        check_friendship = await FriendshipRepository.get_friendship_by_user_ids(
-            db, friend_request.from_user_id, to_user.id
-        )
-        if check_friendship:
-            raise AlreadyExistsException("Friendship already exists")
-
         # A request in either direction means one is already pending
         existing_request = await db.execute(
             select(FriendRequest).where(
@@ -41,6 +35,14 @@ class FriendshipRepository:
         )
         if existing_request.scalar_one_or_none():
             raise AlreadyExistsException("A friend request is already pending")
+
+        # Acceptance replaces a request with a friendship in one commit.
+        # Check in that order so a commit between reads cannot hide both.
+        check_friendship = await FriendshipRepository.get_friendship_by_user_ids(
+            db, friend_request.from_user_id, to_user.id
+        )
+        if check_friendship:
+            raise AlreadyExistsException("Friendship already exists")
 
         new_friend_request = FriendRequest(
             from_user_id=friend_request.from_user_id,

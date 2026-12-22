@@ -379,6 +379,34 @@ describe("reconnecting", () => {
     expect(getChanges).not.toHaveBeenCalled();
   });
 
+  it("uses the newest answer when two reconnects wait on one catch-up", async () => {
+    await open([1]);
+    let finish!: (f: ChangeFeed) => void;
+    getChanges.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    void useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await reconnect().answer({ [CHANNEL]: feed([], 1) });
+    await reconnect().answer({ [CHANNEL]: feed([msg(2)], 2) }); // 2 was missed in between
+    finish(feed([], 1));
+    await settle();
+    expect(held()).toEqual(["m1", "m2"]);
+    expect(cursor()).toBe(2);
+  });
+
+  it("still catches up after signing out with a reconnect waiting", async () => {
+    await open([1]);
+    let finish!: (f: ChangeFeed) => void;
+    getChanges.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    void useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await reconnect().answer({});
+    useMessageStore.getState().clearAllMessages();
+    finish(feed([], 1));
+    await settle();
+
+    await open([1]);
+    await reconnect().answer({ [CHANNEL]: feed([msg(2)], 2) });
+    expect(held()).toEqual(["m1", "m2"]);
+  });
+
   it("keeps what it holds and its cursor when the catch-up fails", async () => {
     await open([1, 2]);
     getChanges.mockRejectedValueOnce(new Error("offline"));

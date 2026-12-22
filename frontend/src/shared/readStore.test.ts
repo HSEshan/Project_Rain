@@ -17,6 +17,7 @@ vi.mock("./messageApiClient", () => ({
   getChanges: vi.fn(),
 }));
 
+const { getChanges } = await import("./messageApiClient");
 const { useReadStore } = await import("./readStore");
 const { useMessageStore } = await import("./messageStore");
 
@@ -260,5 +261,35 @@ describe("a deleted message", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(getReadStates).toHaveBeenCalledTimes(2);
     expect(unread()).toBe(0);
+  });
+});
+
+describe("a delete before the missed messages have arrived", () => {
+  it("asks the server instead of counting only what it holds", async () => {
+    getMessagePage.mockResolvedValueOnce({ messages: [msg(1)], next_cursor: null, head: 1 });
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    // Back online: 2 and 3 were missed, and the catch-up has not answered yet
+    vi.mocked(getChanges).mockReturnValue(new Promise(() => {}));
+    await serverSays({ last_read_seq: 1, last_message_seq: 3, unread_count: 2 });
+    getReadStates.mockResolvedValueOnce([
+      { channel_id: CHANNEL, last_read_seq: 1, last_message_seq: 2, last_message_at: at(2), unread_count: 1 },
+    ]);
+    eventBus.emit({
+      event_id: "e4",
+      event_type: EventType.MESSAGE_UPDATE,
+      sender_id: OTHER,
+      receiver_id: CHANNEL,
+      target_id: CHANNEL,
+      text: "",
+      metadata: {
+        action: EventAction.MESSAGE_DELETED,
+        message_id: "m3",
+        seq: 3,
+        change_seq: 4,
+      },
+      timestamp: at(4),
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(useReadStore.getState().reads[CHANNEL].unread).toBe(1);
   });
 });
