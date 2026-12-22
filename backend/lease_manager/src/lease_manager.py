@@ -28,27 +28,29 @@ class LeaseManager:
         self.suspect_consumers = {}
 
     async def connect(self, host: str, port: int, db: int):
-        retries = 5
-        for i in range(retries):
-            try:
-                self.redis = Redis(
-                    host=host,
-                    port=port,
-                    db=db,
-                    socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
-                    socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
-                )
-                await self.redis.ping()
-                logger.info("Connected to Redis")
-                await register_shard_count(
-                    self.redis, "lease_manager", self.num_shards
-                )
-                break
-            except Exception as e:
-                logger.error("Error connecting to Redis on attempt", attempt=i, error=e)
-                await asyncio.sleep(2)
-        if not self.redis:
-            raise Exception("Failed to connect to Redis")
+        client = Redis(
+            host=host,
+            port=port,
+            db=db,
+            socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+            socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+        )
+        try:
+            for attempt in range(1, 6):
+                try:
+                    await client.ping()
+                    break
+                except Exception as exc:
+                    logger.error("Redis ping failed", attempt=attempt, error=exc)
+                    if attempt == 5:
+                        raise
+                    await asyncio.sleep(2)
+            await register_shard_count(client, "lease_manager", self.num_shards)
+        except BaseException:
+            await client.aclose()
+            raise
+        self.redis = client
+        logger.info("Connected to Redis")
 
     async def disconnect(self):
         await self.redis.aclose()

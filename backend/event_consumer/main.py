@@ -44,10 +44,12 @@ async def main():
         logger.critical("Service error: %s", e)
         raise
     finally:
-        if consumer:
-            await consumer.stop()
-        if redis_manager:
-            await redis_manager.disconnect()
+        try:
+            if consumer:
+                await consumer.stop()
+        finally:
+            if redis_manager:
+                await redis_manager.disconnect()
         logger.info("Service stopped")
 
 

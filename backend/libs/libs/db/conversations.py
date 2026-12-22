@@ -73,68 +73,47 @@ async def get_read_states(db: AsyncSession, user_id: str) -> list[dict]:
     user's channels. Grouped queries over `messages.channel_id`, which is
     indexed, rather than one per channel.
     """
-    members = (
-        await db.execute(
-            select(
-                ChannelMember.channel_id,
-                ChannelMember.last_read_seq,
-            ).where(ChannelMember.user_id == user_id)
+    # One statement so a post or mark-read cannot commit between the
+    # newest message, read position and unread count.
+    states = (
+        select(
+            ChannelMember.channel_id,
+            ChannelMember.last_read_seq,
+            func.max(Message.seq).label("newest"),
+            func.count(Message.seq).filter(
+                Message.sender_id != user_id,
+                Message.seq > ChannelMember.last_read_seq,
+            ).label("unread"),
         )
-    ).all()
-    if not members:
-        return []
-    channel_ids = [row[0] for row in members]
-
-    newest_seq = (
-        select(Message.channel_id, func.max(Message.seq).label("seq"))
-        .where(Message.channel_id.in_(channel_ids), Message.deleted_at.is_(None))
-        .group_by(Message.channel_id)
+        .outerjoin(
+            Message,
+            and_(
+                Message.channel_id == ChannelMember.channel_id,
+                Message.deleted_at.is_(None),
+            ),
+        )
+        .where(ChannelMember.user_id == user_id)
+        .group_by(ChannelMember.id, ChannelMember.channel_id, ChannelMember.last_read_seq)
         .subquery()
     )
-    newest = {
-        channel_id: (seq, created_at)
-        for channel_id, seq, created_at in (
-            await db.execute(
-                select(newest_seq.c.channel_id, newest_seq.c.seq, Message.created_at)
-                .join(
-                    Message,
-                    and_(
-                        Message.channel_id == newest_seq.c.channel_id,
-                        Message.seq == newest_seq.c.seq,
-                    ),
-                )
-            )
-        ).all()
-    }
-    unread = dict(
-        (
-            await db.execute(
-                select(Message.channel_id, func.count())
-                .join(
-                    ChannelMember,
-                    and_(
-                        ChannelMember.channel_id == Message.channel_id,
-                        ChannelMember.user_id == user_id,
-                    ),
-                )
-                .where(
-                    Message.sender_id != user_id,
-                    Message.seq > ChannelMember.last_read_seq,
-                    Message.deleted_at.is_(None),
-                )
-                .group_by(Message.channel_id)
-            )
-        ).all()
+    rows = await db.execute(
+        select(states, Message.created_at).outerjoin(
+            Message,
+            and_(
+                Message.channel_id == states.c.channel_id,
+                Message.seq == states.c.newest,
+            ),
+        )
     )
     return [
         {
-            "channel_id": str(channel_id),
-            "last_read_seq": read_seq,
-            "last_message_seq": newest.get(channel_id, (0, None))[0],
-            "last_message_at": newest.get(channel_id, (0, None))[1],
-            "unread_count": unread.get(channel_id, 0),
+            "channel_id": str(row.channel_id),
+            "last_read_seq": row.last_read_seq,
+            "last_message_seq": row.newest or 0,
+            "last_message_at": row.created_at,
+            "unread_count": row.unread,
         }
-        for channel_id, read_seq in members
+        for row in rows
     ]
 
 
