@@ -46,9 +46,12 @@ export interface FriendStore {
   reset: () => void;
 }
 
-let friendsRead = 0;
-let incomingRead = 0;
-let outgoingRead = 0;
+/**
+ * Reads are numbered, and an answer is dropped only once a later one was used.
+ * A later request that failed must not throw away an earlier good answer.
+ */
+let nextRead = 0;
+const used = { friends: 0, incoming: 0, outgoing: 0 };
 
 export const useFriendStore = create<FriendStore>((set, get) => ({
   friends: [],
@@ -76,18 +79,20 @@ export const useFriendStore = create<FriendStore>((set, get) => ({
   setIsModalOpen: (isModalOpen) => set({ isModalOpen }),
 
   fetchFriends: async () => {
-    const read = ++friendsRead;
+    const read = ++nextRead;
     try {
       const friends = await getFriends();
-      if (read === friendsRead) set({ friends, friendsStatus: "ready" });
+      if (read < used.friends) return;
+      used.friends = read;
+      set({ friends, friendsStatus: "ready" });
     } catch (error) {
-      if (read !== friendsRead) return;
+      if (read < used.friends) return;
       console.error("Failed to fetch friends:", error);
       if (get().friendsStatus !== "ready") set({ friendsStatus: "error" });
     }
   },
   fetchFriendRequests: async () => {
-    const read = ++incomingRead;
+    const read = ++nextRead;
     try {
       // A live addition or removal can race even the initial snapshot.
       let before;
@@ -95,31 +100,32 @@ export const useFriendStore = create<FriendStore>((set, get) => ({
       do {
         before = get().friendRequests;
         friendRequests = (await getUserFriendRequests()).data;
-        if (read !== incomingRead) return;
+        if (read < used.incoming) return;
       } while (before !== get().friendRequests);
+      used.incoming = read;
       set({ friendRequests, incomingStatus: "ready" });
     } catch (error) {
-      if (read !== incomingRead) return;
+      if (read < used.incoming) return;
       console.error("Failed to fetch incoming friend requests:", error);
       set({ incomingStatus: "error" });
     }
   },
   fetchOutgoingRequests: async () => {
-    const read = ++outgoingRead;
+    const read = ++nextRead;
     try {
       const outgoingRequests = await getOutgoingFriendRequests();
-      if (read === outgoingRead) set({ outgoingRequests, outgoingStatus: "ready" });
+      if (read < used.outgoing) return;
+      used.outgoing = read;
+      set({ outgoingRequests, outgoingStatus: "ready" });
     } catch (error) {
-      if (read !== outgoingRead) return;
+      if (read < used.outgoing) return;
       console.error("Failed to fetch outgoing friend requests:", error);
       set({ outgoingStatus: "error" });
     }
   },
 
   reset: () => {
-    friendsRead++;
-    incomingRead++;
-    outgoingRead++;
+    used.friends = used.incoming = used.outgoing = ++nextRead;
     set({
       friends: [],
       friendRequests: [],

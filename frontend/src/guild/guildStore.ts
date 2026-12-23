@@ -60,8 +60,9 @@ export interface GuildStore {
 let guildsRevision = 0;
 let nextRead = 0;
 let appliedGuildRead = 0;
-let inviteRead = 0;
-const memberReads = new Map<string, number>();
+let appliedInviteRead = 0;
+let resetRead = 0;
+const appliedMemberReads = new Map<string, number>();
 
 export const useGuildStore = create<GuildStore>((set, get) => ({
   guilds: [],
@@ -146,14 +147,14 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   fetchGuildMembers: async (guildId) => {
     try {
       const read = ++nextRead;
-      memberReads.set(guildId, read);
       let before;
       let members;
       do {
         before = get().members[guildId];
         members = await getGuildMembers(guildId);
-        if (memberReads.get(guildId) !== read) return;
+        if (read < (appliedMemberReads.get(guildId) ?? resetRead)) return;
       } while (before !== get().members[guildId]);
+      appliedMemberReads.set(guildId, read);
       set((state) => ({ members: { ...state.members, [guildId]: members } }));
     } catch (error) {
       console.error("Failed to fetch guild members:", error);
@@ -161,18 +162,19 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   },
 
   fetchInvites: async () => {
-    const read = ++inviteRead;
+    const read = ++nextRead;
     try {
       let before;
       let invites;
       do {
         before = get().invites;
         invites = await getMyGuildInvites();
-        if (read !== inviteRead) return;
+        if (read < appliedInviteRead) return;
       } while (before !== get().invites);
+      appliedInviteRead = read;
       set({ invites, invitesStatus: "ready" });
     } catch (error) {
-      if (read !== inviteRead) return;
+      if (read < appliedInviteRead) return;
       set({ invitesStatus: "error" });
       console.error("Failed to fetch guild invites:", error);
     }
@@ -198,9 +200,8 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   },
 
   reset: () => {
-    appliedGuildRead = ++nextRead;
-    inviteRead++;
-    memberReads.clear();
+    appliedGuildRead = appliedInviteRead = resetRead = ++nextRead;
+    appliedMemberReads.clear();
     set({
       guilds: [],
       guildsLoaded: false,
