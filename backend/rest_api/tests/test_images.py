@@ -114,3 +114,9 @@ def test_small_attachment_is_not_upscaled():
 def test_transparency_survives():
     result = process_image(encode("PNG", mode="RGBA"), ImageKind.ICON)
     assert decode(result.data).mode == "RGBA"
+
+
+def test_png_transparent_color_survives():
+    raw = encode("PNG", transparency=(200, 40, 40))
+    result = process_image(raw, ImageKind.ATTACHMENT)
+    assert decode(result.data).convert("RGBA").getpixel((0, 0))[3] == 0

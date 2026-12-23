@@ -33,7 +33,8 @@ def decode_cursor(cursor: str) -> int:
     """The seq a cursor names. 400 for anything that is not one."""
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
-        seq = json.loads(base64.urlsafe_b64decode(padded.encode()))["s"]
+        raw = base64.b64decode(padded, altchars=b"-_", validate=True)
+        seq = json.loads(raw)["s"]
         # bool is an int to Python, and is not a position
         if type(seq) is not int or not 1 <= seq <= MAX_SEQ:
             raise ValueError

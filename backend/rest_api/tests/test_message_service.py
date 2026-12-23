@@ -544,6 +544,13 @@ def test_a_page_says_which_change_it_is_current_to(side_effects):
     run(scenario())
 
 
+def test_cursor_with_invalid_base64_characters_is_a_bad_request():
+    from src.message.cursor import decode_cursor
+
+    with pytest.raises(BadRequestException):
+        decode_cursor(encode_cursor(3) + "!!!!")
+
+
 def test_a_cursor_past_the_bigint_range_is_a_bad_request():
     """Postgres' driver refuses a bind past int64, which surfaced as a 500."""
     from src.message.cursor import MAX_SEQ, decode_cursor

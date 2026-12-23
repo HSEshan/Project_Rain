@@ -94,4 +94,4 @@ async def delete_message(
     message_service: MessageService = Depends(get_message_service),
 ):
     """Delete your own message, or in a guild, that of someone you outrank."""
-    await message_service.delete_message(user, message_id)
+    await message_service.delete_message(user, message_id.lower())

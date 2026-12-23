@@ -115,22 +115,18 @@ class UserService(BaseService):
         async with record_upload(self.db, key):
             user = await UserRepository.get_user_by_id(self.db, user_id, for_update=True)
             old_key, user.avatar_key = user.avatar_key, key
-            avatar_url = user.avatar_url
-        # Read after the commit rather than inside the transaction that holds
-        # the user row: the scan can be large, and the publish is after the
-        # commit anyway, so there is no consistency to gain by holding the lock.
         await delete_quietly([old_key])
-        audience = await self._people_who_see(user_id)
-        # After the commit, like every publish in rest_api. The audience is
-        # everyone who shares a channel with this person, which covers friends
-        # (accepting a request creates the DM) and fellow guild members, and
-        # includes the person themselves for their other tabs.
-        await realtime_publisher.publish_many(
-            events.user_updated(
-                actor_id=user_id, to_user_id=member_id, avatar_url=avatar_url
+        async with self.db.begin():
+            audience = await self._people_who_see(user_id)
+            # Another swap may have committed during cleanup or the audience scan.
+            # Keep the current avatar stable until publication finishes.
+            await self.db.refresh(user, ["avatar_key"], with_for_update={"read": True})
+            await realtime_publisher.publish_many(
+                events.user_updated(
+                    actor_id=user_id, to_user_id=member_id, avatar_url=user.avatar_url
+                )
+                for member_id in audience
             )
-            for member_id in audience
-        )
         return await self.get_profile(user_id, user_id)
 
     async def _people_who_see(self, user_id: str) -> list[str]:
