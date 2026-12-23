@@ -45,6 +45,11 @@ export default function GuildChannelView() {
     if (guildId && channelId && isText) rememberChannel(guildId, channelId);
   }, [guildId, channelId, isText]);
 
+  // The members drawer belongs to the channel it was opened over. Left open, it
+  // was still covering the page on the way back to a guild.
+  const setMembersOpen = useUiStore((state) => state.setMembersOpen);
+  useEffect(() => () => setMembersOpen(false), [channelId, setMembersOpen]);
+
   if (!guildId || !channelId) return null;
 
   // Not "not found" while the channel list is still on its way

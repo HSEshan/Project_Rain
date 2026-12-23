@@ -98,6 +98,8 @@ it("clears copy feedback timers when the dialog closes", async () => {
     await act(async () => showForm());
     await act(async () => { fireEvent.click(screen.getByLabelText("Copy link")); });
     act(() => open(null));
+    // jsdom reports a focus change through a zero-delay timer of its own
+    vi.advanceTimersByTime(0);
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FiMoreVertical, FiX } from "react-icons/fi";
 import { useGuildStore } from "./guildStore";
 import { useUserStore } from "../shared/userStore";
+import { useDrawer } from "../shared/useDrawer";
 import { useUiStore } from "../shared/uiStore";
 import { GuildMemberRole, type GuildMember } from "./types";
 import {
@@ -36,6 +37,7 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
   const { getMembers, getGuild } = useGuildStore();
   const { getUser: getUserFromStore, fetchUsers } = useUserStore();
   const { membersOpen, setMembersOpen } = useUiStore();
+  const drawer = useDrawer<HTMLElement>(membersOpen, () => setMembersOpen(false));
   const members = getMembers(guildId);
   const guild = getGuild(guildId);
   const standing = useGuildStanding(guildId);
@@ -122,10 +124,15 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
         />
       )}
 
+      {/* `invisible` when closed, or Tab walks through rows that are off screen */}
       <aside
+        ref={drawer}
+        tabIndex={-1}
         aria-label="Members"
-        className={`fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-white/[0.06] bg-ink-900 px-2 pb-4 transition-transform duration-300 ease-out xl:static xl:z-auto xl:translate-x-0 xl:bg-ink-900/40 ${
-          membersOpen ? "translate-x-0" : "translate-x-full"
+        className={`fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-white/[0.06] bg-ink-900 px-2 pb-4 duration-300 ease-out focus-visible:ring-0 focus-visible:ring-offset-0 xl:visible xl:static xl:z-auto xl:translate-x-0 xl:bg-ink-900/40 ${
+          membersOpen
+            ? "translate-x-0 transition-transform"
+            : "invisible translate-x-full transition-[transform,visibility]"
         }`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between px-2">

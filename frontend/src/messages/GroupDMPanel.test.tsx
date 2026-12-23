@@ -21,3 +21,10 @@ it("discards a cancelled group rename", () => {
   fireEvent.click(screen.getByText("Rename group"));
   expect((screen.getByPlaceholderText("Group name") as HTMLInputElement).value).toBe("Weekend");
 });
+
+it("closes on Escape when it is a drawer over the chat", () => {
+  const onClose = vi.fn();
+  render(<MemoryRouter><GroupDMPanel channelId="g" onClose={onClose} /></MemoryRouter>);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledOnce();
+});

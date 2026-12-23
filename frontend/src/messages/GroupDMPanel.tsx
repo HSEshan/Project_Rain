@@ -4,6 +4,7 @@ import { FiEdit2, FiLogOut, FiUserPlus, FiX } from "react-icons/fi";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
+import { useDrawer } from "../shared/useDrawer";
 import { errorText } from "../shared/errors";
 import { useChannelStore } from "../shared/channelStore";
 import {
@@ -36,6 +37,12 @@ export default function GroupDMPanel({
     useChannelStore();
   const { friends, fetchFriends } = useFriendStore();
   const navigate = useNavigate();
+
+  // From `xl` up this is a column beside the chat, not a drawer over it
+  const [overlay] = useState(
+    () => !window.matchMedia?.("(min-width: 1280px)").matches
+  );
+  const drawer = useDrawer<HTMLElement>(overlay, onClose);
 
   const members = getMembers(channelId);
   const channel = getChannel(channelId);
@@ -109,8 +116,10 @@ export default function GroupDMPanel({
       />
 
       <aside
+        ref={drawer}
+        tabIndex={-1}
         aria-label="Group members"
-        className="fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-white/[0.06] bg-ink-900 px-2 pb-4 xl:static xl:z-auto xl:bg-ink-900/40"
+        className="fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-white/[0.06] bg-ink-900 px-2 pb-4 focus-visible:ring-0 focus-visible:ring-offset-0 xl:static xl:z-auto xl:bg-ink-900/40"
       >
         <div className="flex h-14 shrink-0 items-center justify-between px-2">
           <span className="text-sm font-semibold text-white">
@@ -177,7 +186,7 @@ export default function GroupDMPanel({
           )}
         </div>
 
-        {error && <p className="px-2 pb-2 text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="px-2 pb-2 text-xs text-red-300">{error}</p>}
 
         <div className="space-y-2 px-2 pt-2">
           {renaming ? (
