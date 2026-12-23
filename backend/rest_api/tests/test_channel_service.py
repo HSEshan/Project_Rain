@@ -6,6 +6,7 @@ its members, and a bulk read leaves out what is not yours rather than refusing.
 """
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 from libs.db import (
     MAX_GROUP_DM_MEMBERS,
@@ -302,6 +303,22 @@ def test_deleting_a_guild_channel_is_for_admins_and_never_a_dm(side_effects):
             dm = await w.channel(ChannelType.DM, p["mem"], p["out"])
             with pytest.raises(ForbiddenException):
                 await w.call(ChannelService, "delete_guild_channel", p["mem"], dm)
+
+    run(scenario())
+
+
+def test_deleting_does_not_tell_an_outsider_which_channels_exist(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            guild_channel = str((await w.guild_channels(guild_id))[0].id)
+            dm = await w.channel(ChannelType.DM, p["owner"], p["mem"])
+            answers = set()
+            for channel_id in (generate_id(), dm, guild_channel):
+                with pytest.raises(HTTPException) as refusal:
+                    await w.call(ChannelService, "delete_guild_channel", p["out"], channel_id)
+                answers.add((refusal.value.status_code, refusal.value.detail))
+            assert answers == {(404, "You are not a member of this channel")}
 
     run(scenario())
 

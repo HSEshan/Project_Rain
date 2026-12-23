@@ -94,7 +94,7 @@ class FriendshipRepository:
             db, friend_request_id, for_update=True
         )
         if str(friend_request.to_user_id) != user_id:
-            raise NotFoundException(f"You are not the recipient of this friend request")
+            raise NotFoundException("Friend request not found")
 
         user_1_id, user_2_id = FriendshipRepository._normalize_user_ids(
             [friend_request.from_user_id, friend_request.to_user_id]
@@ -118,7 +118,7 @@ class FriendshipRepository:
             db, friend_request_id, for_update=True
         )
         if str(friend_request.to_user_id) != user_id:
-            raise NotFoundException(f"You are not the recipient of this friend request")
+            raise NotFoundException("Friend request not found")
 
         sender_id = str(friend_request.from_user_id)
         await db.delete(friend_request)

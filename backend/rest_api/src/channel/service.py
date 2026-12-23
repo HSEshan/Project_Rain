@@ -100,9 +100,12 @@ class ChannelService(BaseService):
                 select(Channel.guild_id).where(Channel.id == channel_id)
             )
             row = result.one_or_none()
-            if row is None:
-                raise NotFoundException("Channel not found")
-            if row.guild_id is None:
+            if row is None or row.guild_id is None:
+                # An outsider gets one answer whether the channel is missing, a
+                # DM or a guild's: which channels exist is for their members.
+                await ChannelRepository.check_channel_member(
+                    self.db, user.id, channel_id
+                )
                 raise ForbiddenException("Only guild channels can be deleted")
             guild_id = str(row.guild_id)
             try:
@@ -116,9 +119,14 @@ class ChannelService(BaseService):
                 raise NotFoundException("Channel not found")
             name = channel.name
 
-            await GuildRepository.require_permission(
-                self.db, guild_id, user.id, GuildPermission.MANAGE_CHANNELS
-            )
+            try:
+                await GuildRepository.require_permission(
+                    self.db, guild_id, user.id, GuildPermission.MANAGE_CHANNELS
+                )
+            except NotFoundException:
+                raise NotFoundException(
+                    "You are not a member of this channel"
+                ) from None
             members = await self.db.execute(
                 select(ChannelMember.user_id).where(
                     ChannelMember.channel_id == channel_id

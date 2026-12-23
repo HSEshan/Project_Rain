@@ -53,11 +53,16 @@ function LinkRow({
 }) {
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(urlFor(link.code));
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
     } catch {
       // Refused outside a secure context, or by a permission prompt
       onError("Could not copy that. Select the link and copy it by hand.");

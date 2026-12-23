@@ -94,3 +94,28 @@ def test_bulk_participants_refuses_too_many_ids_and_non_ids(client):
     too_many = [GOOD] * (MAX_BULK_IDS + 1)
     assert client.post("/api/channels/bulk/participants", json=too_many).status_code == 422
     assert client.post("/api/channels/bulk/participants", json=["x"]).status_code == 422
+
+
+def test_an_id_reaches_the_service_in_lower_case(test_client):
+    """Postgres matches a UUID in any case, but LiveKit rooms, Redis keys and
+    comparisons in Python do not. Leaving a group by an upper-case id left the
+    group and stayed connected to its call."""
+    seen = []
+
+    class Recording:
+        async def leave_group_dm(self, user, channel_id):
+            seen.append(channel_id)
+
+        async def remove_guild_member(self, *, user, guild_id, member_id):
+            seen.extend([guild_id, member_id])
+
+    mixed = "ABCDEF00-0000-4000-8000-00000000000A"
+    override_dependency(
+        get_current_user, lambda: CurrentUser(email="a@example.com", name="a", id=GOOD)
+    )
+    override_dependency(get_channel_service, Recording)
+    override_dependency(get_guild_service, Recording)
+
+    test_client.delete(f"/api/channels/{mixed}/members/me")
+    test_client.delete(f"/api/guilds/{mixed}/members/{mixed}")
+    assert seen == [mixed.lower()] * 3

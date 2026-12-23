@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Navigate, Outlet, useParams } from "react-router-dom";
+import { onResync } from "../shared/resync";
 import GuildChannelsBar from "./GuildChannelsBar";
 import { useGuildStore } from "./guildStore";
 
@@ -15,7 +16,9 @@ export function GuildLayout() {
   // Here rather than in the members panel, which only exists with a channel
   // open: the channel bar needs your role to know what to offer.
   useEffect(() => {
-    if (guildId && inGuild) void fetchGuildMembers(guildId);
+    if (!guildId || !inGuild) return;
+    void fetchGuildMembers(guildId);
+    return onResync(() => void fetchGuildMembers(guildId));
   }, [guildId, inGuild, fetchGuildMembers]);
 
   // Deleted under you, or you were removed. Without this the page stays up as
@@ -24,7 +27,7 @@ export function GuildLayout() {
 
   return (
     <div className="flex min-w-0 flex-1">
-      <GuildChannelsBar />
+      <GuildChannelsBar key={guildId} />
       <Outlet />
     </div>
   );

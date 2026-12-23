@@ -42,14 +42,21 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
   const canManageSomeone =
     allows(standing, GuildPermission.KICK) ||
     allows(standing, GuildPermission.MANAGE_ROLES);
-  const [managingId, setManagingId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ guildId: string; userId: string } | null>(null);
   // Looked up rather than held, so the modal shows the row as it is now
-  const managing = members.find((m) => m.user_id === managingId) ?? null;
+  const canManage = (member: GuildMember) =>
+    canManageSomeone && outranks(standing, standingOf(guild, member));
+  const managing = members.find((m) =>
+    m.guild_id === selection?.guildId && m.user_id === selection.userId && canManage(m)
+  );
+
+  useEffect(() => {
+    if (!managing) setSelection(null);
+  }, [managing]);
 
   useEffect(() => {
     if (members.length > 0) fetchUsers(members.map((m) => m.user_id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [members.length, fetchUsers]);
+  }, [members, fetchUsers]);
 
   // The owner holds an admin row, so the column has to be asked first
   const isOwner = (m: GuildMember) => guild?.owner_id === m.user_id;
@@ -88,10 +95,9 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
                   <RoleBadge label="mod" />
                 ) : null}
               </ProfileTrigger>
-              {canManageSomeone &&
-                outranks(standing, standingOf(guild, member)) && (
+              {canManage(member) && (
                   <button
-                    onClick={() => setManagingId(member.user_id)}
+                    onClick={() => setSelection({ guildId, userId: member.user_id })}
                     aria-label={`Manage ${
                       getUserFromStore(member.user_id)?.username ?? "member"
                     }`}
@@ -143,11 +149,13 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
 
       {/* Outside the aside: it is transformed, which would make a `fixed`
           modal position against the drawer instead of the viewport. */}
-      <GuildMemberModal
-        guildId={guildId}
-        member={managing}
-        onClose={() => setManagingId(null)}
-      />
+      {managing && (
+        <GuildMemberModal
+          guildId={guildId}
+          member={managing}
+          onClose={() => setSelection(current => current === selection ? null : current)}
+        />
+      )}
     </>
   );
 }

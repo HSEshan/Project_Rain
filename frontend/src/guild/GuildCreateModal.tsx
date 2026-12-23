@@ -18,24 +18,28 @@ export default function GuildCreateModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guildNameRef.current?.value.trim()) return;
+    const input = guildNameRef.current;
+    if (!input?.value.trim()) return;
 
     setIsLoading(true);
     setError("");
     await postCreateGuild({
-      name: guildNameRef.current?.value || "",
+      name: input.value,
       description: guildDescriptionRef.current?.value || "",
     })
       .then(async (res: AxiosResponse) => {
         addGuild(res.data);
         // The guild ships with general-text / general-voice; pull them in
         await fetchUserChannels();
-        setModalOpen(false);
+        if (guildNameRef.current === input) handleClose();
       })
       .catch((err: unknown) => {
+        if (guildNameRef.current !== input) return;
         setError(errorText(err, "Could not create that guild."));
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (guildNameRef.current === input) setIsLoading(false);
+      });
   };
 
   const handleClose = () => {
