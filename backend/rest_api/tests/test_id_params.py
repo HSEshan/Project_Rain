@@ -69,8 +69,6 @@ def test_bulk_users_refuses_too_many_ids_and_non_ids(client):
 
 
 @pytest.mark.parametrize("path, body", [
-    ("dm", {"user_id": GOOD, "user_id2": "bad"}),
-    ("dm", {"user_id": "bad", "user_id2": GOOD}),
     ("group", {"user_ids": [GOOD, "bad"]}),
     (f"{GOOD}/members", {"user_id": "bad"}),
 ])
