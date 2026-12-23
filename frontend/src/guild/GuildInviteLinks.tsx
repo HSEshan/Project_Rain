@@ -201,7 +201,7 @@ export default function GuildInviteLinks({ guildId }: { guildId: string }) {
           Create
         </Button>
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
       {links.length > 0 && (
         <ul className="max-h-44 space-y-1.5 overflow-y-auto">
           {links.map((link) => (

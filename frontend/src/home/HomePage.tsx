@@ -147,7 +147,14 @@ export default function HomePage() {
                 {greeting()}, {user?.username ?? "there"}
               </h1>
               <p className="mt-0.5 text-sm text-ink-300">
-                {status || (firstRun ? "Nothing here yet." : "All caught up.")}
+                {status ||
+                  (channelsStatus === "error"
+                    ? "Couldn't load your conversations."
+                    : channelsStatus === "loading"
+                    ? "Loading…"
+                    : firstRun
+                    ? "Nothing here yet."
+                    : "All caught up.")}
               </p>
             </div>
           </div>

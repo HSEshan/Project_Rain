@@ -151,7 +151,9 @@ export function MessageSidebar() {
                 }`}
                 aria-label={
                   unread
-                    ? `${name}, ${unread} unread message${unread === 1 ? "" : "s"}`
+                    ? `${name}, ${unread} unread message${unread === 1 ? "" : "s"}${
+                        inCall ? ", call in progress" : ""
+                      }`
                     : undefined
                 }
               >

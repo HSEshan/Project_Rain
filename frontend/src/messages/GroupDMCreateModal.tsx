@@ -117,6 +117,7 @@ export default function GroupDMCreateModal() {
                   <li key={friend.id}>
                     <button
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => toggle(friend.id)}
                       disabled={atCapacity}
                       className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors disabled:opacity-40 ${
@@ -144,7 +145,7 @@ export default function GroupDMCreateModal() {
           </div>
         )}
 
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close}>

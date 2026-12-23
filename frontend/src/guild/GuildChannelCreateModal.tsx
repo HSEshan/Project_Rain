@@ -77,6 +77,7 @@ export default function GuildChannelCreateModal() {
             <button
               key={option.type}
               type="button"
+              aria-pressed={type === option.type}
               onClick={() => setType(option.type)}
               disabled={isLoading}
               className={`flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-colors ${
@@ -106,7 +107,7 @@ export default function GuildChannelCreateModal() {
         />
 
         {error && (
-          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+          <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
             {error}
           </p>
         )}

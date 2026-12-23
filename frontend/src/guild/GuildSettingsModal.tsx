@@ -23,7 +23,7 @@ import type { Guild } from "./types";
 function ErrorNote({ text }: { text: string }) {
   if (!text) return null;
   return (
-    <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+    <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
       {text}
     </p>
   );
@@ -215,6 +215,7 @@ function ChannelRow({ channel, guildId }: { channel: Channel; guildId: string })
 
 function BanList({ guildId }: { guildId: string }) {
   const [bans, setBans] = useState<GuildBan[]>([]);
+  const [lifting, setLifting] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -232,12 +233,15 @@ function BanList({ guildId }: { guildId: string }) {
   }, [guildId]);
 
   const lift = async (userId: string) => {
+    setLifting(userId);
     setError("");
     try {
       await deleteGuildBan(guildId, userId);
       setBans((current) => current.filter((ban) => ban.user_id !== userId));
     } catch (err) {
       setError(errorText(err, "Could not lift that ban."));
+    } finally {
+      setLifting(null);
     }
   };
 
@@ -257,6 +261,7 @@ function BanList({ guildId }: { guildId: string }) {
               type="button"
               size="sm"
               variant="ghost"
+              disabled={lifting !== null}
               onClick={() => void lift(ban.user_id)}
             >
               Lift ban
