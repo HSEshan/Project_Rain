@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { FiX } from "react-icons/fi";
+import { useDrawer } from "./useDrawer";
 import { useUiStore } from "./uiStore";
 
 /**
@@ -40,16 +41,7 @@ export default function SidePanel({
     setPanelOpen(false);
   }, [pathname, setPanelOpen]);
 
-  useEffect(() => {
-    if (!panelOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      // A dialog on top goes first
-      if (e.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
-      setPanelOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [panelOpen, setPanelOpen]);
+  const drawer = useDrawer<HTMLElement>(panelOpen && !inline, () => setPanelOpen(false));
 
   if (inline) {
     return (
@@ -73,11 +65,16 @@ export default function SidePanel({
         />
       )}
 
+      {/* `invisible` when closed, or Tab walks through links that are off screen */}
       <aside
+        ref={drawer}
+        tabIndex={-1}
         aria-label={label}
         data-tour={tourId}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[17rem] shrink-0 flex-col border-r border-white/[0.06] bg-ink-900 transition-transform duration-300 ease-out lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-ink-900/60 ${
-          panelOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-40 flex w-[17rem] shrink-0 flex-col border-r border-white/[0.06] bg-ink-900 duration-300 ease-out focus-visible:ring-0 focus-visible:ring-offset-0 lg:visible lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-ink-900/60 ${
+          panelOpen
+            ? "translate-x-0 transition-transform"
+            : "invisible -translate-x-full transition-[transform,visibility]"
         }`}
       >
         <button

@@ -97,7 +97,7 @@ function ControlBar({
     "flex h-12 w-12 items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200";
 
   return (
-    <div className="glass flex items-center gap-2.5 rounded-full p-2 shadow-lift">
+    <div className="glass flex items-center gap-1.5 rounded-full sm:gap-2.5 p-2 shadow-lift">
       <button
         onClick={onMute}
         title={muted ? "Unmute" : "Mute"}

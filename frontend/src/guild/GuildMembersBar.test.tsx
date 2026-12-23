@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useUserStore } from "../shared/userStore";
+import { useUiStore } from "../shared/uiStore";
 import { useGuildStore } from "./guildStore";
 import GuildMembersBar from "./GuildMembersBar";
 import { GuildMemberRole } from "./types";
@@ -54,4 +55,13 @@ it("a previous role edit cannot close another visit to the same member", async (
   fireEvent.click(screen.getByLabelText("Manage member"));
   await act(async () => finish());
   expect(screen.queryByRole("dialog")).not.toBeNull();
+});
+
+it("keeps a closed drawer out of the tab order, and Escape closes an open one", () => {
+  const panel = screen.getByLabelText("Members");
+  expect(panel.className).toMatch(/(^| )invisible( |$)/);
+  act(() => useUiStore.getState().setMembersOpen(true));
+  expect(document.activeElement).toBe(panel);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(useUiStore.getState().membersOpen).toBe(false);
 });

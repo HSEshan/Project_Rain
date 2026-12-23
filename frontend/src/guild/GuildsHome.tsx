@@ -32,6 +32,7 @@ export default function GuildsHome() {
             size="sm"
             variant="primary"
             icon={<FiPlus size={14} />}
+            aria-label="Create guild"
             onClick={() => setModalOpen(true)}
           >
             <span className="hidden sm:inline">Create guild</span>
@@ -85,7 +86,7 @@ export default function GuildsHome() {
               <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-ink-400">
                 Your guilds ({guilds.length})
               </h2>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {guilds.map((guild) => {
                   const channels = getGuildChannels(guild.id);
                   return (

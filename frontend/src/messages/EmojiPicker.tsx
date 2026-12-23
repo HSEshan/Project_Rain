@@ -73,6 +73,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>(readRecent);
   const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -85,6 +86,8 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
       if (event.key !== "Escape" || event.isComposing) return;
       // Claim Escape before the focused editor can discard its draft.
       event.preventDefault();
+      // The search box is about to go, and focus would go with it
+      if (container.current?.contains(document.activeElement)) trigger.current?.focus();
       setOpen(false);
     };
     document.addEventListener("mousedown", onPointerDown);
@@ -130,6 +133,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
     // button, which sits a button's width in, it ran off a phone screen.
     <div ref={container} className="shrink-0">
       <button
+        ref={trigger}
         type="button"
         onClick={() => {
           if (container.current) setBelow(opensBelow(container.current));
@@ -174,7 +178,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
             />
           </div>
 
-          <div className="h-64 overflow-y-auto overscroll-contain px-2 pb-2">
+          <div className="h-[min(16rem,max(5rem,calc(100dvh-17.5rem)))] overflow-y-auto overscroll-contain px-2 pb-2">
             {results ? (
               results.length > 0 ? (
                 <EmojiGrid entries={results} onPick={pick} />

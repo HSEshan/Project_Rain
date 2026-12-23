@@ -204,7 +204,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
           ))}
         </span>
 
-        <span className="min-w-0 flex-1 text-sm">
+        <span className="min-w-0 flex-1 basis-40 break-words text-sm">
           {inThisCall ? (
             <span className="text-emerald-200">
               In a call{names ? ` with ${names}` : ", waiting for someone"}
@@ -217,7 +217,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
         </span>
 
         {inThisCall && (
-          <span className="flex items-center gap-1.5">
+          <span className="ml-auto flex items-center gap-1.5">
             <button
               onClick={() => void toggleMute()}
               title={muted ? "Unmute" : "Mute"}

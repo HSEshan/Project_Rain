@@ -19,6 +19,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   // label for nothing, which is how two fields here lost theirs.
   const fallbackId = useId();
   const inputId = id ?? props.name ?? fallbackId;
+  const noteId = `${fallbackId}-note`;
   return (
     <div className="space-y-1.5">
       {label && (
@@ -41,13 +42,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           className={`${FIELD} h-11 ${icon ? "pl-10" : ""} ${
             error ? "border-red-500/50" : "border-white/10"
           } ${className}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error || hint ? noteId : undefined}
           {...props}
         />
       </div>
       {error ? (
-        <p className="text-xs text-red-400">{error}</p>
+        <p id={noteId} role="alert" className="text-xs text-red-400">{error}</p>
       ) : (
-        hint && <p className="text-xs text-ink-400">{hint}</p>
+        hint && <p id={noteId} className="text-xs text-ink-400">{hint}</p>
       )}
     </div>
   );

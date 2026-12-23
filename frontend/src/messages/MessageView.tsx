@@ -60,6 +60,10 @@ function insertAtCaret(
   return { next, place: () => node?.setSelectionRange(caret, caret) };
 }
 
+/** The rule in index.css stops CSS motion; a scroll asked for here is ours. */
+const prefersReducedMotion = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
 /** Messages from the same person within this window share one header. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
@@ -202,7 +206,7 @@ function MessageEditor({
           }}
         />
         {error ? (
-          <p className="text-xs text-red-300">{error}</p>
+          <p role="alert" className="text-xs text-red-300">{error}</p>
         ) : (
           <p className="text-[11px] text-ink-400">
             Enter to save, Escape to cancel
@@ -219,19 +223,24 @@ function MessageRow({
   isMine,
   canDelete,
   selfName,
+  onEdited,
 }: {
   message: Message;
   grouped: boolean;
   isMine: boolean;
   canDelete: boolean;
   selfName?: string;
+  /** The editor closed, and the focus it held needs somewhere to go. */
+  onEdited: () => void;
 }) {
   const removeMessage = useMessageStore((state) => state.removeMessage);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
   const remove = async () => {
+    setDeleting(true);
     setError("");
     try {
       await deleteMessage(message.id);
@@ -239,6 +248,7 @@ function MessageRow({
     } catch (err) {
       setError(errorText(err, "Could not delete that message."));
       setConfirming(false);
+      setDeleting(false);
     }
   };
 
@@ -263,7 +273,8 @@ function MessageRow({
             <>
               <button
                 onClick={() => void remove()}
-                className="rounded-md px-2 py-0.5 text-xs font-medium text-red-300 hover:bg-red-500/15"
+                disabled={deleting}
+                className="rounded-md px-2 py-0.5 text-xs font-medium text-red-300 hover:bg-red-500/15 disabled:opacity-50"
               >
                 Delete
               </button>
@@ -333,7 +344,13 @@ function MessageRow({
         {/* A message can be images alone, and an empty paragraph would still
             take a line of height above them. */}
         {editing ? (
-          <MessageEditor message={message} onDone={() => setEditing(false)} />
+          <MessageEditor
+            message={message}
+            onDone={() => {
+              setEditing(false);
+              onEdited();
+            }}
+          />
         ) : (
           message.content && (
             <p
@@ -347,7 +364,7 @@ function MessageRow({
               {message.edited_at && (
                 <span
                   title={new Date(message.edited_at).toLocaleString()}
-                  className="ml-1.5 text-[10px] text-ink-400"
+                  className="ml-1.5 whitespace-nowrap text-[10px] text-ink-400"
                 >
                   (edited)
                 </span>
@@ -355,7 +372,7 @@ function MessageRow({
             </p>
           )
         )}
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
         <AttachmentGallery attachments={message.attachments ?? []} />
       </div>
     </div>
@@ -519,6 +536,11 @@ export function MessageView({
     newestSeq?: number;
     scrollHeight: number;
   }>({ channelId, scrollHeight: 0 });
+  // Whether the newest message is in view, as of the last scroll. A new one, or
+  // the list getting shorter (a longer draft, a call starting), then keeps to
+  // the bottom; someone reading further up is left where they are.
+  const atBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
   useLayoutEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
@@ -526,8 +548,13 @@ export function MessageView({
     const oldestId = messages[0]?.id;
     const lastSeq = previous.channelId === channelId ? previous.newestSeq : undefined;
     // Deleting the last message moves the sequence backwards. Leave the reader in place.
-    if (newest && (lastSeq === undefined || newest.seq > lastSeq)) {
-      node.scrollTo({ top: node.scrollHeight, behavior: lastSeq === undefined ? undefined : "smooth" });
+    if (
+      newest &&
+      (lastSeq === undefined ||
+        (newest.seq > lastSeq && (atBottomRef.current || newest.sender_id === currentUserId)))
+    ) {
+      atBottomRef.current = true;
+      node.scrollTo({ top: node.scrollHeight, behavior: lastSeq === undefined || prefersReducedMotion() ? undefined : "smooth" });
     } else if (
       previous.channelId === channelId &&
       previous.oldestId !== undefined &&
@@ -547,14 +574,33 @@ export function MessageView({
   // Near the top, fetch the page before. Images loading after the last render
   // change the height too, so the anchor's height is refreshed on every scroll.
   const LOAD_OLDER_WITHIN_PX = 400;
+  const AT_BOTTOM_WITHIN_PX = 80;
   const handleScroll = () => {
     const node = scrollRef.current;
     if (!node) return;
     anchorRef.current.scrollHeight = node.scrollHeight;
+    // Only an upward scroll leaves the bottom: our own smooth scroll passes
+    // through every position on its way down.
+    if (node.scrollHeight - node.clientHeight - node.scrollTop < AT_BOTTOM_WITHIN_PX) {
+      atBottomRef.current = true;
+    } else if (node.scrollTop < lastTopRef.current) {
+      atBottomRef.current = false;
+    }
+    lastTopRef.current = node.scrollTop;
     if (node.scrollTop < LOAD_OLDER_WITHIN_PX && olderStatus === "idle") {
       void fetchOlderMessages(channelId);
     }
   };
+
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   // A first page shorter than the screen never scrolls, so the handler above
   // would never fire. Keep loading until the list overflows or the channel
@@ -706,7 +752,7 @@ export function MessageView({
         )}
         {messages.length > 0 && olderCursor === null && (
           <div className="px-4 pb-2 pt-6 sm:px-6">
-            <p className="text-base font-medium text-ink-200">
+            <p className="max-w-full break-words text-base font-medium text-ink-200">
               This is the beginning of {title}
             </p>
           </div>
@@ -734,7 +780,7 @@ export function MessageView({
           <HistorySkeleton />
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-            <p className="text-base font-medium text-ink-200">
+            <p className="max-w-full break-words text-base font-medium text-ink-200">
               This is the beginning of {title}
             </p>
             <p className="max-w-sm text-sm text-ink-300">
@@ -765,6 +811,7 @@ export function MessageView({
                   canModerate(row.message.sender_id)
                 }
                 selfName={currentUser?.username}
+                onEdited={() => inputRef.current?.focus()}
               />
             )
           )
@@ -854,7 +901,7 @@ export function MessageView({
               onPaste={handlePaste}
               placeholder={`Message ${title}`}
               aria-label={`Message ${title}`}
-              className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-white placeholder-ink-400 focus:outline-none"
+              className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-white placeholder-ink-400 placeholder:truncate focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             <button
               onClick={sendMessage}

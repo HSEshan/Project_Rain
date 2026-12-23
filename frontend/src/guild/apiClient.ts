@@ -201,12 +201,4 @@ export type GuildCreate = {
 
 export const postCreateGuild = async (
   guild: GuildCreate
-): Promise<AxiosResponse> => {
-  try {
-    const res = await apiClient.post("/guilds/", guild);
-    return res;
-  } catch (error) {
-    console.error(error);
-    throw new Error("Failed to create guild");
-  }
-};
+): Promise<AxiosResponse> => apiClient.post("/guilds/", guild);

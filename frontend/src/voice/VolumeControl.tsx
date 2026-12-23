@@ -37,6 +37,7 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
   const users = useUserStore((state) => state.users);
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -45,7 +46,9 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      if (container.current?.contains(document.activeElement)) trigger.current?.focus();
+      setOpen(false);
     };
 
     document.addEventListener("mousedown", onPointerDown);
@@ -66,6 +69,7 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
   return (
     <div ref={container} className="relative">
       <button
+        ref={trigger}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         title="Volume"
         aria-label="Volume"
@@ -90,7 +94,7 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
           // viewport in the call bar, where this button sits a few pixels from
           // the edge of the screen. Opening leftwards fits in both bars and on
           // a phone.
-          className="glass absolute bottom-full right-0 z-30 mb-3 w-64 rounded-2xl border-white/10 bg-ink-850/95 p-3.5 shadow-lift animate-scale-in"
+          className="glass absolute bottom-full right-0 z-30 mb-3 max-h-[50dvh] w-64 overflow-y-auto overscroll-contain rounded-2xl border-white/10 bg-ink-850/95 p-3.5 shadow-lift animate-scale-in"
           role="dialog"
           aria-label="Volume"
         >

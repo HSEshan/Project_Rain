@@ -62,6 +62,7 @@ export default function FriendsPage() {
             size="sm"
             variant="primary"
             icon={<FiUserPlus size={14} />}
+            aria-label="Add friend"
             onClick={() => setIsModalOpen(true)}
           >
             <span className="hidden sm:inline">Add friend</span>
