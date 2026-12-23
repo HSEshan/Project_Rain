@@ -80,3 +80,24 @@ it("does not repopulate friends or requests after reset", async () => {
     friendsStatus: "loading", friends: [], friendRequests: [], outgoingRequests: [],
   });
 });
+
+it("uses an older good answer when the newer request failed", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let finish!: () => void;
+  const slow = new Promise<void>(resolve => { finish = resolve; });
+  api.getFriends.mockReturnValueOnce(slow.then(() => [{ id: "2" }])).mockRejectedValue(new Error("offline"));
+  api.getUserFriendRequests.mockReturnValueOnce(slow.then(() => ({ data: [request] })))
+    .mockRejectedValue(new Error("offline"));
+  api.getOutgoingFriendRequests.mockReturnValueOnce(slow.then(() => [request])).mockRejectedValue(new Error("offline"));
+  const load = () => Promise.all([
+    store().fetchFriends(), store().fetchFriendRequests(), store().fetchOutgoingRequests(),
+  ]);
+  const pending = load();
+  await load();
+  finish();
+  await pending;
+  expect(store()).toMatchObject({
+    friends: [{ id: "2" }], friendRequests: [request], outgoingRequests: [request],
+    friendsStatus: "ready", incomingStatus: "ready", outgoingStatus: "ready",
+  });
+});

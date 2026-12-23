@@ -183,3 +183,18 @@ it("ignores all guild reads still pending at reset", async () => {
   await Promise.all(pending);
   expect(store()).toMatchObject({ guildsLoaded: false, guilds: [], invites: [], members: {} });
 });
+
+it("uses an older good answer when the newer request failed", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let finish!: () => void;
+  const slow = new Promise<void>(resolve => { finish = resolve; });
+  api.getGuildMembers.mockReturnValueOnce(slow.then(() => [member])).mockRejectedValueOnce(new Error("offline"));
+  api.getMyGuildInvites.mockReturnValueOnce(slow.then(() => [invite])).mockRejectedValueOnce(new Error("offline"));
+  const load = () => Promise.all([store().fetchGuildMembers("g"), store().fetchInvites()]);
+  const pending = load();
+  await load();
+  finish();
+  await pending;
+  expect(store().getMembers("g")).toEqual([member]);
+  expect(store()).toMatchObject({ invites: [invite], invitesStatus: "ready" });
+});
