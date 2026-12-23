@@ -83,7 +83,7 @@ export default function Avatar({
   const initial = label.charAt(0).toUpperCase() || "?";
 
   return (
-    <span className={`relative inline-flex shrink-0 ${className}`}>
+    <span className={`relative inline-flex shrink-0 rounded-full ${className}`}>
       {speaking && (
         <span className="absolute inset-0 z-10 rounded-full ring-2 ring-emerald-400 animate-pulse-ring" />
       )}

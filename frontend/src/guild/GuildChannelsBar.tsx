@@ -130,7 +130,7 @@ function LeaveGuild({ guildId }: { guildId: string }) {
       >
         <FiLogOut size={14} /> {confirming ? "Click again to leave" : "Leave guild"}
       </button>
-      {error && <p className="px-2.5 text-xs text-red-300">{error}</p>}
+      {error && <p role="alert" className="px-2.5 text-xs text-red-300">{error}</p>}
     </>
   );
 }
@@ -201,7 +201,12 @@ export default function GuildChannelsBar() {
     // With no channel picked, the channel list is the whole point of the page,
     // so on a phone it is the page rather than a drawer behind an empty state.
     <SidePanel label="Channels" tourId="guild-channels" inline={!channelId}>
-      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-white/[0.06] px-4">
+      {/* As a drawer the panel has a close button in this corner */}
+      <div
+        className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-white/[0.06] pl-4 ${
+          channelId ? "pr-14 lg:pr-4" : "pr-4"
+        }`}
+      >
         {canManageGuild && guild ? (
           <ImageEditButton
             label="Change the guild icon"
@@ -238,7 +243,7 @@ export default function GuildChannelsBar() {
         )}
       </div>
       {iconError && (
-        <p className="border-b border-white/[0.06] px-4 py-2 text-xs text-red-300">
+        <p role="alert" className="border-b border-white/[0.06] px-4 py-2 text-xs text-red-300">
           {iconError}
         </p>
       )}

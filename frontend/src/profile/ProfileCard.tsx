@@ -90,7 +90,7 @@ function OpenProfile() {
         </div>
       )}
 
-      {!loading && error && <p className="py-6 text-sm text-red-300">{error}</p>}
+      {!loading && error && <p role="alert" className="py-6 text-sm text-red-300">{error}</p>}
 
       {!loading && profile && (
         <div className="space-y-5">
@@ -151,7 +151,7 @@ function OpenProfile() {
                 {profile.mutual_guilds.map((guild) => (
                   <span
                     key={guild.id}
-                    className="rounded-lg border border-white/[0.07] bg-white/[0.04] px-2 py-1 text-xs text-ink-200"
+                    className="max-w-full rounded-lg border border-white/[0.07] bg-white/[0.04] px-2 py-1 text-xs text-ink-200"
                   >
                     {guild.name}
                   </span>
@@ -160,7 +160,7 @@ function OpenProfile() {
             </div>
           )}
 
-          {actionError && <p className="text-xs text-red-300">{actionError}</p>}
+          {actionError && <p role="alert" className="text-xs text-red-300">{actionError}</p>}
 
           {profile.friend_state !== FriendState.SELF && (
             <div className="flex flex-wrap gap-2">
