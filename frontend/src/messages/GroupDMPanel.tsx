@@ -205,7 +205,10 @@ export default function GroupDMPanel({
               variant="secondary"
               full
               icon={<FiEdit2 size={13} />}
-              onClick={() => setRenaming(true)}
+              onClick={() => {
+                setName(channel?.name ?? "");
+                setRenaming(true);
+              }}
             >
               Rename group
             </Button>

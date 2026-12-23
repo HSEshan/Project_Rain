@@ -24,6 +24,10 @@ interface GroupDMStore {
   reset: () => void;
 }
 
+/** Groups that changed while their roster was being read: that answer may be too old. */
+const changed = new Set<string>();
+let session = 0;
+
 export const useGroupDMStore = create<GroupDMStore>((set, get) => ({
   members: {},
   loading: {},
@@ -35,13 +39,20 @@ export const useGroupDMStore = create<GroupDMStore>((set, get) => ({
 
   fetchMembers: async (channelId) => {
     if (get().loading[channelId]) return;
+    const mine = session;
     set((state) => ({ loading: { ...state.loading, [channelId]: true } }));
     try {
-      get().setMembers(channelId, await getChannelMembers(channelId));
+      let members;
+      do {
+        changed.delete(channelId);
+        members = await getChannelMembers(channelId);
+        if (mine !== session) return;
+      } while (changed.has(channelId));
+      get().setMembers(channelId, members);
     } catch (error) {
       console.error("Failed to fetch group members", error);
     } finally {
-      set((state) => ({ loading: { ...state.loading, [channelId]: false } }));
+      if (mine === session) set((state) => ({ loading: { ...state.loading, [channelId]: false } }));
     }
   },
 
@@ -52,8 +63,17 @@ export const useGroupDMStore = create<GroupDMStore>((set, get) => ({
       return { members };
     }),
 
-  reset: () => set({ members: {}, loading: {} }),
+  reset: () => {
+    session++;
+    changed.clear();
+    set({ members: {}, loading: {} });
+  },
 }));
+
+function refetch(channelId: string) {
+  if (useGroupDMStore.getState().loading[channelId]) changed.add(channelId);
+  else void useGroupDMStore.getState().fetchMembers(channelId);
+}
 
 /**
  * Someone joined, left or renamed a group we are in. The event carries the
@@ -68,14 +88,13 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
   if (!metadata.channel_id) return;
   // Only for groups already on screen. Fetching a roster nobody is looking at
   // would be a request per event for every group the user is in.
-  if (!useGroupDMStore.getState().members[metadata.channel_id]) return;
-  void useGroupDMStore.getState().fetchMembers(metadata.channel_id);
+  const { members, loading } = useGroupDMStore.getState();
+  if (!members[metadata.channel_id] && !loading[metadata.channel_id]) return;
+  refetch(metadata.channel_id);
 });
 
 // Roster changes that happened while the socket was down arrive as nothing at
 // all, so a reconnect has to re-read every roster being shown.
 onResync(() => {
-  Object.keys(useGroupDMStore.getState().members).forEach((channelId) => {
-    void useGroupDMStore.getState().fetchMembers(channelId);
-  });
+  Object.keys(useGroupDMStore.getState().members).forEach(refetch);
 });

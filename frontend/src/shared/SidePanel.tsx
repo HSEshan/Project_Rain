@@ -42,7 +42,11 @@ export default function SidePanel({
 
   useEffect(() => {
     if (!panelOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPanelOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      // A dialog on top goes first
+      if (e.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
+      setPanelOpen(false);
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [panelOpen, setPanelOpen]);

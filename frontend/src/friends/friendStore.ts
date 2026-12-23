@@ -22,12 +22,16 @@ export interface FriendRequest {
   created_at: string;
 }
 
+type LoadStatus = "loading" | "ready" | "error";
+
 export interface FriendStore {
   friends: User[];
   friendRequests: FriendRequest[]; // incoming
   outgoingRequests: FriendRequest[];
   /** Until `ready`, an empty friends list means "not known yet". */
-  friendsStatus: "loading" | "ready" | "error";
+  friendsStatus: LoadStatus;
+  incomingStatus: LoadStatus;
+  outgoingStatus: LoadStatus;
 
   setFriendRequests: (friendRequests: FriendRequest[]) => void;
   addFriendRequest: (friendRequest: FriendRequest) => void;
@@ -42,11 +46,17 @@ export interface FriendStore {
   reset: () => void;
 }
 
+let friendsRead = 0;
+let incomingRead = 0;
+let outgoingRead = 0;
+
 export const useFriendStore = create<FriendStore>((set, get) => ({
   friends: [],
   friendRequests: [],
   outgoingRequests: [],
   friendsStatus: "loading",
+  incomingStatus: "loading",
+  outgoingStatus: "loading",
 
   setFriendRequests: (friendRequests) => set({ friendRequests }),
   addFriendRequest: (friendRequest) =>
@@ -66,33 +76,60 @@ export const useFriendStore = create<FriendStore>((set, get) => ({
   setIsModalOpen: (isModalOpen) => set({ isModalOpen }),
 
   fetchFriends: async () => {
+    const read = ++friendsRead;
     try {
-      set({ friends: await getFriends(), friendsStatus: "ready" });
+      const friends = await getFriends();
+      if (read === friendsRead) set({ friends, friendsStatus: "ready" });
     } catch (error) {
+      if (read !== friendsRead) return;
       console.error("Failed to fetch friends:", error);
       if (get().friendsStatus !== "ready") set({ friendsStatus: "error" });
     }
   },
   fetchFriendRequests: async () => {
-    const friendRequests = await getUserFriendRequests();
-    set({ friendRequests: friendRequests.data });
+    const read = ++incomingRead;
+    try {
+      // A live addition or removal can race even the initial snapshot.
+      let before;
+      let friendRequests;
+      do {
+        before = get().friendRequests;
+        friendRequests = (await getUserFriendRequests()).data;
+        if (read !== incomingRead) return;
+      } while (before !== get().friendRequests);
+      set({ friendRequests, incomingStatus: "ready" });
+    } catch (error) {
+      if (read !== incomingRead) return;
+      console.error("Failed to fetch incoming friend requests:", error);
+      set({ incomingStatus: "error" });
+    }
   },
   fetchOutgoingRequests: async () => {
+    const read = ++outgoingRead;
     try {
-      set({ outgoingRequests: await getOutgoingFriendRequests() });
+      const outgoingRequests = await getOutgoingFriendRequests();
+      if (read === outgoingRead) set({ outgoingRequests, outgoingStatus: "ready" });
     } catch (error) {
+      if (read !== outgoingRead) return;
       console.error("Failed to fetch outgoing friend requests:", error);
+      set({ outgoingStatus: "error" });
     }
   },
 
-  reset: () =>
+  reset: () => {
+    friendsRead++;
+    incomingRead++;
+    outgoingRead++;
     set({
       friends: [],
       friendRequests: [],
       outgoingRequests: [],
       friendsStatus: "loading",
+      incomingStatus: "loading",
+      outgoingStatus: "loading",
       isModalOpen: false,
-    }),
+    });
+  },
 }));
 
 // A friend request arriving over the websocket should show up without a reload.

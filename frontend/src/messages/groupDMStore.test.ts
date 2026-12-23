@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
-it("refreshes only a cached group and combines overlapping requests", async () => {
+it("refreshes only a cached group, and reads once more for changes during a read", async () => {
   store().setMembers("a", []);
   store().setMembers("b", []);
   notify({ action: "group_dm_updated", channel_id: "a" });
@@ -24,7 +24,29 @@ it("refreshes only a cached group and combines overlapping requests", async () =
   await vi.waitFor(() => expect(store().getMembers("a")).toEqual(roster));
   expect(store().loading.a).toBe(false);
   expect(store().getMembers("b")).toEqual([]);
-  expect(getChannelMembers).toHaveBeenCalledExactlyOnceWith("a");
+  // The second change may be newer than what the first read returned
+  expect(getChannelMembers.mock.calls).toEqual([["a"], ["a"]]);
+});
+
+it("reads again when a change arrives during the first load", async () => {
+  let answer!: (members: unknown[]) => void;
+  getChannelMembers.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+  const load = store().fetchMembers("a");
+  for (let i = 0; i < 3; i++) notify({ action: "group_dm_updated", channel_id: "a" });
+  answer([]);
+  await load;
+  expect(store().getMembers("a")).toEqual(roster);
+  expect(getChannelMembers).toHaveBeenCalledTimes(2);
+});
+
+it("drops an answer that arrives after signing out", async () => {
+  let answer!: (members: unknown[]) => void;
+  getChannelMembers.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+  const load = store().fetchMembers("a");
+  store().reset();
+  answer(roster);
+  await load;
+  expect(store().members).toEqual({});
 });
 
 it("ignores missing ids, unseen groups and unrelated actions", () => {

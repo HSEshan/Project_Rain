@@ -195,6 +195,16 @@ export default function TourOverlay() {
     if (cardRef.current) setCardHeight(cardRef.current.offsetHeight);
   }, [step?.id, hole]);
 
+  const visible = active && !!hole;
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const previous = document.activeElement;
+    cardRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, [visible]);
+
   const handleEnd = useCallback(() => {
     setPanelOpen(false);
     end();
@@ -203,8 +213,27 @@ export default function TourOverlay() {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const card = cardRef.current;
+      if (card && e.key === "Tab") {
+        const buttons = card.querySelectorAll("button");
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (!card.contains(document.activeElement) || document.activeElement === card ||
+            document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+        return;
+      }
+      if (e.key === "Enter" && e.target instanceof HTMLButtonElement && card?.contains(e.target)) {
+        return;
+      }
       if (e.key === "Escape") handleEnd();
-      if (e.key === "ArrowRight" || e.key === "Enter") next();
+      if (e.key === "ArrowRight" || e.key === "Enter") {
+        e.preventDefault();
+        next();
+      }
       if (e.key === "ArrowLeft") back();
     };
     document.addEventListener("keydown", onKey);
@@ -220,7 +249,7 @@ export default function TourOverlay() {
     height: hole.height + HOLE_PADDING * 2,
   };
   const card = placeCard(padded, cardHeight, step.placement);
-  const shown = index - skipped.length + 1;
+  const shown = TOUR_STEPS.slice(0, index + 1).filter((item) => !skipped.includes(item.id)).length;
   const total = TOUR_STEP_COUNT - skipped.length;
   const isLast = index >= TOUR_STEPS.length - 1;
 
@@ -255,9 +284,12 @@ export default function TourOverlay() {
 
       <div
         ref={cardRef}
+        tabIndex={-1}
         // Travels with the spotlight rather than jumping, for the same reason
         className="absolute rounded-2xl border border-white/10 bg-ink-900 p-5 shadow-lift transition-[top,left,width,transform] duration-300 ease-out"
         style={{
+          maxHeight: `calc(100dvh - ${2 * GAP}px)`,
+          overflowY: "auto",
           top: card.top,
           left: card.left,
           width: Math.min(CARD_WIDTH, window.innerWidth - 2 * GAP),
@@ -287,7 +319,7 @@ export default function TourOverlay() {
             Skip tour
           </button>
           <div className="flex items-center gap-2">
-            {index > 0 && (
+            {shown > 1 && (
               <Button size="sm" variant="ghost" onClick={back}>
                 Back
               </Button>

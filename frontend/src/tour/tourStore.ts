@@ -54,15 +54,19 @@ export const useTourStore = create<TourStore>((set, get) => ({
   start: () => set({ active: true, index: 0, skipped: [] }),
 
   next: () => {
-    const { index } = get();
-    if (index >= TOUR_STEPS.length - 1) {
-      get().end();
-      return;
-    }
-    set({ index: index + 1 });
+    const { index, skipped } = get();
+    let next = index + 1;
+    while (next < TOUR_STEPS.length && skipped.includes(TOUR_STEPS[next].id)) next++;
+    if (next === TOUR_STEPS.length) get().end();
+    else set({ index: next });
   },
 
-  back: () => set((state) => ({ index: Math.max(0, state.index - 1) })),
+  back: () => {
+    const { index, skipped } = get();
+    let previous = index - 1;
+    while (previous >= 0 && skipped.includes(TOUR_STEPS[previous].id)) previous--;
+    if (previous >= 0) set({ index: previous });
+  },
 
   end: () => {
     markSeen();

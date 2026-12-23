@@ -89,3 +89,18 @@ it.each([false, true])("handles the list showing a committed POST before its res
   await act(async () => finish());
   expect(screen.queryAllByDisplayValue(/invite\/new$/)).toHaveLength(revoke ? 0 : 1);
 });
+
+it("clears copy feedback timers when the dialog closes", async () => {
+  list.mockResolvedValue([row]);
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn() } });
+  vi.useFakeTimers();
+  try {
+    await act(async () => showForm());
+    await act(async () => { fireEvent.click(screen.getByLabelText("Copy link")); });
+    act(() => open(null));
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

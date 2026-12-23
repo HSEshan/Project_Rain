@@ -33,12 +33,23 @@ export default function GuildInviteList({
   onAccepted,
   emptyState,
 }: GuildInviteListProps) {
-  const { invites, acceptInvite, declineInvite } = useGuildStore();
+  const { invites, invitesStatus, fetchInvites, acceptInvite, declineInvite } = useGuildStore();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  if (invites.length === 0) return <>{emptyState ?? null}</>;
+  if (invites.length === 0) {
+    if (invitesStatus === "loading") return <p role="status">Loading invitations...</p>;
+    if (invitesStatus === "error") {
+      return (
+        <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
+          Could not load invitations.
+          <Button size="sm" onClick={() => void fetchInvites()}>Try again</Button>
+        </div>
+      );
+    }
+    return <>{emptyState ?? null}</>;
+  }
 
   const respond = async (inviteId: string, accepted: boolean) => {
     const invite = invites.find((i) => i.invite_id === inviteId);

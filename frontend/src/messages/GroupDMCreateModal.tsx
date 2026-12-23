@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiCheck, FiUsers } from "react-icons/fi";
 import Modal from "../shared/Modal";
@@ -23,10 +23,11 @@ const MAX_MEMBERS = 10;
  */
 export default function GroupDMCreateModal() {
   const { groupCreateOpen, setGroupCreateOpen } = useUiStore();
-  const { friends, fetchFriends } = useFriendStore();
+  const { friends, friendsStatus, fetchFriends } = useFriendStore();
   const { addChannel, refreshChannel } = useChannelStore();
   const navigate = useNavigate();
 
+  const nameRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -37,6 +38,7 @@ export default function GroupDMCreateModal() {
   }, [groupCreateOpen, fetchFriends]);
 
   const close = () => {
+    setCreating(false);
     setSelected([]);
     setName("");
     setError("");
@@ -53,6 +55,7 @@ export default function GroupDMCreateModal() {
     );
 
   const create = async () => {
+    const input = nameRef.current;
     setCreating(true);
     setError("");
     try {
@@ -64,12 +67,14 @@ export default function GroupDMCreateModal() {
       // others) refetches the same thing and changes nothing here.
       addChannel(channel);
       await refreshChannel(channel.id);
+      if (nameRef.current !== input) return;
       close();
       navigate(`/dm/${channel.id}`);
     } catch (createError) {
+      if (nameRef.current !== input) return;
       setError(errorText(createError, "Could not create that group."));
     } finally {
-      setCreating(false);
+      if (nameRef.current === input) setCreating(false);
     }
   };
 
@@ -82,6 +87,7 @@ export default function GroupDMCreateModal() {
     >
       <div className="space-y-4">
         <Input
+          ref={nameRef}
           label="Group name (optional)"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -91,7 +97,11 @@ export default function GroupDMCreateModal() {
 
         {friends.length === 0 ? (
           <p className="rounded-xl border border-white/[0.06] px-4 py-6 text-center text-sm text-ink-400">
-            You need friends before you can start a group. Add someone first.
+            {friendsStatus === "error"
+              ? "Could not load friends. Reopen this dialog to try again."
+              : friendsStatus === "loading"
+              ? "Loading friends..."
+              : "You need friends before you can start a group. Add someone first."}
           </p>
         ) : (
           <div>
