@@ -1,12 +1,15 @@
-from typing import Optional
+from typing import Annotated, Optional
 
 from libs.db import DIRECT_CHANNEL_TYPES, MAX_GROUP_DM_MEMBERS, ChannelType
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+from src.utils.ids import Id
+
+MemberId = Annotated[Id, AfterValidator(str.lower)]
 
 
 class DMChannelCreate(BaseModel):
-    user_id: str
-    user_id2: str
+    user_id: MemberId
+    user_id2: MemberId
 
 
 class GuildChannelCreate(BaseModel):
@@ -36,7 +39,7 @@ class GroupDMCreate(BaseModel):
     own channel type, its own creation path and no member list to manage.
     """
 
-    user_ids: list[str] = Field(min_length=2, max_length=MAX_GROUP_DM_MEMBERS - 1)
+    user_ids: list[MemberId] = Field(min_length=2, max_length=MAX_GROUP_DM_MEMBERS - 1)
     name: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("user_ids")
@@ -48,7 +51,7 @@ class GroupDMCreate(BaseModel):
 
 
 class GroupDMMemberAdd(BaseModel):
-    user_id: str
+    user_id: MemberId
 
 
 class GroupDMUpdate(BaseModel):

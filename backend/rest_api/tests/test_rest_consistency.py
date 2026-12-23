@@ -98,7 +98,6 @@ def test_failed_flush_removes_new_image(avatar, side_effects, monkeypatch):
     run(scenario())
 
 
-@pytest.mark.xfail(strict=True, reason="Avatar notifications can arrive in reverse commit order")
 def test_avatar_event_after_concurrent_clear(side_effects, monkeypatch):
     async def scenario():
         async with world() as w:

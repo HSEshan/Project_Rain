@@ -123,7 +123,7 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
 def _normalise_mode(image: Image.Image) -> Image.Image:
     """RGB, or RGBA where there is transparency worth keeping."""
     has_alpha = image.mode in ("RGBA", "LA") or (
-        image.mode == "P" and "transparency" in image.info
+        image.mode in ("P", "RGB", "L") and "transparency" in image.info
     )
     target = "RGBA" if has_alpha else "RGB"
     return image if image.mode == target else image.convert(target)
