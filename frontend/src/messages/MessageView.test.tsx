@@ -12,11 +12,15 @@ vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "a", username: "Me" }) }),
 }));
 
+const remove = vi.fn();
+vi.mock("../shared/messageApiClient", () => ({ deleteMessage: (id: string) => remove(id) }));
+
 const fetchUsers = vi.fn();
 beforeEach(() => {
   socket.readyState = WebSocket.OPEN;
   socket.send.mockClear();
   fetchUsers.mockClear();
+  remove.mockReset();
   HTMLElement.prototype.scrollTo = vi.fn();
   useUserStore.setState({ fetchUsers });
   useMessageStore.setState({
@@ -128,6 +132,119 @@ it("keeps the picker open during IME Escape and closes it before cancelling an e
     expect(editor.isConnected).toBe(true);
     fireEvent.keyDown(editor, { key: "Escape" });
     expect(editor.isConnected).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+const message = (id: string, seq: number, sender_id = "other") => ({
+  id, sender_id, channel_id: "a", content: id,
+  created_at: "2026-01-01T00:00:00Z", seq, change_seq: seq,
+});
+
+it("leaves someone reading further up where they are when a message arrives", () => {
+  const history = [message("one", 1)];
+  useMessageStore.setState({ getChannelMessages: () => [...history] });
+  const view = render(<MessageView channelId="a" title="A" />);
+  const list = screen.getByText("one").closest<HTMLElement>(".overflow-y-auto")!;
+  Object.defineProperties(list, {
+    scrollHeight: { value: 2000, configurable: true },
+    clientHeight: { value: 500, configurable: true },
+  });
+  const scrolls = () => vi.mocked(HTMLElement.prototype.scrollTo).mock.calls.length;
+  const arrive = (next: ReturnType<typeof message>) => {
+    history.push(next);
+    view.rerender(<MessageView channelId="a" title="A" />);
+  };
+  expect(scrolls()).toBe(1);
+
+  const scrollTo = (top: number) => {
+    list.scrollTop = top;
+    fireEvent.scroll(list);
+  };
+  scrollTo(1500);
+  scrollTo(600);
+  arrive(message("two", 2));
+  expect(scrolls()).toBe(1);
+  // Your own message is one you want to see land
+  arrive(message("three", 3, "a"));
+  expect(scrolls()).toBe(2);
+
+  scrollTo(1500);
+  arrive(message("four", 4));
+  expect(scrolls()).toBe(3);
+  // On its way down to that one when the next lands: keep following
+  Object.defineProperty(list, "scrollHeight", { value: 2600, configurable: true });
+  scrollTo(1600);
+  arrive(message("five", 5));
+  expect(scrolls()).toBe(4);
+});
+
+it("stays at the newest message when the list gets shorter", () => {
+  let resized!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resized = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  try {
+    render(<MessageView channelId="a" title="A" />);
+    const list = screen.getByText("hello").closest<HTMLElement>(".overflow-y-auto")!;
+    Object.defineProperty(list, "scrollHeight", { value: 2000 });
+    resized();
+    expect(list.scrollTop).toBe(2000);
+    fireEvent.scroll(list);
+    list.scrollTop = 300;
+    fireEvent.scroll(list);
+    resized();
+    expect(list.scrollTop).toBe(300);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not animate the scroll for someone who asked for less motion", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+  try {
+    const history = [message("one", 1)];
+    useMessageStore.setState({ getChannelMessages: () => [...history] });
+    const view = render(<MessageView channelId="a" title="A" />);
+    history.push(message("two", 2));
+    view.rerender(<MessageView channelId="a" title="A" />);
+    expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
+      top: 0, behavior: undefined,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("sends one delete however often the button is pressed", () => {
+  remove.mockReturnValue(new Promise(() => {}));
+  render(<MessageView channelId="a" title="A" />);
+  fireEvent.click(screen.getByLabelText("Delete message"));
+  fireEvent.click(screen.getByText("Delete"));
+  fireEvent.click(screen.getByText("Delete"));
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it("moves focus to the composer when an edit is cancelled", () => {
+  render(<MessageView channelId="a" title="A" />);
+  fireEvent.click(screen.getByLabelText("Edit message"));
+  fireEvent.keyDown(screen.getByLabelText("Edit message"), { key: "Escape" });
+  expect(document.activeElement).toBe(screen.getByLabelText("Message A"));
+});
+
+it("returns focus to the emoji button when Escape closes the picker", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  try {
+    render(<MessageView channelId="a" title="A" />);
+    const button = screen.getByRole("button", { name: "Emoji" });
+    fireEvent.click(button);
+    const search = screen.getByLabelText("Search emoji");
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(document.activeElement).toBe(button);
   } finally {
     vi.unstubAllGlobals();
   }
