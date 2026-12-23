@@ -20,6 +20,7 @@ export interface GuildStore {
   guildsError: boolean;
   guildChannelIds: Record<string, string[]>;
   members: Record<string, GuildMember[]>; // guildId -> members
+  invitesStatus: "loading" | "ready" | "error";
   invites: GuildInvite[]; // guild invites waiting for this user
   setGuilds: (guilds: Guild[]) => void;
   setGuildChannels: (guildChannelIds: Record<string, string[]>) => void;
@@ -57,6 +58,10 @@ export interface GuildStore {
  * is asked again rather than undoing the change.
  */
 let guildsRevision = 0;
+let nextRead = 0;
+let appliedGuildRead = 0;
+let inviteRead = 0;
+const memberReads = new Map<string, number>();
 
 export const useGuildStore = create<GuildStore>((set, get) => ({
   guilds: [],
@@ -65,6 +70,7 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   guildChannelIds: {},
   members: {},
   invites: [],
+  invitesStatus: "loading",
   setGuildChannels: (guildChannelIds) => set({ guildChannelIds }),
   getGuildChannels: (guildId) => get().guildChannelIds[guildId] ?? [],
   getGuild: (guildId) => get().guilds.find((guild) => guild.id === guildId),
@@ -119,22 +125,35 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   settingsModalGuildId: null,
   setSettingsModalGuildId: (guildId) => set({ settingsModalGuildId: guildId }),
   fetchUserGuilds: async () => {
+    let read = 0;
     try {
       let revision: number;
       let guilds: Guild[];
       do {
+        read = ++nextRead;
         revision = guildsRevision;
         guilds = await getUserGuilds();
+        if (read < appliedGuildRead) return;
       } while (revision !== guildsRevision);
+      appliedGuildRead = read;
       set({ guilds, guildsLoaded: true, guildsError: false });
     } catch (error) {
+      if (read < appliedGuildRead) return;
       console.error("Failed to fetch guilds:", error);
       if (!get().guildsLoaded) set({ guildsError: true });
     }
   },
   fetchGuildMembers: async (guildId) => {
     try {
-      const members = await getGuildMembers(guildId);
+      const read = ++nextRead;
+      memberReads.set(guildId, read);
+      let before;
+      let members;
+      do {
+        before = get().members[guildId];
+        members = await getGuildMembers(guildId);
+        if (memberReads.get(guildId) !== read) return;
+      } while (before !== get().members[guildId]);
       set((state) => ({ members: { ...state.members, [guildId]: members } }));
     } catch (error) {
       console.error("Failed to fetch guild members:", error);
@@ -142,9 +161,19 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
   },
 
   fetchInvites: async () => {
+    const read = ++inviteRead;
     try {
-      set({ invites: await getMyGuildInvites() });
+      let before;
+      let invites;
+      do {
+        before = get().invites;
+        invites = await getMyGuildInvites();
+        if (read !== inviteRead) return;
+      } while (before !== get().invites);
+      set({ invites, invitesStatus: "ready" });
     } catch (error) {
+      if (read !== inviteRead) return;
+      set({ invitesStatus: "error" });
       console.error("Failed to fetch guild invites:", error);
     }
   },
@@ -168,20 +197,25 @@ export const useGuildStore = create<GuildStore>((set, get) => ({
     get().removeInvite(invite.invite_id);
   },
 
-  reset: () =>
+  reset: () => {
+    appliedGuildRead = ++nextRead;
+    inviteRead++;
+    memberReads.clear();
     set({
       guilds: [],
       guildsLoaded: false,
-  guildsError: false,
+      guildsError: false,
       guildChannelIds: {},
       members: {},
       invites: [],
+      invitesStatus: "loading",
       modalOpen: false,
       channelModalGuildId: null,
       inviteModalGuildId: null,
       inviteInboxOpen: false,
       settingsModalGuildId: null,
-    }),
+    });
+  },
 }));
 
 // Joining or leaving a guild arrives as a membership change carrying a guild id.

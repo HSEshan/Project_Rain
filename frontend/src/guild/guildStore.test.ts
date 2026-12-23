@@ -132,3 +132,54 @@ it("clears initial errors on recovery and retains loaded guilds on later failure
   await store().fetchUserGuilds();
   expect(store()).toMatchObject({ guildsError: false, guildsLoaded: true, guilds: [guild] });
 });
+
+it("keeps a newer guild list when the earlier load finishes last", async () => {
+  let finish!: () => void;
+  api.getUserGuilds.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve([]);
+  }));
+  const pending = store().fetchUserGuilds();
+  await store().fetchUserGuilds();
+  finish();
+  await pending;
+  expect(store().guilds).toEqual([guild]);
+});
+
+it("keeps a newer roster even if another guild also loads", async () => {
+  let finish!: () => void;
+  api.getGuildMembers.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve([]);
+  }));
+  const pending = store().fetchGuildMembers("g");
+  await Promise.all([store().fetchGuildMembers("g"), store().fetchGuildMembers("h")]);
+  finish();
+  await pending;
+  expect(store().members).toEqual({ g: [member], h: [member] });
+});
+
+it("a pending roster cannot undo a role edit or removal", async () => {
+  const peer = { ...member, user_id: "2" };
+  const admin = { ...member, role: GuildMemberRole.ADMIN };
+  useGuildStore.setState({ members: { g: [member, peer] } });
+  api.getGuildMembers.mockResolvedValueOnce([member, peer]).mockResolvedValue([admin]);
+  const pending = store().fetchGuildMembers("g");
+  store().setMember(admin);
+  store().removeMember("g", "2");
+  await pending;
+  expect(store().getMembers("g")).toEqual([admin]);
+});
+
+it("a pending inbox load cannot restore a declined invite or lose other offers", async () => {
+  api.getMyGuildInvites.mockResolvedValueOnce([invite, other]).mockResolvedValue([other]);
+  const pending = store().fetchInvites();
+  store().removeInvite("i");
+  await pending;
+  expect(store().invites).toEqual([other]);
+});
+
+it("ignores all guild reads still pending at reset", async () => {
+  const pending = [store().fetchUserGuilds(), store().fetchInvites(), store().fetchGuildMembers("g")];
+  store().reset();
+  await Promise.all(pending);
+  expect(store()).toMatchObject({ guildsLoaded: false, guilds: [], invites: [], members: {} });
+});

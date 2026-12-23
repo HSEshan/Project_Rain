@@ -23,6 +23,10 @@ export default function FriendsPage() {
     setIsModalOpen,
     friendsStatus,
     fetchFriends,
+    incomingStatus,
+    outgoingStatus,
+    fetchFriendRequests,
+    fetchOutgoingRequests,
   } = useFriendStore();
   const { getDMChannelWithUser } = useChannelStore();
   const { getUser: getUserFromStore } = useUserStore();
@@ -32,6 +36,8 @@ export default function FriendsPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab") as Tab | null;
   const tab: Tab = requested && TABS.includes(requested) ? requested : "all";
+  const requestStatus = tab === "incoming" ? incomingStatus : outgoingStatus;
+  const retry = tab === "incoming" ? fetchFriendRequests : fetchOutgoingRequests;
   const setTab = (next: Tab) =>
     setParams(next === "all" ? {} : { tab: next }, { replace: false });
 
@@ -157,9 +163,20 @@ export default function FriendsPage() {
               </ul>
             ))}
 
-          {tab === "incoming" && <FriendRequestList />}
+          {tab !== "all" && requestStatus === "loading" && (
+            <p role="status">Loading friend requests...</p>
+          )}
+          {tab !== "all" && requestStatus === "error" && (
+            <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
+              Could not load friend requests.
+              <Button size="sm" onClick={() => void retry()}>Try again</Button>
+            </div>
+          )}
+          {tab === "incoming" && (friendRequests.length > 0 || requestStatus === "ready") && (
+            <FriendRequestList />
+          )}
 
-          {tab === "sent" &&
+          {tab === "sent" && (outgoingRequests.length > 0 || requestStatus === "ready") &&
             (outgoingRequests.length === 0 ? (
               <EmptyState
                 icon={<FiUserPlus size={22} />}

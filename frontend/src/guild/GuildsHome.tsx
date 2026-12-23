@@ -14,6 +14,7 @@ export default function GuildsHome() {
     guilds,
     setModalOpen,
     invites,
+    invitesStatus,
     guildsLoaded,
     guildsError,
     fetchUserGuilds,
@@ -40,7 +41,7 @@ export default function GuildsHome() {
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-          {invites.length > 0 && (
+          {(invites.length > 0 || invitesStatus === "error") && (
             <div className="mb-8">
               <GuildInviteList />
             </div>
