@@ -35,9 +35,10 @@ def test_only_the_recipient_answers_a_friend_request(side_effects):
             a, b, c = [await w.user(n) for n in "abc"]
             request = await requested(w, a, b)
             for someone in (a, c):
-                with pytest.raises(NotFoundException):
+                # The same words as for a request that does not exist
+                with pytest.raises(NotFoundException, match="Friend request not found"):
                     await w.call(FriendshipService, "accept_friend_request", someone, request.id)
-                with pytest.raises(NotFoundException):
+                with pytest.raises(NotFoundException, match="Friend request not found"):
                     await w.call(FriendshipService, "reject_friend_request", someone.id, request.id)
             assert await w.scalars(select(Friendship.user_1_id)) == []
 
