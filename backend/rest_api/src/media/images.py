@@ -24,7 +24,7 @@ import io
 from dataclasses import dataclass
 from enum import Enum
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 from src.utils.exceptions import UnsupportedMediaTypeException
 
 # What Pillow is allowed to have decoded. Anything else, including formats
@@ -93,7 +93,7 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
             # Phones store "rotate me" as an EXIF tag rather than rotating the
             # pixels; applying it here is what stops portrait photos arriving
             # sideways once the EXIF has been stripped.
-            image = ImageOps.exif_transpose(image)
+            ImageOps.exif_transpose(image, in_place=True)
             image = _normalise_mode(image)
 
             if kind is ImageKind.ATTACHMENT:
@@ -112,9 +112,12 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
             return ProcessedImage(
                 data=out.getvalue(), width=image.width, height=image.height
             )
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
-        # OSError covers truncated and corrupt files, which Pillow reports late,
-        # while decoding pixels rather than while reading the header.
+    except (UnsupportedMediaTypeException, MemoryError):
+        raise
+    except Exception:
+        # Everything, because Pillow has no common error for a damaged file: it
+        # raises OSError, SyntaxError, ValueError, TypeError or struct.error
+        # depending on which byte is wrong, some only while decoding pixels.
         raise UnsupportedMediaTypeException(
             "That file is not an image we can read. Use PNG, JPEG, WebP or GIF"
         )

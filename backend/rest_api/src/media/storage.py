@@ -16,6 +16,7 @@ import os
 import tempfile
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Protocol
 
 import structlog
@@ -52,7 +53,10 @@ class LocalStorage:
         return path
 
     async def put(self, key: str, data: bytes, content_type: str) -> None:
-        await asyncio.to_thread(self._write, self._path(key), data)
+        def write():
+            self._write(self._path(key), data)
+
+        await asyncio.to_thread(write)
 
     @staticmethod
     def _write(path: Path, data: bytes) -> None:
@@ -70,7 +74,10 @@ class LocalStorage:
             raise
 
     async def delete(self, key: str) -> None:
-        await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+        def unlink():
+            self._path(key).unlink(missing_ok=True)
+
+        await asyncio.to_thread(unlink)
 
 
 class S3Storage:
@@ -93,31 +100,36 @@ class S3Storage:
         self.bucket = bucket
         self.region = region or None
         self._client = None
+        self._client_lock = Lock()
 
     def _s3(self):
-        if self._client is None:
-            # Imported here so the local backend never needs boto3 at import time
-            import boto3
+        with self._client_lock:
+            if self._client is None:
+                # Imported here so the local backend never needs boto3 at import time
+                import boto3
 
-            self._client = boto3.client("s3", region_name=self.region)
+                self._client = boto3.client("s3", region_name=self.region)
         return self._client
 
     async def put(self, key: str, data: bytes, content_type: str) -> None:
-        await asyncio.to_thread(
-            self._s3().put_object,
-            Bucket=self.bucket,
-            Key=self.KEY_PREFIX + key,
-            Body=data,
-            ContentType=content_type,
-            CacheControl=CACHE_CONTROL,
-        )
+        def write():
+            self._s3().put_object(
+                Bucket=self.bucket,
+                Key=self.KEY_PREFIX + key,
+                Body=data,
+                ContentType=content_type,
+                CacheControl=CACHE_CONTROL,
+            )
+
+        await asyncio.to_thread(write)
 
     async def delete(self, key: str) -> None:
         # Deleting a key that does not exist succeeds in S3, which is the
         # behaviour the local backend's missing_ok matches.
-        await asyncio.to_thread(
-            self._s3().delete_object, Bucket=self.bucket, Key=self.KEY_PREFIX + key
-        )
+        def remove():
+            self._s3().delete_object(Bucket=self.bucket, Key=self.KEY_PREFIX + key)
+
+        await asyncio.to_thread(remove)
 
 
 @lru_cache
