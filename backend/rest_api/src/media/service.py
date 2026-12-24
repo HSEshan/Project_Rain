@@ -8,6 +8,7 @@ message that will carry it (see `libs.db.models.attachment`).
 """
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
@@ -36,6 +37,12 @@ ORPHAN_AFTER = timedelta(hours=1)
 SWEEP_BATCH = 50
 
 _READ_CHUNK = 64 * 1024
+
+# One image at a time. A file of a few kilobytes may decode to 40 megapixels,
+# which takes up to 400 MB while it is converted: four at once would exhaust a
+# 2 GB server. A thread of its own rather than a semaphore, because a cancelled
+# request cannot stop a decode that has started, and the limit must still hold.
+_DECODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="image")
 
 
 async def read_upload(upload: UploadFile) -> bytes:
@@ -70,9 +77,29 @@ async def store_image(
     raw = await read_upload(upload)
     # Decoding and encoding is CPU work measured in tens of milliseconds for a
     # large photo; in the event loop it would stall every other request.
-    image = await asyncio.to_thread(process_image, raw, kind)
+    image = await asyncio.get_running_loop().run_in_executor(
+        _DECODER, process_image, raw, kind
+    )
     key = f"{prefix}/{generate_id()}.{image.extension}"
-    await get_storage().put(key, image.data, image.content_type)
+    # Cancelling the request cannot stop a worker already writing the file.
+    # Wait for it before deleting, or a late rename can recreate the object.
+    write = asyncio.create_task(get_storage().put(key, image.data, image.content_type))
+    try:
+        await asyncio.shield(write)
+    except asyncio.CancelledError:
+        async def cleanup():
+            await asyncio.gather(write, return_exceptions=True)
+            await delete_quietly([key])
+
+        pending = asyncio.create_task(cleanup())
+        while not pending.done():
+            try:
+                await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                # Another cancellation must not interrupt cleanup either.
+                continue
+        pending.result()
+        raise
     return key, image
 
 
