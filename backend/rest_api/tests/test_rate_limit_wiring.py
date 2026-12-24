@@ -57,6 +57,7 @@ EXPECTED = {
     ("POST", "/uploads/attachments"): {UPLOAD_IP.name, UPLOAD_USER.name},
     ("POST", "/friendship/friends/request"): {FRIEND_REQUEST_USER.name},
     ("POST", "/guilds/{guild_id}/invite"): {GUILD_INVITE_USER.name},
+    ("POST", "/guilds/{guild_id}/bans"): {GUILD_INVITE_USER.name},
     ("POST", "/channels/group"): {GROUP_DM_USER.name},
     ("POST", "/channels/{channel_id}/members"): {GROUP_DM_USER.name},
     ("POST", "/channels/{channel_id}/read"): {MARK_READ_USER.name},

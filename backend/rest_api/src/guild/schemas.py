@@ -66,6 +66,10 @@ class GuildMemberRoleUpdate(BaseModel):
     role: GuildMemberRole
 
 
+class GuildBanCreate(BaseModel):
+    username: str
+
+
 class GuildBanResponse(BaseModel):
     user_id: str
     username: str

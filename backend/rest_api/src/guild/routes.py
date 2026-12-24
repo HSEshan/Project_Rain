@@ -13,6 +13,7 @@ from src.core.rate_limit import (
 from src.demo.limits import not_for_the_demo
 from src.guild.invite_links import InviteLinkService, get_invite_link_service
 from src.guild.schemas import (
+    GuildBanCreate,
     GuildBanResponse,
     GuildCreate,
     GuildInviteResponse,
@@ -202,6 +203,22 @@ async def remove_guild_member(
 ):
     return await guild_service.remove_guild_member(
         user=user, member_id=member_id, guild_id=guild_id
+    )
+
+
+@router.post(
+    "/{guild_id}/bans",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(limit_user(GUILD_INVITE_USER))],
+)
+async def ban_by_username(
+    guild_id: PathId,
+    ban: GuildBanCreate,
+    user: user_dependency,
+    guild_service: GuildService = Depends(get_guild_service),
+):
+    await guild_service.remove_guild_member(
+        user=user, guild_id=guild_id, username=ban.username, ban=True
     )
 
 
