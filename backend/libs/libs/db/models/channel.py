@@ -5,7 +5,7 @@ from typing import Optional
 from libs.db.base import Base, generate_id, generate_timestamp
 from sqlalchemy import UUID, BigInteger, DateTime
 from sqlalchemy import Enum as SQLAlchemyEnum
-from sqlalchemy import ForeignKey, String, func, select
+from sqlalchemy import ForeignKey, Index, String, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -74,12 +74,20 @@ class Channel(Base):
 
 class ChannelMember(Base):
     __tablename__ = "channel_members"
+    __table_args__ = (
+        # One membership each. Also the index for "who is in this channel".
+        UniqueConstraint("channel_id", "user_id"),
+        # "Which channels am I in", answered from the index alone
+        Index(None, "user_id", "channel_id"),
+    )
 
     id: Mapped[str] = mapped_column(
         UUID, primary_key=True, default=generate_id
     )
-    channel_id: Mapped[str] = mapped_column(UUID, ForeignKey("channels.id"), index=True)
-    user_id: Mapped[str] = mapped_column(UUID, ForeignKey("users.id"), index=True)
+    channel_id: Mapped[str] = mapped_column(
+        UUID, ForeignKey("channels.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[str] = mapped_column(UUID, ForeignKey("users.id", ondelete="CASCADE"))
     # When they joined. Added for group DMs, where it gives "longest-standing
     # member" a meaning: that is who inherits the channel when the owner
     # leaves. A server default so the rows that predate this column get one.

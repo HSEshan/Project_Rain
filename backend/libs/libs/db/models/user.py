@@ -3,7 +3,7 @@ from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from libs.media import media_url
-from sqlalchemy import UUID, DateTime, String
+from sqlalchemy import UUID, CheckConstraint, DateTime, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 # How long a bio may be, in one place: the column length and the validator that
@@ -18,6 +18,10 @@ BIO_MAX_LENGTH = 190
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        # Stored lowercase, so the unique index below ignores case
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+    )
 
     id: Mapped[str] = mapped_column(
         UUID, primary_key=True, default=generate_id
@@ -47,3 +51,7 @@ class User(Base):
     def avatar_url(self) -> Optional[str]:
         """What response models read. The key stays server-side."""
         return media_url(self.avatar_key)
+
+
+# Names keep the case they were typed in, and are unique whatever it is
+Index("uq_users_username_lower", func.lower(User.username), unique=True)

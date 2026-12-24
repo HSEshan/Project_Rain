@@ -55,8 +55,7 @@ class UserCreate(BaseModel):
 
         `EmailStr` lowercases only the domain. Sign-in lowercases the whole
         address it is given, so `John@x.com` stored as typed could never sign
-        in by email. Accounts registered before this keep their stored case;
-        `AuthService.get_user_by_email` finds those case-insensitively.
+        in by email. The database refuses anything else.
         """
         email = email.lower()
         # The demo's accounts are known by it (`libs.demo`)

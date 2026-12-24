@@ -123,12 +123,12 @@ class World:
                 User(
                     id=user_id,
                     username=name,
-                    email=f"{name}@example.test",
+                    email=f"{name.lower()}@example.test",
                     password_hash="not-a-real-hash",
                 )
             )
             await db.commit()
-        return CurrentUser(id=user_id, name=name, email=f"{name}@example.test")
+        return CurrentUser(id=user_id, name=name, email=f"{name.lower()}@example.test")
 
     async def guild(self, owner: CurrentUser, name: str = "Guild") -> str:
         """A guild as `create_guild` makes one: owner with an ADMIN row, two

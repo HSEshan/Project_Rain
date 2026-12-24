@@ -104,12 +104,9 @@ async def _ensure_membership(db: AsyncSession, channel_id: str, user_id: str) ->
         select(ChannelMember.id).where(
             ChannelMember.channel_id == channel_id,
             ChannelMember.user_id == user_id,
-        ).order_by(ChannelMember.joined_at, ChannelMember.id)
+        )
     )
-    ids = existing.scalars().all()
-    if ids:
-        if len(ids) > 1:
-            await db.execute(delete(ChannelMember).where(ChannelMember.id.in_(ids[1:])))
+    if existing.scalar_one_or_none():
         return
     db.add(ChannelMember.joining(channel_id, user_id))
 

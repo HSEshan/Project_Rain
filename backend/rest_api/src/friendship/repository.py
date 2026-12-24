@@ -1,4 +1,5 @@
 from sqlalchemy import and_, func, or_, select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 from libs.db import FriendRequest, Friendship
@@ -50,7 +51,11 @@ class FriendshipRepository:
             to_user_id=to_user.id,
         )
         db.add(new_friend_request)
-        await db.flush()
+        try:
+            await db.flush()
+        except IntegrityError:
+            # They asked each other at the same moment, or a double click
+            raise AlreadyExistsException("A friend request is already pending") from None
         await db.refresh(new_friend_request)
         return new_friend_request
 

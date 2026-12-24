@@ -116,17 +116,6 @@ def test_a_username_is_taken_whatever_its_case(side_effects):
     run(scenario())
 
 
-def test_two_older_names_that_differ_in_case_stay_two_accounts(side_effects):
-    async def scenario():
-        async with world() as w:
-            for name in ("Eshan", "eshan"):
-                await w.user(name)
-            for name in ("Eshan", "eshan"):
-                assert (await w.call(AuthService, "get_user_by_username", name)).username == name
-
-    run(scenario())
-
-
 def test_a_username_has_a_longest_length():
     ok = dict(email="e@example.com", password="Passw0rd!")
     UserCreate(username="a" * USERNAME_MAX_LENGTH, **ok)

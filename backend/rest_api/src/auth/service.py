@@ -8,6 +8,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from libs.db import RefreshToken, User, generate_id, generate_timestamp
 from libs.sessions import is_revoked, mark_revoked
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.schemas import Token, UserCreate, UserResponse
 from src.auth.utils import (
@@ -64,58 +65,22 @@ class AuthService(BaseService):
         return user
 
     async def get_user_by_email(self, email: str) -> User | None:
-        """The account for an email address, ignoring case.
-
-        Addresses are stored lowercase from 2026-11-29 on, but older rows keep
-        the case they were registered with, and nothing has rewritten them. So
-        an exact match comes first, and only without one is the address
-        compared case-insensitively. If that finds more than one account (the
-        same address registered twice in different case before registration
-        normalised it), none is returned rather than picking one: neither of
-        those could sign in by email before this, and choosing would hand one
-        person's sign-in to the other's password check.
-        """
-        result = await self.db.execute(select(User).where(User.email == email))
-        user = result.scalar_one_or_none()
-        if user is not None:
-            return user
-
-        result = await self.db.execute(
-            select(User).where(func.lower(User.email) == email.lower()).limit(2)
-        )
-        matches = result.scalars().all()
-        if len(matches) == 1:
-            return matches[0]
-        if matches:
-            logger.warning("Email matches several accounts by case, refusing")
-        return None
-
-    async def email_taken(self, email: str) -> bool:
-        """Whether any account already has this address, in any case."""
-        result = await self.db.execute(
-            select(User.id).where(func.lower(User.email) == email.lower()).limit(1)
-        )
-        return result.first() is not None
+        """Ignoring case: every address is stored lowercase."""
+        result = await self.db.execute(select(User).where(User.email == email.lower()))
+        return result.scalar_one_or_none()
 
     async def get_user_by_username(self, username: str) -> User | None:
-        """Ignoring case, so nobody can pass for "Eshan" by registering "eshan".
-
-        The exact name first: accounts from before that rule may differ only in case.
-        """
+        """Ignoring case, so nobody can pass for "Eshan" by registering "eshan"."""
         result = await self.db.execute(
-            select(User)
-            .where(func.lower(User.username) == username.lower())
-            .order_by((User.username == username).desc())
-            .limit(1)
+            select(User).where(func.lower(User.username) == username.lower())
         )
         return result.scalar_one_or_none()
 
     async def register_user(self, user: UserCreate) -> UserResponse:
         async with self.db.begin():
-            if await self.email_taken(user.email):
+            if await self.get_user_by_email(user.email):
                 raise AlreadyExistsException("User with this email already exists")
-            user_exists = await self.get_user_by_username(user.username)
-            if user_exists:
+            if await self.get_user_by_username(user.username):
                 raise AlreadyExistsException("User with this username already exists")
 
             user = User(
@@ -124,7 +89,13 @@ class AuthService(BaseService):
                 password_hash=await get_password_hash(user.password),
             )
             self.db.add(user)
-            await self.db.flush()
+            try:
+                await self.db.flush()
+            except IntegrityError:
+                # Someone else took one of them since the checks above
+                raise AlreadyExistsException(
+                    "User with this email or username already exists"
+                ) from None
             await self.db.refresh(user)
         return UserResponse(id=str(user.id), username=user.username, email=user.email)
 
@@ -146,7 +117,7 @@ class AuthService(BaseService):
         """
         login_method = parse_login_method(form_data.username)
         if login_method == "email":
-            user_to_login = await self.get_user_by_email(form_data.username.lower())
+            user_to_login = await self.get_user_by_email(form_data.username)
         else:
             user_to_login = await self.get_user_by_username(form_data.username)
 
@@ -161,12 +132,6 @@ class AuthService(BaseService):
             raise UnauthorizedException("Incorrect email or password")
 
         return await self.issue_session(user_to_login)
-
-    async def delete_user(self, user_id: str):
-        user = await self.get_user_by_id(user_id)
-        await self.db.delete(user)
-        await self.db.commit()
-        return True
 
     # ------------------------------------------------------------------
     # Sessions (Phase 15)

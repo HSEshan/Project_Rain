@@ -5,8 +5,7 @@ but registration stored it as typed (`EmailStr` lowercases only the domain),
 so someone who registered as `John@x.com` could never sign in by email, and
 `John@` and `john@` could be registered as two accounts.
 
-Fixed without touching stored rows: new addresses are stored lowercase, and the
-lookup falls back to a case-insensitive match for rows registered before that.
+Addresses are stored lowercase, and the database refuses any other.
 """
 
 import pytest
@@ -14,6 +13,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from libs.db import User, generate_id
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from src.auth.schemas import UserCreate
 from src.auth.service import AuthService
 from src.utils.exceptions import AlreadyExistsException, UnauthorizedException
@@ -24,7 +24,7 @@ PASSWORD = "Str0ng!pass"
 
 
 async def stored(w, email, username):
-    """A row as an older registration left it: email exactly as typed."""
+    """A row written without registering, so nothing has lowercased its email."""
     async with w.session() as db:
         db.add(
             User(
@@ -60,10 +60,10 @@ def test_registration_still_rejects_a_bad_address():
 
 
 @pytest.mark.parametrize("typed", ["John@x.test", "john@x.test", "JOHN@X.TEST"])
-def test_an_older_mixed_case_account_signs_in_however_it_is_typed(typed):
+def test_signing_in_ignores_the_case_that_was_typed(typed):
     async def scenario():
         async with world() as w:
-            await stored(w, "John@x.test", "john")
+            await stored(w, "john@x.test", "john")
             assert await signs_in_as(w, typed)
 
     run(scenario())
@@ -82,7 +82,7 @@ def test_a_new_account_signs_in_with_the_case_it_registered_with():
 def test_the_wrong_password_is_still_refused():
     async def scenario():
         async with world() as w:
-            await stored(w, "John@x.test", "john")
+            await stored(w, "john@x.test", "john")
             with pytest.raises(UnauthorizedException):
                 await w.call(AuthService, "login_user", form("john@x.test", "Wr0ng!pass"))
 
@@ -92,7 +92,7 @@ def test_the_wrong_password_is_still_refused():
 def test_an_address_cannot_be_registered_again_in_another_case():
     async def scenario():
         async with world() as w:
-            await stored(w, "John@x.example.com", "john")
+            await stored(w, "john@x.example.com", "john")
             with pytest.raises(AlreadyExistsException):
                 await w.call(AuthService, "register_user", new_user("john@x.example.com"))
             with pytest.raises(AlreadyExistsException):
@@ -102,33 +102,10 @@ def test_an_address_cannot_be_registered_again_in_another_case():
     run(scenario())
 
 
-def test_existing_case_duplicates_keep_the_exact_match():
-    """Two accounts that differ only by case, from before normalisation.
-
-    The lowercase one has always been able to sign in and still can. The other
-    could not before and still cannot: picking one of two accounts for the same
-    address would check one person's password against the other's account.
-    """
-
+def test_the_database_refuses_a_mixed_case_address():
     async def scenario():
         async with world() as w:
-            await stored(w, "john@x.test", "lower")
-            await stored(w, "John@x.test", "upper")
-            token = await signs_in_as(w, "JOHN@x.test")
-            assert token
-            async with w.session() as db:
-                found = await AuthService(db).get_user_by_email("john@x.test")
-            assert found.username == "lower"
-
-    run(scenario())
-
-
-def test_ambiguous_case_duplicates_sign_in_as_nobody():
-    async def scenario():
-        async with world() as w:
-            await stored(w, "John@x.test", "one")
-            await stored(w, "JOHN@x.test", "two")
-            with pytest.raises(UnauthorizedException):
-                await w.call(AuthService, "login_user", form("john@x.test"))
+            with pytest.raises(IntegrityError):
+                await stored(w, "John@x.test", "john")
 
     run(scenario())

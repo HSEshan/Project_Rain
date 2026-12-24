@@ -10,9 +10,6 @@ SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = settings.ALGORITHM
 
 ACCESS_COOKIE_NAME = access_cookie_name(settings.ENVIRONMENT)
-# Written by the page itself until 2026-12. Read for one more release, for tabs
-# loaded before rest_api set the cookie above.
-OLD_ACCESS_COOKIE_NAME = "token"
 
 logger = structlog.get_logger()
 
@@ -46,9 +43,7 @@ def access_token_from(websocket: WebSocket) -> str:
             code=status.WS_1008_POLICY_VIOLATION, reason="Origin not allowed"
         )
 
-    token = _first_cookie(websocket, ACCESS_COOKIE_NAME) or _first_cookie(
-        websocket, OLD_ACCESS_COOKIE_NAME
-    )
+    token = _first_cookie(websocket, ACCESS_COOKIE_NAME)
     if not token:
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION, reason="Not signed in"

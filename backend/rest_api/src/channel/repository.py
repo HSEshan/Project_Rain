@@ -36,17 +36,13 @@ class ChannelRepository:
     async def delete_channels(db: AsyncSession, channel_ids: list[str]) -> None:
         """Drop channels and everything that points at them.
 
-        Order matters: `messages` and `channel_members` both have a foreign key
-        to `channels` with no cascade, so they go first. Attachments need
-        nothing here: their foreign key sets null, and the media sweep collects
-        them like any other unclaimed upload.
+        Memberships go by cascade. Messages do not, on purpose, so they go
+        first. Attachments need nothing here: their foreign key sets null, and
+        the media sweep collects them like any other unclaimed upload.
         """
         if not channel_ids:
             return
         await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))
-        await db.execute(
-            delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids))
-        )
         await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
 
     @staticmethod

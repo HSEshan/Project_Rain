@@ -20,7 +20,7 @@ import jwt  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from src.api import router as router_module  # noqa: E402
 from src.api.router import router  # noqa: E402
-from src.auth.service import ACCESS_COOKIE_NAME, OLD_ACCESS_COOKIE_NAME  # noqa: E402
+from src.auth.service import ACCESS_COOKIE_NAME  # noqa: E402
 from src.core.config import Settings, settings  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
 
@@ -154,18 +154,9 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
     async def test_a_token_in_the_url_is_not_read(self):
         await self.assert_refused(origin=OURS, query=f"token={token('alice')}")
 
-    async def test_a_tab_loaded_before_the_httponly_cookie_still_connects(self):
-        await self.assert_accepted(
-            origin=OURS, cookie=token("alice"), name=OLD_ACCESS_COOKIE_NAME
-        )
-
-    async def test_the_old_cookie_never_wins_over_the_new_one(self):
-        # A sibling subdomain can plant the old name, not the new one
-        await self.assert_accepted(
-            origin=OURS,
-            name=OLD_ACCESS_COOKIE_NAME,
-            cookie=f"{token('mallory')}; {ACCESS_COOKIE_NAME}={token('alice')}",
-        )
+    async def test_the_cookie_pages_used_to_write_is_not_read(self):
+        # A sibling subdomain can plant that name, not the `__Host-` one
+        await self.assert_refused(origin=OURS, cookie=token("alice"), name="token")
 
     def test_the_default_allows_production(self):
         # An env file without the line must not refuse every browser

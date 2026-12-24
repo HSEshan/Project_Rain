@@ -23,7 +23,7 @@ def cheap_passwords(monkeypatch):
 
 
 @pytest.mark.parametrize("change", [
-    "dm_membership", "guild", "replacement", "channel", "wrong_type", "request", "membership", "dm",
+    "guild", "replacement", "channel", "wrong_type", "request", "dm",
     "rename", "transfer", "delete_guild", "delete_channel", "ban", "kick",
     "accept", "decline", "group", "leave_group",
 ])
@@ -69,10 +69,6 @@ def test_reset(change, side_effects):
                                        description="visitor"))
                 elif change == "request":
                     db.add(FriendRequest(from_user_id=requester.id, to_user_id=demo.id))
-                elif change == "dm_membership":
-                    db.add(ChannelMember.joining(next(iter(dm_ids)), demo.id))
-                elif change == "membership":
-                    db.add(ChannelMember.joining(channel.id, demo.id))
                 elif change in ("accept", "decline"):
                     await db.delete(request)
                 elif change in ("rename", "transfer"):
