@@ -16,10 +16,20 @@ import sys
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
 CHANNEL = ctx["channel_id"]
 
 FAILED = False
+
+
+def connect(token: str, **options):
+    """As a browser does: our Origin, and the access token in its cookie."""
+    return websockets.connect(
+        GATEWAY,
+        origin="http://localhost:8080",
+        additional_headers={"Cookie": f"rain_access={token}"},
+        **options,
+    )
 
 
 def report(name: str, ok: bool, detail=None) -> None:
@@ -45,12 +55,11 @@ async def expect(socket, text: str):
 
 
 async def main() -> int:
-    sender_url = GATEWAY + ctx["sender"]["token"]
-    receiver_url = GATEWAY + ctx["receiver"]["token"]
+    sender_token, receiver_token = ctx["sender"]["token"], ctx["receiver"]["token"]
 
-    async with websockets.connect(sender_url) as sender:
-        async with websockets.connect(receiver_url) as tab_one:
-            tab_two = await websockets.connect(receiver_url)
+    async with connect(sender_token) as sender:
+        async with connect(receiver_token) as tab_one:
+            tab_two = await connect(receiver_token)
             await asyncio.sleep(1)  # both sockets registered before the send
 
             both_text = ctx["text"] + " both"

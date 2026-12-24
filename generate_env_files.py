@@ -154,9 +154,6 @@ def write_frontend_env(path: str = "frontend/.env") -> None:
             f"""# Public links shown on the landing page. Safe to expose: Vite inlines
 # every VITE_* value into the client bundle.
 VITE_GIT_REPO_URL={repo_url}
-# Swagger UI. rest_api runs with root_path=/api, so its /docs is reachable at
-# /api/docs through Caddy. Requires DOCS=true in the rest_api env.
-VITE_API_DOCS_PATH=/api/docs
 """
         )
     print(f"wrote {path}")
@@ -191,7 +188,7 @@ LOG_FORMAT=json"""
 SECRET_KEY={secret_key}
 ALGORITHM=HS256
 BCRYPT_ROUNDS=12
-DOCS=true
+DOCS=false
 DEMO_ENABLED=true
 REDIS_HOST=redis
 REDIS_PORT=6379

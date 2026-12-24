@@ -34,7 +34,7 @@ export default function LoginForm() {
     )
       .then((res: AxiosResponse) => {
         if (res.status === 200) {
-          login(res.data.access_token);
+          login(res.data);
           // Back should not land on a sign-in form while signed in
           navigate(takeInvitePath() ?? "/home", { replace: true });
         }

@@ -1,7 +1,8 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeWebSocket, fakeJwt } from "../test/fakeWebSocket";
+import { FakeWebSocket, fakeSession } from "../test/fakeWebSocket";
+import type { SessionUser } from "../auth/sessionStore";
 import { getChanges as realGetChanges } from "../shared/messageApiClient";
 import { useMessageStore } from "../shared/messageStore";
 import { useWebSocket, WebSocketProvider } from "./WebsocketProvider";
@@ -12,10 +13,9 @@ vi.mock("../shared/messageApiClient", async (importOriginal) => ({
   getChanges: vi.fn(),
 }));
 
-// The access cookie is a real one (`setSession`): the browser sends it with the
-// upgrade, and `FakeWebSocket.token` records it as each socket opens.
-// `tokenNeedsRefresh` stays real too, so the tokens below are JWTs with real
-// `exp` claims against the faked clock.
+// The session cookie is a real one (`setSession`), and `FakeWebSocket.user`
+// records whose it was as each socket opens. `sessionNeedsRefresh` stays real
+// too, against the faked clock.
 const mocks = vi.hoisted(() => ({
   refreshSession: vi.fn(),
   sessionIsOver: vi.fn(),
@@ -64,15 +64,17 @@ const tree = () => (
   </WebSocketProvider>
 );
 
-/** The `token` cookie, as a sign-in or renewal leaves it. */
-function setSession(token: string | null) {
-  document.cookie = token ? `token=${token}; path=/` : "token=; path=/; max-age=0";
+/** The session cookie, as a sign-in or renewal leaves it. */
+function setSession(session: SessionUser | null) {
+  document.cookie = session
+    ? `rain_user=${encodeURIComponent(JSON.stringify(session))}; path=/`
+    : "rain_user=; path=/; max-age=0";
 }
 
 /** A renewal that succeeds: like the real one, it stores the cookie first. */
-const renewTo = (token: string) => async () => {
-  setSession(token);
-  return token;
+const renewTo = (session: SessionUser) => async () => {
+  setSession(session);
+  return session;
 };
 
 function mount() {
@@ -126,8 +128,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-let T0: string;
-let T1: string;
+let T0: SessionUser;
+let T1: SessionUser;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -140,8 +142,8 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 
-  T0 = fakeJwt("first", 3600);
-  T1 = fakeJwt("renewed", 3600);
+  T0 = fakeSession("first", 3600);
+  T1 = fakeSession("renewed", 3600);
   setSession(T0);
   ctx = null;
 
@@ -168,7 +170,7 @@ describe("WebSocketProvider: connecting and backoff", () => {
     mount();
     expect(FakeWebSocket.instances).toHaveLength(1);
     expect(FakeWebSocket.last().url).toBe(`ws://${window.location.host}/ws`);
-    expect(FakeWebSocket.last().token).toBe(T0);
+    expect(FakeWebSocket.last().user).toBe(T0.id);
   });
 
   it("does not resync on the first connection", async () => {
@@ -278,7 +280,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
     expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
     expect(mocks.refreshSession).toHaveBeenCalledWith({ force: true });
     expect(FakeWebSocket.instances).toHaveLength(2);
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 
   it("renews only once per outage: a second 1008 backs off instead", async () => {
@@ -341,7 +343,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
   // renewal settled, without asking whether `disconnect()` or an unmount had
   // cleared it meanwhile, so a socket was opened for a provider told to stop.
   it("does not reconnect when disconnect() is called during the renewal", async () => {
-    const renewal = deferred<string | null>();
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     mount();
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
@@ -355,7 +357,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
   });
 
   it("does not reconnect when unmounted during the renewal", async () => {
-    const renewal = deferred<string | null>();
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     const view = mount();
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
@@ -369,7 +371,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
   });
 
   it("disconnect() then reconnect() during the renewal opens exactly one socket", async () => {
-    const renewal = deferred<string | null>();
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     mount();
     await fire(() => FakeWebSocket.last().serverClose(WS_POLICY_VIOLATION));
@@ -398,11 +400,11 @@ describe("WebSocketProvider: which token a reconnect uses", () => {
 
     await fire(() => first.serverClose(WS_ABNORMAL));
     await delayUntilNextSocket();
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 
   it("renews first when the page-load token has expired by the time it reconnects", async () => {
-    T0 = fakeJwt("first", 600);
+    T0 = fakeSession("first", 600);
     setSession(T0);
     mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
@@ -415,7 +417,7 @@ describe("WebSocketProvider: which token a reconnect uses", () => {
 
     expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
     expect(mocks.refreshSession).toHaveBeenCalledWith();
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 });
 
@@ -424,8 +426,8 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     ["an expired", -60],
     ["a nearly expired (inside the 120 s window)", 60],
   ])("%s token is renewed, unforced, before any socket opens", async (_, expiresIn) => {
-    setSession(fakeJwt("stale", expiresIn));
-    const renewal = deferred<string | null>();
+    setSession(fakeSession("stale", expiresIn));
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     mount();
 
@@ -437,7 +439,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 
   it("a missing cookie is renewed too", async () => {
@@ -445,17 +447,17 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     mocks.refreshSession.mockImplementation(renewTo(T1));
     mount();
     await flush();
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 
   it("a fresh token connects without asking", () => {
     mount();
     expect(mocks.refreshSession).not.toHaveBeenCalled();
-    expect(FakeWebSocket.last().token).toBe(T0);
+    expect(FakeWebSocket.last().user).toBe(T0.id);
   });
 
   it("a refused renewal ends the session and never opens a socket", async () => {
-    setSession(fakeJwt("stale", -60));
+    setSession(fakeSession("stale", -60));
     mocks.refreshSession.mockResolvedValue(null);
     mocks.sessionIsOver.mockReturnValue(true);
     mount();
@@ -468,7 +470,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
   });
 
   it("a renewal lost to an outage backs off and tries the renewal again", async () => {
-    setSession(fakeJwt("stale", -60));
+    setSession(fakeSession("stale", -60));
     mocks.refreshSession.mockResolvedValueOnce(null).mockImplementationOnce(renewTo(T1));
     mocks.sessionIsOver.mockReturnValue(false);
     mount();
@@ -479,13 +481,13 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     await advance(500);
     await flush();
     expect(mocks.refreshSession).toHaveBeenCalledTimes(2);
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 
   it("connects once after a renewal even if the new token looks stale here", async () => {
     // A browser clock that runs fast: renewing again would never end
-    setSession(fakeJwt("stale", -60));
-    mocks.refreshSession.mockImplementation(renewTo(fakeJwt("renewed", 30)));
+    setSession(fakeSession("stale", -60));
+    mocks.refreshSession.mockImplementation(renewTo(fakeSession("renewed", 30)));
     mount();
     await flush();
     expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
@@ -493,7 +495,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
   });
 
   it("a renewal that rejects does not wedge future connects", async () => {
-    setSession(fakeJwt("stale", -60));
+    setSession(fakeSession("stale", -60));
     mocks.refreshSession
       .mockRejectedValueOnce(new Error("boom"))
       .mockImplementationOnce(renewTo(T1));
@@ -501,12 +503,12 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     await flush();
     await advance(500);
     await flush();
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 
   it("disconnect() during the renewal stops: no socket when it lands", async () => {
-    setSession(fakeJwt("stale", -60));
-    const renewal = deferred<string | null>();
+    setSession(fakeSession("stale", -60));
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     mount();
     await fire(() => ctx!.disconnect());
@@ -519,8 +521,8 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
   });
 
   it("unmount during the renewal stops: no socket when it lands", async () => {
-    setSession(fakeJwt("stale", -60));
-    const renewal = deferred<string | null>();
+    setSession(fakeSession("stale", -60));
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     const view = mount();
     view.unmount();
@@ -532,8 +534,8 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
   });
 
   it("a connect during the renewal starts no second renewal or socket", async () => {
-    setSession(fakeJwt("stale", -60));
-    const renewal = deferred<string | null>();
+    setSession(fakeSession("stale", -60));
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     mount();
 
@@ -549,8 +551,8 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
   });
 
   it("survives StrictMode's double mount during the renewal", async () => {
-    setSession(fakeJwt("stale", -60));
-    const renewal = deferred<string | null>();
+    setSession(fakeSession("stale", -60));
+    const renewal = deferred<SessionUser | null>();
     mocks.refreshSession.mockReturnValue(renewal.promise);
     render(<StrictMode>{tree()}</StrictMode>);
     expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
@@ -559,7 +561,7 @@ describe("WebSocketProvider: renewing a stale token before connecting", () => {
     renewal.resolve(T1);
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(FakeWebSocket.last().token).toBe(T1);
+    expect(FakeWebSocket.last().user).toBe(T1.id);
   });
 });
 
@@ -709,9 +711,17 @@ describe("WebSocketProvider: resuming", () => {
   }
   const cursor = () => useMessageStore.getState().cursor.c1;
 
-  it("sends its cursors only on a reconnect, and applies the answer", async () => {
+  it("sends its cursors on the first connection, without a resync", async () => {
+    mount();
+    const socket = FakeWebSocket.last();
+    await fire(() => socket.serverOpen());
+    await fire(() => socket.serverMessage({ event_type: "ready", snapshot: null }));
+    expect(socket.sent).toEqual([{ event_type: "resume", cursors: { c1: 7 } }]);
+    expect(mocks.emitResync).not.toHaveBeenCalled();
+  });
+
+  it("sends its cursors on a reconnect, and applies the answer", async () => {
     const socket = await comeBack();
-    expect(FakeWebSocket.instances[0].sent).toEqual([]);
     expect(socket.sent).toEqual([{ event_type: "resume", cursors: { c1: 7 } }]);
     await fire(() =>
       socket.serverMessage({ event_type: "resumed", channels: { c1: feed } })

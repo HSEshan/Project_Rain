@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from src.api.routes import master_router
-from src.core.config import settings
+from src.core.config import ENVIRONMENT, settings
 from src.core.utils import shutdown_event, startup_event
 from src.database.core import AsyncSessionLocal
 from src.jobs.runner import run_jobs
@@ -73,7 +73,9 @@ def create_app() -> FastAPI:
     # /docs, /redoc and /openapi.json routes during __init__, so assigning
     # app.docs_url = None afterwards left every one of them serving — DOCS=false
     # looked like it worked and disabled nothing.
-    docs = settings.DOCS
+    #
+    # Never in production, whatever DOCS says: a map of the API helps nobody there.
+    docs = settings.DOCS and settings.ENVIRONMENT is not ENVIRONMENT.PRODUCTION
     app = FastAPI(
         lifespan=lifespan,
         log_level="debug",

@@ -6,7 +6,7 @@ const PIPELINE = [
     step: "01",
     title: "Ingress",
     detail: "Caddy to ws_gateway",
-    body: "One socket per tab, authenticated by JWT on the query string.",
+    body: "One socket per tab, authenticated by an httpOnly cookie and an Origin check.",
   },
   {
     step: "02",

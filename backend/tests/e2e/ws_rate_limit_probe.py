@@ -12,10 +12,20 @@ import uuid
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
 sender, other = ctx["sender"], ctx["other"]
 CHANNEL = ctx["channel_id"]
 failures = 0
+
+
+def connect(token: str, **options):
+    """As a browser does: our Origin, and the access token in its cookie."""
+    return websockets.connect(
+        GATEWAY,
+        origin="http://localhost:8080",
+        additional_headers={"Cookie": f"rain_access={token}"},
+        **options,
+    )
 
 
 def report(name, ok, detail=""):
@@ -41,8 +51,8 @@ async def frames(socket, seconds):
 async def main() -> int:
     tag = uuid.uuid4().hex
     async with (
-        websockets.connect(GATEWAY + sender["token"]) as sender_ws,
-        websockets.connect(GATEWAY + other["token"]) as other_ws,
+        connect(sender["token"]) as sender_ws,
+        connect(other["token"]) as other_ws,
     ):
         await asyncio.sleep(1)
         for index in range(30):

@@ -34,7 +34,7 @@ import urllib.request
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
 REST = "http://rest_api:8000"
 LIVEKIT_HTTP = "http://livekit:7880"
 LIVEKIT_WS = "ws://livekit:7880"
@@ -44,6 +44,16 @@ bob = ctx["bob"]
 LK_KEY = ctx["livekit"]["key"]
 LK_SECRET = ctx["livekit"]["secret"]
 FAILURES = []
+
+
+def connect(token: str, **options):
+    """As a browser does: our Origin, and the access token in its cookie."""
+    return websockets.connect(
+        GATEWAY,
+        origin="http://localhost:8080",
+        additional_headers={"Cookie": f"rain_access={token}"},
+        **options,
+    )
 
 
 def jwt_hs256(claims: dict, secret: str) -> str:
@@ -241,7 +251,7 @@ async def main() -> int:
 
     # bob watches from outside the room: presence has to reach people who have
     # not joined, which is the whole reason it goes through our pipeline
-    async with websockets.connect(GATEWAY + bob["token"]) as bob_ws:
+    async with connect(bob["token"]) as bob_ws:
         received = []
 
         async def drain():

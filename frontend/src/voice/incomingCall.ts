@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { readUser } from "../auth/tokenStore";
+import { readSession } from "../auth/sessionStore";
 import { eventBus } from "../utils/EventBus";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import { useVoiceStore } from "./voiceStore";
@@ -76,7 +76,7 @@ eventBus.on(EventType.VOICE_STATE, (event: EventPayload) => {
     return;
   }
 
-  if (callerId === readUser()?.id) return;
+  if (callerId === readSession()?.id) return;
   const voice = useVoiceStore.getState();
   if (voice.activeChannelId === channelId) return;
   const roster = voice.rosters[channelId] ?? [];

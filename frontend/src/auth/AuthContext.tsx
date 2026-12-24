@@ -1,28 +1,26 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useState } from "react";
 import {
-  onTokenRefreshed,
+  onSessionRenewed,
   resetSessionExpiry,
 } from "../shared/session";
 import { postLogout } from "./apiClient";
-import { refreshSession, sessionIsOver, tokenNeedsRefresh } from "./refresh";
+import { refreshSession, sessionIsOver, sessionNeedsRefresh } from "./refresh";
 import {
+  claimTab,
   clearSession,
-  readToken,
-  readUser,
+  readSession,
   storeSession,
+  type SessionAnswer,
   type SessionUser,
-} from "./tokenStore";
-
-type User = SessionUser;
+} from "./sessionStore";
 
 interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (token: string) => void;
+  login: (answer: SessionAnswer) => void;
   logout: () => void;
-  getToken: () => string | null;
-  getCurrentUser: () => User | null;
+  getCurrentUser: () => SessionUser | null;
   initialize: () => void;
 }
 
@@ -31,8 +29,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
 
   useEffect(() => {
     initialize();
@@ -40,25 +37,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // A refresh from module scope (the axios interceptor, the websocket, the
   // renewal timer) has already written the cookies. This is how the React tree
-  // hears about it, so `getToken` does not keep handing out the token that was
-  // just replaced.
-  useEffect(() => onTokenRefreshed((next) => adopt(next)), []);
+  // hears about it, so the next renewal is timed from the new expiry.
+  useEffect(() => onSessionRenewed((next) => adopt(next)), []);
 
-  /** Take a token as the current session: cookies first, then state. */
-  const adopt = (next: string): User => {
-    const nextUser = storeSession(next);
-    setIsAuthenticated(true);
-    setToken(next);
-    setUser(nextUser);
-    return nextUser;
+  const adopt = (next: SessionUser | null) => {
+    claimTab(next?.id ?? null);
+    setIsAuthenticated(Boolean(next));
+    setUser(next);
   };
 
-  const login = (token: string) => {
+  const login = (answer: SessionAnswer) => {
     // A new session can expire again; the latch in `session.ts` is closed for
     // the life of the tab otherwise, and the second sign-in of the day would
     // never be told it had ended.
     resetSessionExpiry();
-    adopt(token);
+    adopt(storeSession(answer));
   };
 
   const logout = () => {
@@ -69,13 +62,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // path an expiry takes — the server answers 204 and nothing changes.
     void postLogout();
     clearSession();
-    setIsAuthenticated(false);
-    setToken(null);
-    setUser(null);
-  };
-
-  const getToken = () => {
-    return token;
+    adopt(null);
   };
 
   const getCurrentUser = () => {
@@ -97,9 +84,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
    * the user to the login screen before the refresh has answered.
    */
   const initialize = async () => {
-    const stored = readToken();
+    const stored = readSession();
 
-    if (tokenNeedsRefresh(stored)) {
+    if (sessionNeedsRefresh(stored)) {
       const renewed = await refreshSession();
       if (renewed) {
         resetSessionExpiry();
@@ -110,19 +97,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // cookie, stranding a refresh cookie that still works: nothing would
         // ever try it again. Left alone, the next load picks it back up.
         if (sessionIsOver()) clearSession();
-        setIsAuthenticated(false);
-        setToken(null);
-        setUser(null);
+        adopt(null);
       }
       setIsLoading(false);
       return;
     }
 
-    setIsAuthenticated(true);
-    setToken(stored);
-    // Rebuilt from the token rather than trusted from the cookie, so a missing
-    // or stale `user` cookie cannot leave the app authenticated as nobody.
-    setUser(readUser() ?? (stored ? storeSession(stored) : null));
+    adopt(stored);
     setIsLoading(false);
   };
 
@@ -131,7 +112,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     isLoading,
     login,
     logout,
-    getToken,
     getCurrentUser,
     initialize,
   };

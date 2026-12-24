@@ -1,3 +1,5 @@
+import { readSession, type SessionUser } from "../auth/sessionStore";
+
 /**
  * A WebSocket the test drives by hand.
  *
@@ -27,8 +29,8 @@ export class FakeWebSocket {
   }
 
   readonly url: string;
-  /** The access cookie the browser would have sent with the upgrade. */
-  readonly token: string | null;
+  /** Who the session cookies belonged to as this socket opened. */
+  readonly user: string | null;
   readyState: number = FakeWebSocket.CONNECTING;
   closeCalls = 0;
   /** What the client sent, parsed. */
@@ -41,7 +43,7 @@ export class FakeWebSocket {
 
   constructor(url: string) {
     this.url = url;
-    this.token = document.cookie.match(/(?:^|; )token=([^;]*)/)?.[1] ?? null;
+    this.user = readSession()?.id ?? null;
     FakeWebSocket.instances.push(this);
   }
 
@@ -72,21 +74,8 @@ export class FakeWebSocket {
   }
 }
 
-/**
- * An unsigned JWT with the claims `tokenStore.decodeToken` reads. Nothing in
- * the client verifies signatures, so this decodes like a real one.
- */
-export function fakeJwt(name: string, expiresInSeconds: number): string {
-  const encode = (value: object) =>
-    btoa(JSON.stringify(value))
-      .replace(/=+$/, "")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_");
-  const payload = {
-    sub: `${name}@example.test`,
-    id: name,
-    name,
-    exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
-  };
-  return `${encode({ alg: "HS256", typ: "JWT" })}.${encode(payload)}.sig`;
+/** A session as `sessionStore` remembers it. */
+export function fakeSession(name: string, expiresInSeconds: number): SessionUser {
+  const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
+  return { id: name, username: name, exp };
 }

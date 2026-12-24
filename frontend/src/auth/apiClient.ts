@@ -1,5 +1,6 @@
 import { type AxiosResponse } from "axios";
 import apiClient from "../utils/apiClientBase";
+import type { SessionAnswer } from "./sessionStore";
 
 /**
  * Both of these deliberately let the axios error through untouched.
@@ -19,12 +20,14 @@ import apiClient from "../utils/apiClientBase";
 export const postLogin = async (
   username: string,
   password: string
-): Promise<AxiosResponse> =>
-  apiClient.post(
+): Promise<AxiosResponse<SessionAnswer>> => {
+  await signedOut();
+  return apiClient.post(
     "/auth/login",
     new URLSearchParams({ username, password }),
     { headers: { "Content-Type": "application/x-www-form-urlencoded" } }
   );
+};
 
 export const postSignup = async (
   username: string,
@@ -39,13 +42,22 @@ export const postSignup = async (
  * Swallows everything. Sign-out is the one action a user must never be told
  * failed: the local half has already happened by the time this settles, the
  * server half is a revocation they cannot retry, and an error toast on the way
- * to the login screen would be pure noise. The refresh cookie is httpOnly, so
- * this request is the only way to reach it.
+ * to the login screen would be pure noise. The session cookies are httpOnly, so
+ * this request is the only way to clear them.
  */
-export const postLogout = async (): Promise<void> => {
-  try {
-    await apiClient.post("/auth/logout");
-  } catch {
+export const postLogout = (): Promise<void> => {
+  signingOut = apiClient.post("/auth/logout").then(
+    () => {},
     // Offline, or a session that was already over. Nothing to do either way.
-  }
+    () => {}
+  );
+  return signingOut;
 };
+
+let signingOut: Promise<void> = Promise.resolve();
+
+/**
+ * Wait for this before signing in. The answer to a sign-out clears the session
+ * cookies, so arriving after the next sign-in it would end that session.
+ */
+export const signedOut = (): Promise<void> => signingOut;

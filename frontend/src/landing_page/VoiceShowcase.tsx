@@ -3,7 +3,7 @@ import Reveal from "./Reveal";
 
 const POINTS = [
   "One upstream per person, however many are listening",
-  "Microphone and camera only, enforced in the join token, so even a modified client cannot share its screen",
+  "What each person may publish is fixed in their join token, so a modified client cannot send anything else",
   "Presence driven by signed webhooks, so a dropped connection clears itself",
   "TCP fallback for networks that block UDP",
 ];

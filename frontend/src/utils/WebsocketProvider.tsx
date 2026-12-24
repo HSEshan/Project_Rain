@@ -10,9 +10,9 @@ import React, {
 import {
   refreshSession,
   sessionIsOver,
-  tokenNeedsRefresh,
+  sessionNeedsRefresh,
 } from "../auth/refresh";
-import { readToken } from "../auth/tokenStore";
+import { readSession } from "../auth/sessionStore";
 import { eventBus } from "./EventBus";
 import { resumeChannels } from "../shared/messageStore";
 import { askToResume, resumeAnswered } from "../shared/resume";
@@ -122,10 +122,8 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   const connect = useCallback((justRenewed = false) => {
     if (isConnecting || wsRef.current || renewingRef.current) return;
 
-    // The browser sends the access cookie with the upgrade, so a token never
-    // appears in the URL, where a proxy would log it. `tokenStore` writes that
-    // cookie on every sign-in and renewal. It is read here only to see whether
-    // it needs renewing: the gateway refuses an expired token before `accept`,
+    // The browser sends the access cookie with the upgrade. The page cannot read
+    // it, but knows when it expires and renews it first: the gateway refuses an expired token before `accept`,
     // which the browser reports as 1006, not 1008, so the renewal in `onclose`
     // would never run and the tab would retry a dead token (review R2-H1).
     //
@@ -135,7 +133,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     // so it does not touch the once-per-outage forced renewal used by 1008.
     // Skipped straight after a renewal, or a browser clock that runs fast would
     // renew for ever.
-    if (!justRenewed && tokenNeedsRefresh(readToken())) {
+    if (!justRenewed && sessionNeedsRefresh(readSession())) {
       renewingRef.current = true;
       void refreshSession()
         // `refreshSession` catches its own request errors; this only guards
@@ -194,10 +192,12 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         needsResyncRef.current = false;
         console.log("🔁 Reconnected, resyncing stores");
         emitResync(snapshotApplied);
-        resumeChannels((cursors) =>
-          askToResume((frame) => newWs.send(frame), cursors)
-        );
       }
+      // On the first connection too: a page opened on a conversation may have
+      // loaded its messages before this socket could deliver the next one.
+      resumeChannels((cursors) =>
+        askToResume((frame) => newWs.send(frame), cursors)
+      );
     };
 
     newWs.onopen = () => {
@@ -271,7 +271,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       // but a *renewed* token might be accepted.
       //
       // `force`, because the gateway has just contradicted the only evidence
-      // the client had. `tokenNeedsRefresh` reads the token's own `exp`, and a
+      // the client had. `sessionNeedsRefresh` goes by the token's `exp`, and a
       // token can be refused while that still looks fine — clock skew between
       // the two services, a rotated `SECRET_KEY`, or env files that drifted
       // apart. Without forcing, the renewal returned the same refused token

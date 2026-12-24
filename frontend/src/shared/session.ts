@@ -1,3 +1,5 @@
+import type { SessionUser } from "../auth/sessionStore";
+
 /**
  * "This session is over, sign in again."
  *
@@ -16,7 +18,7 @@
  *
  * The same seam carries the opposite news. A refresh that *succeeds* happens
  * in module scope too, and `AuthContext` is the only thing that can tell React
- * about it, so `onTokenRefreshed` is the mirror of `onSessionExpired`.
+ * about it, so `onSessionRenewed` is the mirror of `onSessionExpired`.
  */
 
 type SessionExpiredHandler = () => void;
@@ -88,31 +90,31 @@ export function resetSessionExpiry(): void {
   expiring = false;
 }
 
-type TokenRefreshedHandler = (token: string) => void;
+type SessionRenewedHandler = (session: SessionUser) => void;
 
-let refreshHandler: TokenRefreshedHandler | null = null;
+let renewedHandler: SessionRenewedHandler | null = null;
 
 /**
  * Registered by `AuthContext`, called by `auth/refresh.ts`.
  *
  * The cookies are already written by the time this fires — this exists purely
- * so the React tree stops holding the previous token in state. Nothing here is
+ * so the React tree stops holding the previous expiry in state. Nothing here is
  * the source of truth, so a refresh that lands before the provider has
  * subscribed loses nothing but a re-render.
  */
-export function onTokenRefreshed(next: TokenRefreshedHandler): () => void {
-  refreshHandler = next;
+export function onSessionRenewed(next: SessionRenewedHandler): () => void {
+  renewedHandler = next;
   return () => {
-    if (refreshHandler === next) refreshHandler = null;
+    if (renewedHandler === next) renewedHandler = null;
   };
 }
 
-export function emitTokenRefreshed(token: string): void {
+export function emitSessionRenewed(session: SessionUser): void {
   // A renewed session is by definition not an expired one. Without this, a tab
   // that expired, was renewed, and later expires again would never announce
   // the second one: the latch below is what stops six failed requests logging
   // you out six times, and it has to be reopened by good news as well as by a
   // fresh sign-in.
   expiring = false;
-  refreshHandler?.(token);
+  renewedHandler?.(session);
 }

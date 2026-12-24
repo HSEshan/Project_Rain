@@ -5,7 +5,7 @@ import LoginForm from "./LoginForm";
 
 vi.mock("./AuthContext", () => ({ useAuth: () => ({ login: vi.fn() }) }));
 vi.mock("./apiClient", () => ({
-  postLogin: async () => ({ status: 200, data: { access_token: "t" } }),
+  postLogin: async () => ({ status: 200, data: {} }),
 }));
 
 function Home() {

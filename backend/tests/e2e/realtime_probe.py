@@ -19,7 +19,7 @@ import uuid
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
 REST = "http://rest_api:8000"
 
 alice = ctx["alice"]
@@ -29,6 +29,16 @@ bob = ctx["bob"]
 carol = ctx["carol"]
 dave = ctx["dave"]
 FAILURES = []
+
+
+def connect(token: str, **options):
+    """As a browser does: our Origin, and the access token in its cookie."""
+    return websockets.connect(
+        GATEWAY,
+        origin="http://localhost:8080",
+        additional_headers={"Cookie": f"rain_access={token}"},
+        **options,
+    )
 
 
 def call(method, path, body=None, token=None):
@@ -129,9 +139,9 @@ async def main() -> int:
     # That is the point: every check here is about a client that did not
     # reconnect.
     async with (
-        websockets.connect(GATEWAY + alice["token"]) as alice_ws,
-        websockets.connect(GATEWAY + bob["token"]) as bob_ws,
-        websockets.connect(GATEWAY + carol["token"]) as carol_ws,
+        connect(alice["token"]) as alice_ws,
+        connect(bob["token"]) as bob_ws,
+        connect(carol["token"]) as carol_ws,
     ):
         alice_client = Client(alice_ws)
         bob_client = Client(bob_ws)

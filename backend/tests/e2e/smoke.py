@@ -17,6 +17,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -313,13 +314,15 @@ print("== refresh tokens ==")
 # signing out actually revokes something.
 
 
-def session_call(path, cookie=None, form=None):
+def session_call(path, cookie=None, form=None, method="POST", origin=None):
     """A request that can carry and read cookies, which `call` cannot.
 
     Returns (status, parsed body, list of Set-Cookie header values).
     """
     data = urllib.parse.urlencode(form).encode() if form is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method="POST")
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if origin:
+        req.add_header("Origin", origin)
     if form is not None:
         req.add_header("Content-Type", "application/x-www-form-urlencoded")
     else:
@@ -402,6 +405,33 @@ check(
     cookie_value(login_cookie) not in json.dumps(body or {}),
     "the token the browser must keep private was also returned in the body",
 )
+
+access_cookie = next((c for c in set_cookies if c.startswith("rain_access=")), None)
+check(
+    "sign-in sets the access cookie, httponly too",
+    "httponly" in (access_cookie or "").lower(),
+    str(set_cookies),
+)
+check(
+    "the answer names the user and the expiry, which the page cannot read itself",
+    (body or {}).get("username") == s_user and (body or {}).get("expires_at", 0) > time.time(),
+    str(body),
+)
+nowhere = f"/guilds/{uuid.uuid4()}"
+as_browser = {"cookie": as_request_cookie(access_cookie)}
+check(
+    "the access cookie alone reads",
+    session_call("/channels/me", method="GET", **as_browser)[0] == 200,
+)
+for origin, expected in ((None, 403), ("https://evil.example", 403), ("http://localhost:8080", 404)):
+    status, answer, _ = session_call(nowhere, method="DELETE", origin=origin, **as_browser)
+    check(f"the access cookie from {origin} is answered {expected}", status == expected, f"{status} {answer}")
+status, answer, _ = session_call(
+    "/auth/login",
+    form={"username": f"{s_user}@example.com", "password": s_password},
+    origin="https://evil.example",
+)
+check("another site cannot sign a visitor in", status == 403, f"{status} {answer}")
 
 first_access = (body or {}).get("access_token")
 status, refreshed, set_cookies = session_call(
@@ -2053,6 +2083,14 @@ else:
         token=demo_token,
     )
     check("a demo visitor can promote the cast", status == 200, f"got {status}")
+    status, _ = call(
+        "POST", f"/friendship/friends/request?to_username={s_user}", token=demo_token
+    )
+    check("a demo visitor cannot befriend a real account", status == 403, f"got {status}")
+    status, _ = call(
+        "POST", f"/guilds/{guild['id']}/invite", {"username": s_user}, token=demo_token
+    )
+    check("a demo visitor cannot invite a real account", status == 403, f"got {status}")
     status, _ = call("DELETE", f"/guilds/{guild['id']}/members/{cast[1]}", token=demo_token)
     check("a demo visitor can remove the cast", status == 204, f"got {status}")
     status, _ = call("DELETE", f"/channels/{a_channel['id']}", token=demo_token)

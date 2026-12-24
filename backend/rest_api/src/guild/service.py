@@ -381,15 +381,15 @@ class GuildService(BaseService):
                 guild_name = (await self.get_guild_by_id(guild_id)).name
 
         for invite_id, recipient in invites:
-            event = events.guild_invite_removed(
-                invite_id=str(invite_id),
-                guild_id=guild_id,
-                guild_name=guild_name,
-                user_id=str(recipient),
+            await realtime_publisher.publish(
+                events.guild_invite_removed(
+                    invite_id=str(invite_id),
+                    guild_id=guild_id,
+                    guild_name=guild_name,
+                    user_id=str(recipient),
+                    canceled_by=str(user.id),
+                )
             )
-            event.text = f"The invitation to {guild_name} was canceled"
-            event.sender_id = str(user.id)
-            await realtime_publisher.publish(event)
         if target is None:
             return True
         await realtime_publisher.invalidate_user_channels(member_id)

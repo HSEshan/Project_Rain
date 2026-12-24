@@ -24,7 +24,7 @@ def connect(user: dict, origin: str | None = ORIGIN):
     return websockets.connect(
         GATEWAY,
         origin=origin,
-        additional_headers={"Cookie": f"token={user['token']}"},
+        additional_headers={"Cookie": f"rain_access={user['token']}"},
     )
 
 
@@ -118,9 +118,14 @@ async def main() -> int:
     hijack_refused = await refused("https://evil.example") and await refused(None)
     report("the cookie opens no socket for another site's page", hijack_refused)
 
-    # A tab loaded before the cookie was used. Goes with `?token=` (Phase 26 C1)
-    async with websockets.connect(f"{GATEWAY}?token={ctx['receiver']['token']}"):
-        report("a token in the query string still connects", True)
+    url_token_refused = False
+    try:
+        url = f"{GATEWAY}?token={ctx['receiver']['token']}"
+        async with websockets.connect(url, origin=ORIGIN):
+            pass
+    except websockets.InvalidStatus as e:
+        url_token_refused = e.response.status_code == 403
+    report("a token in the URL opens nothing", url_token_refused)
 
     snapshot_matches = await ready_matches_rest(ctx["receiver"])
 
@@ -173,7 +178,7 @@ async def main() -> int:
 
     resumes = await resume_matches_rest(ctx["receiver"], ctx["sender"])
 
-    ok = resumes and hijack_refused and snapshot_matches and delivered and persisted and same_id and numbered
+    ok = resumes and hijack_refused and url_token_refused and snapshot_matches and delivered and persisted and same_id and numbered
     return 0 if ok else 1
 
 

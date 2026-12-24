@@ -24,6 +24,7 @@ import asyncio
 import json
 import sys
 from datetime import timedelta
+from uuid import uuid4
 
 from redis.asyncio import Redis
 from sqlalchemy import delete, select
@@ -139,7 +140,11 @@ async def tokens(factory, count: int) -> None:
     out = []
     for r in rows:
         token = await create_access_token(
-            str(r.id), r.email, r.username, expires_delta=timedelta(minutes=55)
+            str(r.id),
+            r.email,
+            r.username,
+            expires_delta=timedelta(minutes=55),
+            session_id=str(uuid4()),
         )
         out.append({"id": str(r.id), "channel": str(r.channel_id), "token": token.access_token})
     json.dump(out, sys.stdout)

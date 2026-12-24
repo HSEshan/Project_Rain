@@ -26,7 +26,7 @@ def connect(token: str):
     return websockets.connect(
         "ws://ws_gateway:8000/",
         origin="http://localhost:8080",
-        additional_headers={"Cookie": f"token={token}"},
+        additional_headers={"Cookie": f"rain_access={token}"},
     )
 
 

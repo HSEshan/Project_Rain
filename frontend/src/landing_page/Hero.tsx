@@ -1,9 +1,9 @@
 import { lazy, Suspense } from "react";
-import { FiArrowDown, FiBookOpen, FiGithub, FiUserPlus } from "react-icons/fi";
+import { FiArrowDown, FiGithub, FiUserPlus } from "react-icons/fi";
 import { Button } from "../shared/Button";
 import DemoLoginButton from "../demo/DemoLoginButton";
 import { useDemoStatus } from "../demo/useDemoStatus";
-import { API_DOCS_URL, GIT_REPO_URL } from "../shared/links";
+import { GIT_REPO_URL } from "../shared/links";
 import ProductShot from "./ProductShot";
 import ServerStatus from "./ServerStatus";
 import TechStack from "./TechStack";
@@ -76,12 +76,8 @@ export default function Hero() {
           </p>
 
           <div className="mt-5 flex animate-fade-up flex-wrap items-center justify-center gap-1 delay-70">
-            {/* Both leave the app, so they are anchors rather than routes */}
             <Button href={GIT_REPO_URL} variant="ghost" size="sm" icon={<FiGithub />}>
               Source code
-            </Button>
-            <Button href={API_DOCS_URL} variant="ghost" size="sm" icon={<FiBookOpen />}>
-              API docs
             </Button>
             <a
               href="#architecture"

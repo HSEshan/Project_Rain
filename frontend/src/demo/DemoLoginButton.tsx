@@ -40,7 +40,7 @@ export default function DemoLoginButton({
       // The visitor may already be signed in as themselves in this tab; the
       // stores are per-account and would otherwise leak across the switch.
       resetAllStores();
-      login(session.access_token);
+      login(session);
       startTour();
       navigate("/home");
     } catch (err) {

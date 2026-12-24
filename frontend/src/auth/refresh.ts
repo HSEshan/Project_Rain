@@ -1,11 +1,14 @@
 import axios from "axios";
 import {
   hasSessionHint,
-  readToken,
-  secondsUntilExpiry,
+  readSession,
+  restartTab,
   storeSession,
-} from "./tokenStore";
-import { emitTokenRefreshed } from "../shared/session";
+  tabIsStale,
+  type SessionAnswer,
+  type SessionUser,
+} from "./sessionStore";
+import { emitSessionRenewed } from "../shared/session";
 
 /**
  * Renewing the access token, from anywhere, without renewing it twice.
@@ -31,10 +34,7 @@ import { emitTokenRefreshed } from "../shared/session";
  *
  * Requests go through plain `axios` rather than `apiClientBase`, deliberately.
  * That client's response interceptor calls *this* on a 401, and a refresh that
- * is itself refreshed on failure is an infinite loop. It also needs no
- * `Authorization` header: the credential is the httpOnly cookie the browser
- * attaches, and the whole reason this endpoint exists is that the access token
- * has expired.
+ * is itself refreshed on failure is an infinite loop.
  */
 
 const REFRESH_URL = "/api/auth/refresh";
@@ -49,21 +49,12 @@ const LOCK_NAME = "rain.session.refresh";
  */
 export const REFRESH_SKEW_SECONDS = 120;
 
-let inFlight: Promise<string | null> | null = null;
+let inFlight: Promise<SessionUser | null> | null = null;
 
-export function tokenNeedsRefresh(token: string | null): boolean {
-  return !token || secondsUntilExpiry(token) <= REFRESH_SKEW_SECONDS;
+export function sessionNeedsRefresh(session: SessionUser | null): boolean {
+  return !session || session.exp - Date.now() / 1000 <= REFRESH_SKEW_SECONDS;
 }
 
-/**
- * The current access token, renewed if it is close to expiry.
- *
- * Returns null when the session is genuinely over — no refresh cookie, an
- * expired one, or one the server refused. That is the caller's cue to end the
- * session, and the only thing that should end it: a failed request is not
- * evidence of an expired session any more, because the failure may simply mean
- * it was time to renew.
- */
 /**
  * After a renewal came back empty: was it refused, or just not available?
  *
@@ -75,9 +66,15 @@ export function tokenNeedsRefresh(token: string | null): boolean {
  */
 export const sessionIsOver = () => !hasSessionHint();
 
+/**
+ * The current session, renewed if its access token is close to expiry.
+ *
+ * Null when it was not renewed, whether refused or just not answered.
+ * `sessionIsOver` tells the caller which.
+ */
 export async function refreshSession(
   options: { force?: boolean } = {}
-): Promise<string | null> {
+): Promise<SessionUser | null> {
   // Nothing to renew, and nothing to ask. Without this every visitor to the
   // public landing page would send one refresh request and be answered 401,
   // because the cookie that would have said otherwise is unreadable by design.
@@ -101,38 +98,40 @@ async function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return navigator.locks.request(LOCK_NAME, fn) as Promise<T>;
 }
 
-async function renew(force: boolean): Promise<string | null> {
+async function renew(force: boolean): Promise<SessionUser | null> {
   // Re-read after taking the lock. Whoever held it before us has already
-  // written a new token to the shared cookie, so there is nothing to do —
+  // stored the new session in the shared cookies, so there is nothing to do —
   // this is the check that turns four tabs waking up together into one
   // request instead of four rotations.
   //
-  // `force` skips it, and the websocket is why. `tokenNeedsRefresh` judges a
-  // token by its own `exp`, which is the client's only evidence — and when the
+  // `force` skips it, and the websocket is why. `sessionNeedsRefresh` judges a
+  // token by its `exp`, which is the client's only evidence — and when the
   // gateway answers 1008 that evidence has just been contradicted by a server.
   // A token can be refused while still looking fresh here: the two services'
   // clocks disagree, `SECRET_KEY` was rotated, or the env files drifted apart.
   // Without this the socket renewed nothing, reconnected with the same refused
   // token, and stayed disconnected for the life of the tab.
-  const existing = readToken();
-  if (!force && existing && !tokenNeedsRefresh(existing)) return existing;
+  const existing = readSession();
+  if (!force && existing && !sessionNeedsRefresh(existing)) {
+    return tabIsStale(existing) ? restartTab() : existing;
+  }
 
   try {
-    const response = await axios.post(REFRESH_URL, null, {
+    const response = await axios.post<SessionAnswer>(REFRESH_URL, null, {
       headers: { "Content-Type": "application/json" },
     });
-    const token: string | undefined = response.data?.access_token;
-    if (!token) return null;
+    if (!response.data?.user_id) return null;
 
-    storeSession(token);
-    // The cookies are written first, so anything that reads them mid-render
+    const session = storeSession(response.data);
+    if (tabIsStale(session)) return restartTab();
+    // The cookie is written first, so anything that reads it mid-render
     // already sees the new session; this only tells React about it.
-    emitTokenRefreshed(token);
-    return token;
+    emitSessionRenewed(session);
+    return session;
   } catch {
     // 401 means the session is over and the server has already cleared the
     // refresh cookie. Anything else is an outage or a rate limit. Neither leaves
-    // us with a token, so both return null; `sessionIsOver` tells them apart.
+    // us with a session, so both return null; `sessionIsOver` tells them apart.
     return null;
   }
 }

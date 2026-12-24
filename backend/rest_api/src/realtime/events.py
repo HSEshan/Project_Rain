@@ -105,17 +105,23 @@ def guild_invite_removed(
     guild_id: str,
     guild_name: str,
     user_id: str,
+    canceled_by: str | None = None,
 ) -> Event:
-    """An invite is no longer pending because its recipient declined it.
+    """An invite is no longer pending: its recipient declined it, or whoever
+    sent it was removed from the guild (`canceled_by` removed them).
 
     Addressed to the recipient rather than the inviter: a user can hold several
     sockets, and the other tabs are still showing the invite they just refused.
     """
     return Event(
         event_type=EventType.NOTIFICATION,
-        sender_id=str(user_id),
+        sender_id=str(canceled_by or user_id),
         receiver_id=str(user_id),
-        text=f"You declined the invitation to {guild_name}",
+        text=(
+            f"The invitation to {guild_name} was canceled"
+            if canceled_by
+            else f"You declined the invitation to {guild_name}"
+        ),
         metadata={
             "action": EventAction.GUILD_INVITE_REMOVED.value,
             "invite_id": str(invite_id),

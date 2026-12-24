@@ -17,10 +17,20 @@ import uuid
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
 alice, bob, mallory = ctx["alice"], ctx["bob"], ctx["mallory"]
 CHANNEL = ctx["channel_id"]
 failures = 0
+
+
+def connect(token: str, **options):
+    """As a browser does: our Origin, and the access token in its cookie."""
+    return websockets.connect(
+        GATEWAY,
+        origin="http://localhost:8080",
+        additional_headers={"Cookie": f"rain_access={token}"},
+        **options,
+    )
 
 
 def report(name, ok, detail=""):
@@ -56,9 +66,9 @@ async def frames(socket, seconds):
 
 async def main() -> int:
     async with (
-        websockets.connect(GATEWAY + alice["token"]) as alice_ws,
-        websockets.connect(GATEWAY + bob["token"]) as bob_ws,
-        websockets.connect(GATEWAY + mallory["token"]) as mallory_ws,
+        connect(alice["token"]) as alice_ws,
+        connect(bob["token"]) as bob_ws,
+        connect(mallory["token"]) as mallory_ws,
     ):
         await asyncio.sleep(1)
 
@@ -138,7 +148,7 @@ async def main() -> int:
         )
 
         # Far past the frame limit, on a socket of its own: the gateway closes it
-        async with websockets.connect(GATEWAY + mallory["token"], max_size=None) as big:
+        async with connect(mallory["token"], max_size=None) as big:
             await big.send(json.dumps({"event_type": "message", "text": "x" * 200_000}))
             try:
                 async with asyncio.timeout(5):

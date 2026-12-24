@@ -24,11 +24,21 @@ import urllib.request
 import websockets
 
 ctx = json.loads(sys.argv[1])
-GATEWAY = "ws://ws_gateway:8000/?token="
+GATEWAY = "ws://ws_gateway:8000/"
 CHANNEL = ctx["channel_id"]
 OWNER, OTHER = ctx["owner"], ctx["other"]
 ATTACHMENT = ctx["attachment_id"]
 FAILED = []
+
+
+def connect(token: str, **options):
+    """As a browser does: our Origin, and the access token in its cookie."""
+    return websockets.connect(
+        GATEWAY,
+        origin="http://localhost:8080",
+        additional_headers={"Cookie": f"rain_access={token}"},
+        **options,
+    )
 
 
 def report(name: str, ok: bool, detail=None) -> None:
@@ -56,8 +66,8 @@ async def receive(socket, text):
 
 
 async def main() -> int:
-    async with websockets.connect(GATEWAY + OWNER["token"]) as owner:
-        async with websockets.connect(GATEWAY + OTHER["token"]) as other:
+    async with connect(OWNER["token"]) as owner:
+        async with connect(OTHER["token"]) as other:
             await asyncio.sleep(1)  # both sockets registered before any send
 
             # Someone else's upload first, while it is still unclaimed: the only

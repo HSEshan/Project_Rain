@@ -1,3 +1,5 @@
+import { signedOut } from "../auth/apiClient";
+import type { SessionAnswer } from "../auth/sessionStore";
 import apiClient from "../utils/apiClientBase";
 
 export type DemoStatus = {
@@ -6,13 +8,6 @@ export type DemoStatus = {
   reachable: boolean;
   username?: string | null;
   notice?: string | null;
-};
-
-export type DemoSession = {
-  access_token: string;
-  token_type: string;
-  username: string;
-  notice: string;
 };
 
 /**
@@ -32,10 +27,11 @@ export const getDemoStatus = async (): Promise<DemoStatus> => {
 };
 
 /**
- * Reset the shared demo account and return a token for it. Throws the request's
+ * Reset the shared demo account and sign in to it. Throws the request's
  * own error, so `errorText` can word a 429 or a 503 from the server's detail.
  */
-export const postDemoLogin = async (): Promise<DemoSession> => {
-  const res = await apiClient.post<DemoSession>("/demo/login");
+export const postDemoLogin = async (): Promise<SessionAnswer> => {
+  await signedOut();
+  const res = await apiClient.post<SessionAnswer>("/demo/login");
   return res.data;
 };

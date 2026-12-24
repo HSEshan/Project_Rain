@@ -29,15 +29,14 @@ import { markSessionExpired, onSessionExpired } from "../shared/session";
  * router do.
  */
 export default function SessionWatch() {
-  const { getCurrentUser, getToken, logout } = useAuth();
+  const { getCurrentUser, logout } = useAuth();
   const { disconnect } = useWebSocket();
   const navigate = useNavigate();
 
-  // Read during render, not inside the effect, so the effect can depend on
-  // them: every renewal replaces both, and that is what schedules the next
-  // timer. Depending on the accessor functions instead would re-run the effect
-  // on every unrelated render and never on the one that matters.
-  const token = getToken();
+  // Read during render, not inside the effect, so the effect can depend on it:
+  // every renewal moves it, and that is what schedules the next timer. Depending
+  // on the accessor function instead would re-run the effect on every unrelated
+  // render and never on the one that matters.
   const exp = getCurrentUser()?.exp;
 
   useEffect(() => {
@@ -45,8 +44,8 @@ export default function SessionWatch() {
       // Order matters. The reason is recorded first, because `logout` flips
       // `isAuthenticated` and `RequireAuth` redirects on its own the moment it
       // does — the navigate below may never be the one that runs. Then
-      // disconnect, so the socket does not reconnect with the token that was
-      // just thrown away, then clear the stores before navigating so the login
+      // disconnect, so the socket does not reconnect to a session that
+      // is over, then clear the stores before navigating so the login
       // screen cannot flash the previous account's data.
       markSessionExpired();
       disconnect();
@@ -57,10 +56,10 @@ export default function SessionWatch() {
 
     const unsubscribe = onSessionExpired(end);
 
-    if (!token || !exp) return unsubscribe;
+    if (!exp) return unsubscribe;
 
-    // `exp` is seconds since the epoch, from the JWT the client already
-    // decoded. Renew ahead of it by the same margin `refresh.ts` uses, so the
+    // `exp` is seconds since the epoch, as the server
+    // gave it. Renew ahead of it by the same margin `refresh.ts` uses, so the
     // two agree on what "close to expiry" means; clamped at zero for a token
     // that is already inside the window when this mounts, which is what a
     // laptop waking from sleep looks like.
@@ -71,7 +70,7 @@ export default function SessionWatch() {
 
     // setTimeout tops out around 24 days, and an access token is measured in
     // an hour, so one timer is enough and no chaining is needed. A successful
-    // renewal changes `token`, which re-runs this effect and schedules the
+    // renewal changes `exp`, which re-runs this effect and schedules the
     // next one.
     const timer = setTimeout(async () => {
       const renewed = await refreshSession();
@@ -84,7 +83,7 @@ export default function SessionWatch() {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [token, exp, logout, disconnect, navigate]);
+  }, [exp, logout, disconnect, navigate]);
 
   return null;
 }

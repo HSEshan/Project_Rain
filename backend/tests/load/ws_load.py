@@ -49,10 +49,20 @@ def pct(values: list[float], p: float) -> float | None:
 
 
 async def user(url: str, account: dict, stats: Stats, interval: float, stop: asyncio.Event) -> None:
+    # What a browser on the deployed app sends (`backend/libs/libs/cookies.py`)
+    secure = url.startswith("wss://")
+    origin = ("https://" if secure else "http://") + url.split("/")[2]
+    cookie = "__Host-rain_access" if secure else "rain_access"
     started = time.perf_counter()
     try:
         ws = await asyncio.wait_for(
-            websockets.connect(f"{url}?token={account['token']}", max_size=2**20, open_timeout=20),
+            websockets.connect(
+                url,
+                origin=origin,
+                additional_headers={"Cookie": f"{cookie}={account['token']}"},
+                max_size=2**20,
+                open_timeout=20,
+            ),
             timeout=30,
         )
     except Exception as exc:  # noqa: BLE001 - every failure is a data point

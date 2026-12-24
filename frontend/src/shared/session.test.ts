@@ -11,6 +11,8 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
+const me = { id: "me", username: "me", exp: 1 };
+
 describe("session expiry", () => {
   it("tells the handler once per expiry, however many requests fail", async () => {
     const session = await load();
@@ -34,18 +36,18 @@ describe("session expiry", () => {
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
-  it("a successful renewal reopens the latch and reports the new token", async () => {
+  it("a successful renewal reopens the latch and reports the new session", async () => {
     const session = await load();
     const expired = vi.fn();
     const refreshed = vi.fn();
     session.onSessionExpired(expired);
-    session.onTokenRefreshed(refreshed);
+    session.onSessionRenewed(refreshed);
 
     session.emitSessionExpired();
-    session.emitTokenRefreshed("new-token");
+    session.emitSessionRenewed(me);
     session.emitSessionExpired();
 
-    expect(refreshed).toHaveBeenCalledWith("new-token");
+    expect(refreshed).toHaveBeenCalledWith(me);
     expect(expired).toHaveBeenCalledTimes(2);
   });
 
@@ -66,7 +68,7 @@ describe("session expiry", () => {
   it("does not throw with no handler registered", async () => {
     const session = await load();
     expect(() => session.emitSessionExpired()).not.toThrow();
-    expect(() => session.emitTokenRefreshed("t")).not.toThrow();
+    expect(() => session.emitSessionRenewed(me)).not.toThrow();
   });
 });
 

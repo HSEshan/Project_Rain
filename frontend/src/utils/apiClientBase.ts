@@ -1,7 +1,7 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 import { emitSessionExpired } from "../shared/session";
 import { refreshSession, sessionIsOver } from "../auth/refresh";
-import { readToken } from "../auth/tokenStore";
+import { readSession, restartTab, tabIsStale } from "../auth/sessionStore";
 
 const apiUrl = "/api";
 
@@ -12,18 +12,9 @@ const apiClient = axios.create({
   },
 });
 
-// Add Authorization header if token exists
-apiClient.interceptors.request.use(
-  (config) => {
-    // The cookie rather than React state, so a request built before a renewal
-    // lands still carries the token that renewal wrote.
-    const token = readToken();
-    if (token) {
-      config.headers["Authorization"] = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
+// The browser sends the access cookie by itself, whoever it belongs to by now
+apiClient.interceptors.request.use((config) =>
+  tabIsStale(readSession()) ? restartTab() : config
 );
 
 /**
@@ -60,7 +51,7 @@ apiClient.interceptors.response.use(
      * the end of its hour while the app was idle, and the fix is a renewal the
      * user never sees. So: renew, replay the request that failed, and only
      * declare the session over when the renewal itself is refused. Retried at
-     * most once — `refreshSession` returning a token and the retry 401ing again
+     * most once — `refreshSession` succeeding and the retry 401ing again
      * means something other than expiry, and a loop between the two would hide
      * it behind an infinite refresh.
      *
@@ -70,17 +61,13 @@ apiClient.interceptors.response.use(
     if (status === 401 && !isAuthRoute && config && !config._retriedAfterRefresh) {
       config._retriedAfterRefresh = true;
       // `force`, because the server has just contradicted the client's only
-      // evidence. An unforced renewal judges the token by its own `exp` and
-      // returns it unchanged when that still looks fine — so a token the
+      // evidence. An unforced renewal judges the token by its `exp` and does
+      // nothing when that still looks fine — so a token the
       // *server* rejects but the *browser* believes in renews nothing, the
       // retry fails identically, and the session ends with a valid refresh
       // cookie sitting unused. A browser clock a few minutes slow is enough to
       // cause it; so is a rotated `SECRET_KEY`.
-      const token = await refreshSession({ force: true });
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-        return apiClient(config);
-      }
+      if (await refreshSession({ force: true })) return apiClient(config);
       if (sessionIsOver()) emitSessionExpired();
     } else if (status === 401 && !isAuthRoute) {
       emitSessionExpired();
