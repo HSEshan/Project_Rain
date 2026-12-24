@@ -42,10 +42,10 @@ class SettingsFactory(BaseSettings):
     # whole session: there was nothing to renew it with, so its lifetime and
     # the user's patience were the same number. With rotation behind it, its
     # lifetime is only the window in which a stolen access token still works —
-    # it is a bearer token in a cookie JavaScript can read, because the
-    # websocket needs it in a query string, and it cannot be revoked. An hour
-    # is short enough to matter and long enough that a client whose refresh
-    # briefly fails is not thrown out over it.
+    # it is a bearer token in a cookie JavaScript can read. Ending its session
+    # stops it at once (`libs.sessions`), so the hour bounds a theft nobody has
+    # noticed, and how long a sign-out can be ignored while Redis is down. Long
+    # enough that a client whose refresh briefly fails is not thrown out over it.
     ACCESS_TOKEN_MINUTES: int = 60
     # How long a sign-in lasts in total. A rotated token inherits the expiry of
     # the one it replaces rather than extending it, so this is an absolute cap
@@ -163,3 +163,7 @@ def get_settings() -> SettingsFactory:
 
 
 settings: SettingsFactory = get_settings()
+
+# How long an ended session stays on the revocation list: a minute past the
+# expiry of a token issued at the moment it ended.
+REVOCATION_SECONDS = settings.ACCESS_TOKEN_MINUTES * 60 + 60

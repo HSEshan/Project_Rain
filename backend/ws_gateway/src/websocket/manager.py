@@ -5,8 +5,9 @@ from datetime import datetime, timezone
 from weakref import WeakValueDictionary
 
 import structlog
-from fastapi import WebSocket
+from fastapi import WebSocket, status
 from libs.rate_limit import RateLimit, hit
+from libs.sessions import is_revoked, revoked_among
 from src.auth.models import CurrentUser
 from src.core.capacity import FD_LOG_INTERVAL_SECONDS, RateLimitedLog
 from src.core.config import settings
@@ -53,6 +54,10 @@ MAX_PENDING_FRAMES = 256
 _closing: set[asyncio.Task] = set()
 
 
+# Close reason for a socket whose session was signed out or revoked
+SESSION_ENDED = "Session ended"
+
+
 class SocketWriter:
     """One FIFO per connection. Only a nonempty FIFO needs a task.
 
@@ -66,6 +71,7 @@ class SocketWriter:
         self.pending: deque[tuple[float, str | dict]] = deque()
         self.task: asyncio.Task | None = None
         self.stopped = False
+        self.session_ended = False
 
     def enqueue(self, frame: str | dict) -> bool:
         if self.stopped:
@@ -118,16 +124,22 @@ class SocketWriter:
 
     def _retire(self):
         logger.warning(f"{len(self.pending)} / {len(self.pending)} sends failed")
+        self.close(WS_1013_TRY_AGAIN_LATER)
+
+    def close(self, code: int, reason: str | None = None):
+        """Drop what is queued and close, without waiting for the client."""
+        if self.stopped:
+            return
         self.stop()
         # Even the close handshake can block on a full transport.
-        task = asyncio.create_task(self._close())
+        task = asyncio.create_task(self._close(code, reason))
         _closing.add(task)
         task.add_done_callback(_closing.discard)
 
-    async def _close(self):
+    async def _close(self, code: int, reason: str | None):
         try:
             async with asyncio.timeout(FRAME_TIMEOUT_SECONDS):
-                await self.socket.close(code=WS_1013_TRY_AGAIN_LATER)
+                await self.socket.close(code=code, reason=reason)
         except Exception:
             logger.debug("Socket close failed")
 
@@ -143,6 +155,8 @@ class WebsocketManager:
 
     def __init__(self):
         self._writers: dict[WebSocket, SocketWriter] = {}
+        # The session each socket was opened by, to close them when it ends
+        self._sessions: dict[WebSocket, str | None] = {}
         self.clients: dict[str, set[WebSocket]] = {}
         # One lock per user, held across every routing change for that user.
         # Connect, disconnect and refresh each walk the user's channels with an
@@ -207,8 +221,8 @@ class WebsocketManager:
         """
         Add a client to the service - set the user's gRPC endpoint, then add this endpoint to the user's channels
 
-        Returns False, having closed the socket with 1013, when the gateway
-        already holds `max_open_sockets`, the user has
+        Returns False, having closed the socket, with 1008 when its session has
+        ended, or with 1013 when the gateway already holds `max_open_sockets`, the user has
         connected more than `CONNECT_RATE` allows, or already holds
         `max_sockets_per_user` sockets here. The socket is registered
         before any Redis call, so if one of those raises the caller's
@@ -226,6 +240,18 @@ class WebsocketManager:
         if not self._admit(websocket):
             await websocket.close(
                 code=WS_1013_TRY_AGAIN_LATER, reason="Gateway full"
+            )
+            return False
+
+        # Before the rate limit: a stolen token must not use up its owner's
+        # connects. The caller checks again once the socket is registered.
+        if await is_revoked(
+            getattr(self.redis_manager, "redis", None), current_user.session_id
+        ):
+            self._admitted.discard(websocket)
+            logger.info("Session ended, refusing socket", user=current_user.id)
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION, reason=SESSION_ENDED
             )
             return False
 
@@ -302,6 +328,7 @@ class WebsocketManager:
         sockets = self.clients.setdefault(current_user.id, set())
         sockets.add(websocket)
         self._writers[websocket] = SocketWriter(websocket, held=hold)
+        self._sessions[websocket] = current_user.session_id
         self._stamp(current_user.id)
 
         await self.redis_manager.set_user_grpc_endpoint(
@@ -474,6 +501,7 @@ class WebsocketManager:
             return
 
         for socket in sockets if websocket is None else (websocket,):
+            self._sessions.pop(socket, None)
             writer = self._writers.pop(socket, None)
             if writer:
                 writer.stop()
@@ -568,6 +596,41 @@ class WebsocketManager:
             # Cancelled or failed between flushes: never leave a user locked.
             while held:
                 held.pop().release()
+
+    def close_session(self, user_id: str, session_id: str | None) -> None:
+        """Close the sockets one session opened, and not the user's others.
+
+        The client answers 1008 by renewing, which is refused, so it signs out.
+        """
+        if session_id is None:
+            return  # sockets from older tokens have none, and must not match
+        for socket in self.clients.get(user_id, ()):
+            if self._sessions.get(socket) == session_id:
+                self._end(socket)
+
+    async def recheck_sessions(self) -> None:
+        """Close the sockets of every session on the revocation list.
+
+        `close_session` runs only if its event arrives, and events are best
+        effort. Run periodically by `core.setup.recheck_loop`, this caps how
+        long a lost one leaves a signed-out socket open.
+        """
+        open_sessions = {session for session in self._sessions.values() if session}
+        ended = await revoked_among(self.redis_manager.redis, open_sessions)
+        for socket, session_id in self._sessions.items():
+            if session_id in ended:
+                self._end(socket)
+
+    def _end(self, socket: WebSocket) -> None:
+        logger.info("Session ended, closing socket")
+        writer = self._writers[socket]
+        writer.session_ended = True
+        writer.close(status.WS_1008_POLICY_VIOLATION, SESSION_ENDED)
+
+    def session_ended(self, socket: WebSocket) -> bool:
+        """Whether this socket is being closed because its session is over."""
+        writer = self._writers.get(socket)
+        return writer is None or writer.session_ended
 
     def send_first(self, socket: WebSocket, frame: str | dict) -> None:
         """Send `frame`, then whatever queued while the socket was held."""

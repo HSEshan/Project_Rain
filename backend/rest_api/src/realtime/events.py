@@ -153,6 +153,20 @@ def channels_changed(
     )
 
 
+def session_revoked(*, user_id: str, session_id: str) -> Event:
+    """Close the sockets this session opened. Handled by the gateway."""
+    return Event(
+        event_type=EventType.NOTIFICATION,
+        sender_id=str(user_id),
+        receiver_id=str(user_id),
+        text="",
+        metadata={
+            "action": EventAction.SESSION_REVOKED.value,
+            "session_id": str(session_id),
+        },
+    )
+
+
 def group_dm_updated(
     *,
     actor_id: str,

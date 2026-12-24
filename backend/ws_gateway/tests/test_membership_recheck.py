@@ -197,6 +197,9 @@ class LoopFake:
         if not block:
             self.release.set()
 
+    async def recheck_sessions(self):
+        pass
+
     async def recheck_memberships(self):
         self.rechecks += 1
         if self.failures:

@@ -3,7 +3,13 @@ from typing import List
 
 import orjson
 import structlog
-from libs.event.schema import CHANNELS_CHANGED_FLAG, Event, EventType, TargetType
+from libs.event.schema import (
+    CHANNELS_CHANGED_FLAG,
+    Event,
+    EventAction,
+    EventType,
+    TargetType,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.config import AsyncSessionLocal
 from src.message.dispatcher import (
@@ -125,7 +131,13 @@ class EventDispatcher:
             # Let ready writers drain even when a single batch exceeds the FIFO.
             if index and index % (MAX_PENDING_FRAMES // 2) == 0:
                 await asyncio.sleep(0)
-            if (event.metadata or {}).get(CHANNELS_CHANGED_FLAG):
+            metadata = event.metadata or {}
+            if metadata.get("action") == EventAction.SESSION_REVOKED.value:
+                self.websocket_manager.close_session(
+                    event.target_id, metadata.get("session_id")
+                )
+                continue
+            if metadata.get(CHANNELS_CHANGED_FLAG):
                 user_id = event.target_id
                 if user_id not in refreshed:
                     try:

@@ -81,7 +81,7 @@ class SocketDelivery(unittest.IsolatedAsyncioTestCase):
     async def test_timeout_and_stalled_close_do_not_block_delivery(self):
         closed = asyncio.Event()
 
-        async def close(code):
+        async def close(code, reason=None):
             self.slow.closed_with = code
             try:
                 await self.release.wait()

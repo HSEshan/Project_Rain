@@ -3,6 +3,7 @@ import asyncio
 import structlog
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 from libs.rate_limit import hit
+from libs.sessions import is_revoked
 from src.auth.service import access_token_from, get_current_user_ws
 from src.core.config import settings
 from src.event.event_queue import event_queue
@@ -40,16 +41,25 @@ async def websocket_endpoint(
             current_user=current_user, websocket=websocket, hold=True
         ):
             return
-        websocket_manager.send_first(
-            websocket,
-            await ready_frame(current_user.id, websocket_manager.redis_manager.redis),
-        )
+        # After registering, not before: a session that ends from here on finds
+        # this socket (`close_session`), and one that ended earlier is listed.
+        if await is_revoked(
+            websocket_manager.redis_manager.redis, current_user.session_id
+        ):
+            websocket_manager.close_session(current_user.id, current_user.session_id)
+        else:
+            websocket_manager.send_first(
+                websocket,
+                await ready_frame(
+                    current_user.id, websocket_manager.redis_manager.redis
+                ),
+            )
 
         resumed = False
         while True:
             # The token is only checked on connect, so its `exp` is enforced
-            # here: a socket may not outlive the token that opened it. That is
-            # what bounds logout, a kick or a ban for a socket left open, and the
+            # here: a socket may not outlive the token that opened it. A sign-out
+            # closes it sooner (`close_session`); this bounds the rest, and the
             # client already answers 1008 by renewing and reconnecting
             # (`frontend/src/utils/WebsocketProvider.tsx`).
             try:
@@ -68,6 +78,11 @@ async def websocket_endpoint(
 
             if message["type"] == "websocket.disconnect":
                 return
+
+            # Closing takes a moment, longer if the client does not answer it.
+            # Nothing an ended session sends meanwhile counts.
+            if websocket_manager.session_ended(websocket):
+                continue
 
             data = message.get("text")
             if data is None:

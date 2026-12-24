@@ -121,6 +121,10 @@ class EventAction(str, Enum):
     # This socket is sending too fast. Written straight to it by the gateway and
     # never published, so it does not reach the stream or any other connection.
     RATE_LIMITED = "rate_limited"
+    # A session of the recipient's has ended (signed out, or a stolen refresh
+    # token was noticed). For the gateway, which closes the sockets opened by
+    # `metadata.session_id` and passes nothing on to the client.
+    SESSION_REVOKED = "session_revoked"
     MESSAGE_EDITED = "message_edited"
     MESSAGE_DELETED = "message_deleted"
     VOICE_JOINED = "voice_joined"

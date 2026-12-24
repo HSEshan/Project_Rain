@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -5,6 +6,7 @@ import structlog
 from fastapi import Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from libs.db import RefreshToken, User, generate_id, generate_timestamp
+from libs.sessions import mark_revoked
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.schemas import Token, UserCreate, UserResponse
@@ -14,9 +16,11 @@ from src.auth.utils import (
     hash_refresh_token,
     parse_login_method,
 )
-from src.core.config import settings
+from src.core.config import REVOCATION_SECONDS, settings
 from src.database.core import get_db
 from src.database.service import BaseService
+from src.realtime import events
+from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import (
     AlreadyExistsException,
     NotFoundException,
@@ -29,6 +33,10 @@ from src.utils.hashing import (
 )
 
 logger = structlog.get_logger()
+
+# A sign-out does not wait for Redis. The gateway rechecks its sessions against
+# the list every minute, so a lost notice only delays the close.
+NOTICE_TIMEOUT_SECONDS = 1
 
 
 @dataclass
@@ -132,8 +140,9 @@ class AuthService(BaseService):
     async def issue_session(self, user: User) -> IssuedSession:
         """A fresh family. Called by sign-in, and by the demo login."""
         expires_at = generate_timestamp(timedelta(days=settings.REFRESH_TOKEN_DAYS))
+        family_id = generate_id()
         raw = self._add_refresh_token(
-            user_id=str(user.id), family_id=generate_id(), expires_at=expires_at
+            user_id=str(user.id), family_id=family_id, expires_at=expires_at
         )
         # An explicit commit rather than `async with self.db.begin()`. The
         # caller has already run selects on this session, so the transaction is
@@ -141,7 +150,9 @@ class AuthService(BaseService):
         # the Phase 1 bug that cost an afternoon in `create_guild_channel`.
         await self.db.commit()
 
-        access = await create_access_token(str(user.id), user.email, user.username)
+        access = await create_access_token(
+            str(user.id), user.email, user.username, session_id=family_id
+        )
         return IssuedSession(
             access_token=access, refresh_token=raw, refresh_expires_at=expires_at
         )
@@ -188,7 +199,9 @@ class AuthService(BaseService):
         await self._delete_expired_for(row.user_id, now)
         await self.db.commit()
 
-        access = await create_access_token(str(user.id), user.email, user.username)
+        access = await create_access_token(
+            str(user.id), user.email, user.username, session_id=str(row.family_id)
+        )
         return IssuedSession(
             access_token=access, refresh_token=raw, refresh_expires_at=row.expires_at
         )
@@ -204,16 +217,14 @@ class AuthService(BaseService):
         """
         if not raw_token:
             return
-        result = await self.db.execute(
-            select(RefreshToken).where(
-                RefreshToken.token_hash == hash_refresh_token(raw_token)
-            )
-        )
-        row = result.scalar_one_or_none()
+        # Locked, so a renewal in progress finishes first. Otherwise the family
+        # would be revoked without the successor that renewal was about to add.
+        row = await self._locked_by_hash(hash_refresh_token(raw_token))
         if row is None:
             return
-        await self._revoke_family(row.family_id, generate_timestamp())
-        await self.db.commit()
+        # The token presented may already be spent, so the live one is locked too
+        await self._family_head(row.family_id)
+        await self._end_family(row, generate_timestamp())
 
     def _add_refresh_token(
         self, user_id: str, family_id: str, expires_at: datetime
@@ -265,7 +276,12 @@ class AuthService(BaseService):
         users their session every time two tabs refresh at once.
         """
         grace = timedelta(seconds=settings.REFRESH_REUSE_GRACE_SECONDS)
-        head = await self._family_head(row.family_id)
+        # Twice, because the first may have waited for the live token while another
+        # request renewed it. Postgres then answers with neither that token, now
+        # spent, nor its successor, which is newer than the query.
+        head = await self._family_head(row.family_id) or await self._family_head(
+            row.family_id
+        )
         if head is not None and row.revoked_at is not None:
             if now - row.revoked_at <= grace:
                 logger.info(
@@ -284,8 +300,7 @@ class AuthService(BaseService):
             # the family was already dead and this is a stale browser.
             had_live_token=head is not None,
         )
-        await self._revoke_family(row.family_id, now)
-        await self.db.commit()
+        await self._end_family(row, now)
         raise UnauthorizedException("Session expired")
 
     async def _family_head(self, family_id: str) -> RefreshToken | None:
@@ -301,8 +316,11 @@ class AuthService(BaseService):
         )
         return result.scalars().first()
 
-    async def _revoke_family(self, family_id: str, now: datetime) -> None:
-        await self.db.execute(
+    async def _end_family(self, row: RefreshToken, now: datetime) -> None:
+        """End the session everywhere: no more renewals, no more use of the
+        access tokens already out, and its sockets closed. Commits."""
+        user_id, family_id = str(row.user_id), str(row.family_id)
+        ended = await self.db.execute(
             update(RefreshToken)
             .where(
                 RefreshToken.family_id == family_id,
@@ -310,6 +328,25 @@ class AuthService(BaseService):
             )
             .values(revoked_at=now)
         )
+        await self.db.commit()
+        # The list before the event: a socket connecting right now is either
+        # registered in time for the event, or checks the list after it.
+        await mark_revoked(
+            realtime_publisher.redis,
+            family_id,
+            ttl_seconds=REVOCATION_SECONDS,
+        )
+        if not ended.rowcount:
+            # Over already, and the gateways were told then. Without this, one dead
+            # token could be sent again and again to make work for them.
+            return
+        try:
+            async with asyncio.timeout(NOTICE_TIMEOUT_SECONDS):
+                await realtime_publisher.publish(
+                    events.session_revoked(user_id=user_id, session_id=family_id)
+                )
+        except TimeoutError:
+            logger.warning("Gateways not told a session ended", session=family_id)
 
     async def _delete_expired_for(self, user_id: str, now: datetime) -> None:
         """The only cleanup there is, and it is enough.

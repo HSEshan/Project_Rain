@@ -154,7 +154,7 @@ def one_message(content: str, message_id: str = "") -> str:
     return f"SELECT {id_sql} AS id, '{content}'::text AS content, now() AS created_at"
 
 
-def run_probe(script_name: str, ctx: dict, label: str):
+def run_probe(script_name: str, ctx: dict, label: str, service: str = "ws_gateway"):
     """Websocket clients live in the gateway container: it has `websockets` and
     sits on the compose network."""
     probe = pathlib.Path(__file__).with_name(script_name)
@@ -165,7 +165,7 @@ def run_probe(script_name: str, ctx: dict, label: str):
                 "compose",
                 "exec",
                 "-T",
-                "ws_gateway",
+                service,
                 "python",
                 "-",
                 json.dumps(ctx),
@@ -477,6 +477,30 @@ check(
     "a signed-out session cannot be refreshed",
     status == 401,
     f"got {status}: sign-out did not revoke anything server-side",
+)
+
+# Two sign-ins of one account, as a laptop and a phone are
+laptop, phone = (
+    session_call(
+        "/auth/login",
+        form={"username": f"{s_user}@example.com", "password": s_password},
+    )
+    for _ in range(2)
+)
+run_probe(
+    "session_revocation_probe.py",
+    {
+        "laptop": laptop[1]["access_token"],
+        "laptop_cookie": as_request_cookie(refresh_set_cookie(laptop[2])),
+        "phone": phone[1]["access_token"],
+    },
+    "session revocation probe",
+)
+run_probe(
+    "logout_race_probe.py",
+    {"email": f"{s_user}@example.com"},
+    "logout race probe",
+    service="rest_api",
 )
 
 status, _, _ = session_call("/auth/refresh")

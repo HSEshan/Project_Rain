@@ -93,13 +93,16 @@ async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
 
 
 async def recheck_loop(interval: float = MEMBERSHIP_RECHECK_INTERVAL_SECONDS) -> None:
-    """Re-read every connected user's channels every `interval` seconds until
-    cancelled. Never raises; same failure rule as `reassert_loop`: an error is
-    logged and the next pass tries again. Waits first, like the reassert."""
+    """Close ended sessions' sockets and re-read every connected user's channels,
+    every `interval` seconds until cancelled. Never raises; same failure rule as
+    `reassert_loop`: an error is logged and the next pass tries again. Waits
+    first, like the reassert."""
     while True:
         await asyncio.sleep(interval)
         started = time.monotonic()
         try:
+            # First, and in Redis only, so a slow Postgres does not hold it up
+            await websocket_manager.recheck_sessions()
             await websocket_manager.recheck_memberships()
         except asyncio.CancelledError:
             raise

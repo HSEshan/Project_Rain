@@ -8,9 +8,11 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from jwt import PyJWTError
+from libs.sessions import is_revoked
 from pydantic import BaseModel
 from src.auth.schemas import Token
 from src.core.config import settings
+from src.realtime.publisher import realtime_publisher
 
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = settings.ALGORITHM
@@ -39,9 +41,18 @@ def hash_refresh_token(token: str) -> str:
 
 
 async def create_access_token(
-    id: str, email: str, name: str, expires_delta: timedelta | None = None
+    id: str,
+    email: str,
+    name: str,
+    expires_delta: timedelta | None = None,
+    *,
+    session_id: str | None = None,
 ) -> Token:
     encode = {"sub": email, "id": id, "name": name}
+    if session_id is not None:
+        # The refresh token family. What lets one sign-in be ended at once
+        # without touching the user's others (`libs.sessions`).
+        encode["sid"] = session_id
     # 300 minutes until Phase 15, because the access token *was* the session:
     # nothing could renew it, so its lifetime was how long someone could use
     # the app. With rotation behind it the number means something narrower —
@@ -79,12 +90,16 @@ async def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Token"
             )
 
-        return CurrentUser(email=email, name=name, id=id)
     except PyJWTError as e:
         print(e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not verify user"
         )
+    if await is_revoked(realtime_publisher.redis, payload.get("sid")):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended"
+        )
+    return CurrentUser(email=email, name=name, id=id)
 
 
 user_dependency = Annotated[CurrentUser, Depends(get_current_user)]

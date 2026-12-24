@@ -74,7 +74,9 @@ async def get_current_user_ws(token: str) -> CurrentUser:
             raise WebSocketException(
                 code=status.WS_1008_POLICY_VIOLATION, reason="Invalid token payload"
             )
-        return CurrentUser(id=str(id), name=name, email=email, exp=exp)
+        return CurrentUser(
+            id=str(id), name=name, email=email, exp=exp, session_id=payload.get("sid")
+        )
     except PyJWTError as e:
         logger.error(f"Error verifying user: {e}")
         raise WebSocketException(

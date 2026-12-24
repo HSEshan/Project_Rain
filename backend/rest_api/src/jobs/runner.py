@@ -1,8 +1,8 @@
 """Periodic housekeeping, run inside rest_api.
 
-A plain loop per job rather than a job queue: there are two jobs, both are
-idempotent, and both are safe to run from several processes at once (each
-claims its rows with `SKIP LOCKED`). When a `worker` service exists (Phase 26
+A plain loop per job rather than a job queue: there are a few
+jobs, all idempotent, and all safe to run from several processes at once (the
+ones that delete claim their rows with `SKIP LOCKED`). When a `worker` service exists (Phase 26
 D2) this moves there unchanged.
 
 The runner is one task the lifespan starts and cancels, never a task left to
@@ -18,6 +18,7 @@ from typing import Awaitable, Callable
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from src.auth.revocations import relist_ended_sessions
 from src.media.service import MediaService
 from src.message.purge import purge_tombstones
 
@@ -50,6 +51,7 @@ async def sweep_orphaned_attachments(
 
 
 JOBS = (
+    Job("relist_ended_sessions", timedelta(minutes=1), relist_ended_sessions),
     Job("purge_tombstones", timedelta(hours=1), purge_tombstones),
     Job("sweep_orphaned_attachments", timedelta(hours=1), sweep_orphaned_attachments),
 )

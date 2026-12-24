@@ -8,20 +8,27 @@ family, and logout ends the family rather than one token.
 Concurrency (`FOR UPDATE`) is not reproducible on SQLite; the e2e suite has it.
 """
 
+import asyncio
 import base64
 import json
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import status
 import jwt
 from libs.db import RefreshToken, User, generate_timestamp
+from libs.event.schema import EventAction
 from sqlalchemy import select, update
 from src.auth.service import AuthService
 from src.auth.utils import ALGORITHM, SECRET_KEY, create_access_token, hash_refresh_token
+from src.auth import service as auth_service
+from src.auth.revocations import relist_ended_sessions
+from src.channel.service import get_channel_service
 from src.core.config import settings
+from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import UnauthorizedException
-from tests.service_db import run, world
+from tests.service_db import run, side_effects, world  # noqa: F401
 
 
 async def signed_in(w, name="alice"):
@@ -167,6 +174,182 @@ def test_logout_ends_the_family_not_just_the_token():
             # And is silent for nothing at all
             await w.call(AuthService, "revoke_session", None)
             await w.call(AuthService, "revoke_session", "never-issued")
+
+    run(scenario())
+
+
+class RevocationList:
+    """The Redis commands `libs.sessions` uses."""
+
+    def __init__(self):
+        self.keys = {}
+
+    async def set(self, key, value, ex):
+        self.keys[key] = ex
+
+    async def exists(self, key):
+        return int(key in self.keys)
+
+    def pipeline(self, transaction):
+        return self
+
+    async def execute(self):
+        return []
+
+
+@pytest.fixture()
+def revoked(monkeypatch) -> RevocationList:
+    redis = RevocationList()
+    monkeypatch.setattr(realtime_publisher, "redis", redis)
+    return redis
+
+
+def session_of(issued) -> str:
+    token = issued.access_token.access_token
+    return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])["sid"]
+
+
+def works(client, issued) -> bool:
+    """Whether a route takes this access token. The route's service is a stub,
+    so a pass means the token was accepted and nothing more."""
+    client.app.dependency_overrides[get_channel_service] = lambda: AsyncMock(
+        get_channels=AsyncMock(return_value=[])
+    )
+    token = issued.access_token.access_token
+    return client.get("/channels/me", headers=bearer(token)).status_code != 401
+
+
+def test_a_renewed_token_belongs_to_the_same_session(revoked):
+    async def scenario():
+        async with world() as w:
+            person, laptop = await signed_in(w)
+            async with w.session() as db:
+                phone = await AuthService(db).issue_session(await db.get(User, person.id))
+            renewed = await rotate(w, laptop.refresh_token)
+            assert session_of(renewed) == session_of(laptop) != session_of(phone)
+
+    run(scenario())
+
+
+def test_signing_out_ends_that_sessions_access_tokens_and_no_others(
+    test_client, revoked, side_effects
+):
+    async def scenario():
+        async with world() as w:
+            person, laptop = await signed_in(w)
+            async with w.session() as db:
+                phone = await AuthService(db).issue_session(await db.get(User, person.id))
+            renewed = await rotate(w, laptop.refresh_token)
+            await w.call(AuthService, "revoke_session", renewed.refresh_token)
+            return person, laptop, renewed, phone
+
+    person, laptop, renewed, phone = run(scenario())
+    # The earlier token of the session too, which has not expired either
+    assert not works(test_client, laptop) and not works(test_client, renewed)
+    assert works(test_client, phone)
+    # Remembered for longer than any of its tokens can last
+    assert min(revoked.keys.values()) > settings.ACCESS_TOKEN_MINUTES * 60
+    [event] = side_effects.events
+    assert event.user_id == str(person.id)
+    assert event.metadata == {
+        "action": EventAction.SESSION_REVOKED.value,
+        "session_id": session_of(laptop),
+    }
+
+
+def test_a_detected_theft_ends_the_access_tokens_too(test_client, revoked, side_effects):
+    async def scenario():
+        async with world() as w:
+            _, first = await signed_in(w)
+            second = await rotate(w, first.refresh_token)
+            await age_revocation(w, first.refresh_token, settings.REFRESH_REUSE_GRACE_SECONDS + 5)
+            with pytest.raises(UnauthorizedException):
+                await rotate(w, first.refresh_token)
+            return second
+
+    assert not works(test_client, run(scenario()))
+    assert len(side_effects.events) == 1
+
+
+def test_signing_out_twice_tells_the_gateways_once(revoked, side_effects):
+    async def scenario():
+        async with world() as w:
+            _, laptop = await signed_in(w)
+            for _ in range(3):
+                await w.call(AuthService, "revoke_session", laptop.refresh_token)
+
+    run(scenario())
+    assert len(side_effects.events) == 1
+
+
+def test_an_ended_session_missing_from_the_list_is_put_back(monkeypatch, side_effects):
+    relisted = {}
+
+    async def relist(redis, sessions):
+        relisted.update(sessions)
+        return len(sessions)
+
+    monkeypatch.setattr("src.auth.revocations.relist", relist)
+
+    async def scenario():
+        async with world() as w:
+            _, laptop = await signed_in(w, "alice")
+            _, long_ago = await signed_in(w, "bob")
+            _, renewed = await signed_in(w, "carol")
+            # No Redis in this test, so neither sign-out reaches the list
+            await w.call(AuthService, "revoke_session", laptop.refresh_token)
+            await w.call(AuthService, "revoke_session", long_ago.refresh_token)
+            await age_revocation(
+                w, long_ago.refresh_token, settings.ACCESS_TOKEN_MINUTES * 60 + 120
+            )
+            # A spent token is revoked too, but its session goes on
+            await rotate(w, renewed.refresh_token)
+            await relist_ended_sessions(w.sessions)
+            return laptop
+
+    laptop = run(scenario())
+    assert set(relisted) == {session_of(laptop)}
+    [ttl] = relisted.values()
+    assert ttl > settings.ACCESS_TOKEN_MINUTES * 60
+
+
+def test_a_renewal_that_finishes_while_a_replay_waits_is_not_theft(side_effects):
+    """On Postgres, a replay that waits for the live token's lock finds it spent
+    and does not see its successor. `logout_race_probe.py` has the real race."""
+
+    async def scenario():
+        async with world() as w:
+            _, first = await signed_in(w)
+            await rotate(w, first.refresh_token)
+            async with w.session() as db:
+                service = AuthService(db)
+                read, reads = service._family_head, 0
+
+                async def missed_once(family_id):
+                    nonlocal reads
+                    reads += 1
+                    return None if reads == 1 else await read(family_id)
+
+                service._family_head = missed_once
+                assert await service.rotate_session(first.refresh_token)
+
+    run(scenario())
+    assert side_effects.events == []
+
+
+def test_signing_out_does_not_wait_for_a_redis_that_hangs(revoked, monkeypatch):
+    async def hang(*events):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(realtime_publisher, "publish", hang)
+    monkeypatch.setattr(auth_service, "NOTICE_TIMEOUT_SECONDS", 0.01, raising=False)
+
+    async def scenario():
+        async with world() as w:
+            _, laptop = await signed_in(w)
+            async with asyncio.timeout(2):
+                await w.call(AuthService, "revoke_session", laptop.refresh_token)
+            assert (await row_for(w, laptop.refresh_token)).revoked_at is not None
 
     run(scenario())
 

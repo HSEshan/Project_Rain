@@ -26,6 +26,11 @@ class RediKeys:
         return f"ratelimit:{rule}:{identity}"
 
     @staticmethod
+    def revoked_session(session_id: str) -> str:
+        """Present while an ended session may still have a live access token."""
+        return f"revoked_session:{session_id}"
+
+    @staticmethod
     def stream_shard(shard_id: str) -> str:
         return f"stream_shard:{shard_id}"
 
