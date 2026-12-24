@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FiEdit2, FiImage, FiSend, FiTrash2, FiX } from "react-icons/fi";
 import { type Attachment, type Message } from "../shared/types";
 import { useWebSocket } from "../utils/WebsocketProvider";
@@ -74,7 +74,6 @@ function dayLabel(iso: string): string {
   yesterday.setDate(today.getDate() - 1);
 
   const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  if (sameDay(date, today)) return "Today";
   if (sameDay(date, yesterday)) return "Yesterday";
   return date.toLocaleDateString(undefined, {
     month: "long",
@@ -111,7 +110,7 @@ type Row =
  * whether each message continues the previous author's run. Doing this once
  * here keeps the row component free of neighbour lookups.
  */
-function buildRows(messages: Message[]): Row[] {
+function buildRows(messages: Message[], today: string): Row[] {
   const rows: Row[] = [];
   let lastDay = "";
   let previous: Message | undefined;
@@ -122,7 +121,7 @@ function buildRows(messages: Message[]): Row[] {
       rows.push({
         kind: "day",
         key: "day-" + day,
-        label: dayLabel(message.created_at),
+        label: day === today ? "Today" : dayLabel(message.created_at),
       });
       lastDay = day;
       previous = undefined;
@@ -217,7 +216,7 @@ function MessageEditor({
   );
 }
 
-function MessageRow({
+const MessageRow = memo(function MessageRow({
   message,
   grouped,
   isMine,
@@ -377,7 +376,7 @@ function MessageRow({
       </div>
     </div>
   );
-}
+});
 
 export interface MessageViewProps {
   channelId: string;
@@ -432,6 +431,23 @@ function HistorySkeleton() {
   );
 }
 
+// The getter builds a fresh array. Read it once per store snapshot, and
+// keep the previous array when only another channel changed.
+function channelSelector(channelId: string) {
+  type State = ReturnType<typeof useMessageStore.getState>;
+  let previous: State | undefined;
+  let messages: Message[] = [];
+  return (state: State) => {
+    if (state === previous) return messages;
+    const next = state.getChannelMessages(channelId);
+    if (next.length !== messages.length || next.some((m, i) => m !== messages[i])) {
+      messages = next;
+    }
+    previous = state;
+    return messages;
+  };
+}
+
 export function MessageView({
   channelId,
   title,
@@ -440,8 +456,10 @@ export function MessageView({
   actions,
   aboveComposer,
 }: MessageViewProps) {
-  const { getChannelMessages, fetchChannelMessages, fetchOlderMessages } =
-    useMessageStore();
+  const fetchChannelMessages = useMessageStore((state) => state.fetchChannelMessages);
+  const fetchOlderMessages = useMessageStore((state) => state.fetchOlderMessages);
+  const selectMessages = useMemo(() => channelSelector(channelId), [channelId]);
+  const messages = useMessageStore(selectMessages);
   const historyStatus = useMessageStore((state) => state.status[channelId]);
   // A string while there is more to load, null at the start of the channel
   const olderCursor = useMessageStore((state) => state.older[channelId]);
@@ -450,11 +468,10 @@ export function MessageView({
   );
   const setActiveChannel = useReadStore((state) => state.setActiveChannel);
   const markRead = useReadStore((state) => state.markRead);
-  const { fetchUsers } = useUserStore();
+  const fetchUsers = useUserStore((state) => state.fetchUsers);
   const { getWs } = useWebSocket();
   const { getCurrentUser } = useAuth();
 
-  const messages = getChannelMessages(channelId);
   const currentUser = getCurrentUser();
 
   // Moderation only exists in a guild. A DM has no guild, so no standing, so
@@ -478,6 +495,7 @@ export function MessageView({
   const currentUserId = currentUser?.id;
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useCallback(() => inputRef.current?.focus(), []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
@@ -494,7 +512,9 @@ export function MessageView({
   const restoreAttachments = attachments.restore;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const rows = useMemo(() => buildRows(messages), [messages]);
+  // Refresh relative day labels on the first render after midnight.
+  const today = new Date().toDateString();
+  const rows = useMemo(() => buildRows(messages, today), [messages, today]);
 
   useEffect(() => {
     if (!channelId) return;
@@ -520,7 +540,7 @@ export function MessageView({
   }, [channelId, historyStatus, newest?.seq, markRead]);
 
   // Guild channels can carry messages from members we have never loaded.
-  // Keyed on length, not the array: the store returns a fresh array each render.
+  // Only request authors when switching channels or changing history length.
   useEffect(() => {
     const senderIds = [...new Set(messages.map((m) => m.sender_id))];
     if (senderIds.length > 0) fetchUsers(senderIds);
@@ -811,7 +831,7 @@ export function MessageView({
                   canModerate(row.message.sender_id)
                 }
                 selfName={currentUser?.username}
-                onEdited={() => inputRef.current?.focus()}
+                onEdited={focusComposer}
               />
             )
           )

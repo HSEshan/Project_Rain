@@ -1,5 +1,6 @@
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 from libs.db import FriendRequest, Friendship
 from src.friendship.schemas import FriendRequestCreate
 from libs.db import User
@@ -129,6 +130,7 @@ class FriendshipRepository:
     async def get_user_friends(db: AsyncSession, user_id: str) -> list[User]:
         result = await db.execute(
             select(User)
+            .options(load_only(User.id, User.username, User.avatar_key))
             .join(
                 Friendship,
                 or_(Friendship.user_1_id == User.id, Friendship.user_2_id == User.id),
@@ -143,6 +145,19 @@ class FriendshipRepository:
         )
         friends = result.scalars().all()
         return friends
+
+    @staticmethod
+    async def all_friends(db: AsyncSession, actor_id: str, member_ids: list[str]) -> bool:
+        # GroupDMCreate validates distinct ids. Each sorted pair is a primary key.
+        pairs = [
+            FriendshipRepository._normalize_user_ids([actor_id, member_id])
+            for member_id in member_ids
+        ]
+        pair = tuple_(Friendship.user_1_id, Friendship.user_2_id)
+        count = await db.scalar(
+            select(func.count()).select_from(Friendship).where(pair.in_(pairs))
+        )
+        return count == len(pairs)
 
     @staticmethod
     async def get_friendship_by_user_ids(

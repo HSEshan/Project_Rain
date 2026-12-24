@@ -32,7 +32,9 @@ from src.user.schemas import (
 
 class UserService(BaseService):
     async def get_user_by_id(self, user_id: str) -> User:
-        return await UserRepository.get_user_by_id(self.db, user_id)
+        return await UserRepository.get_user_by_id(
+            self.db, user_id, User.id, User.username, User.avatar_key
+        )
 
     async def get_user_by_username(self, username: str) -> User:
         return await UserRepository.get_user_by_username(self.db, username)
@@ -58,7 +60,9 @@ class UserService(BaseService):
         viewer is a member of. Nothing tells the viewer about a relationship
         they are not part of.
         """
-        user = await UserRepository.get_user_by_id(self.db, user_id)
+        user = await UserRepository.get_user_by_id(
+            self.db, user_id, User.id, User.username, User.avatar_key, User.bio, User.created_at
+        )
         user_id = str(user.id)
         viewer_id = str(viewer_id)
 
@@ -154,7 +158,7 @@ class UserService(BaseService):
         # Friendship rows are stored with the ids sorted, so a single ordered
         # pair would miss half of them.
         friendship = await self.db.execute(
-            select(Friendship).where(
+            select(Friendship.user_1_id).where(
                 or_(
                     and_(
                         Friendship.user_1_id == viewer_id,

@@ -14,6 +14,7 @@ from libs.media import media_url
 from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 
 class AttachmentResponse(BaseModel):
@@ -163,6 +164,17 @@ async def message_responses(
     if messages:
         attachments = await db.execute(
             select(Attachment)
+            .options(
+                load_only(
+                    Attachment.id,
+                    Attachment.message_id,
+                    Attachment.key,
+                    Attachment.content_type,
+                    Attachment.width,
+                    Attachment.height,
+                    Attachment.size_bytes,
+                )
+            )
             .where(Attachment.message_id.in_([m.id for m in messages]))
             .order_by(Attachment.position)
         )
