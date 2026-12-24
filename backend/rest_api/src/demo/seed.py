@@ -25,6 +25,7 @@ import structlog
 from libs.db import (
     Channel,
     ChannelMember,
+    DIRECT_CHANNEL_TYPES,
     allocate_seqs,
     ChannelType,
     FriendRequest,
@@ -48,7 +49,6 @@ from src.demo.data import (
     DEMO,
     DEMO_BIO,
     DEMO_EMAIL,
-    DEMO_EMAIL_DOMAIN,
     DEMO_GUILD_DESCRIPTION,
     DEMO_GUILD_NAME,
     DEMO_USERNAME,
@@ -104,9 +104,12 @@ async def _ensure_membership(db: AsyncSession, channel_id: str, user_id: str) ->
         select(ChannelMember.id).where(
             ChannelMember.channel_id == channel_id,
             ChannelMember.user_id == user_id,
-        )
+        ).order_by(ChannelMember.joined_at, ChannelMember.id)
     )
-    if existing.scalar_one_or_none():
+    ids = existing.scalars().all()
+    if ids:
+        if len(ids) > 1:
+            await db.execute(delete(ChannelMember).where(ChannelMember.id.in_(ids[1:])))
         return
     db.add(ChannelMember.joining(channel_id, user_id))
 
@@ -136,9 +139,13 @@ async def _ensure_dm_channel(db: AsyncSession, user_a: str, user_b: str) -> Chan
             ChannelMember.user_id == user_b,
             Channel.id.in_(a_channels),
         )
+        .order_by(Channel.created_at, Channel.id)
+        .limit(1)
     )
     channel = existing.scalars().first()
     if channel:
+        await _ensure_membership(db, channel.id, user_a)
+        await _ensure_membership(db, channel.id, user_b)
         return channel
 
     channel = Channel(id=generate_id(), type=ChannelType.DM)
@@ -151,6 +158,11 @@ async def _ensure_dm_channel(db: AsyncSession, user_a: str, user_b: str) -> Chan
 
 
 async def ensure_demo_data(db: AsyncSession) -> User:
+    user, _, _ = await _ensure_demo_data(db)
+    return user
+
+
+async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
     """Create every account, the guild, its channels and the friendships.
 
     Safe to call on a database that already has all of it; each piece is looked
@@ -167,9 +179,10 @@ async def ensure_demo_data(db: AsyncSession) -> User:
 
     # --- the guild -------------------------------------------------------
     guild_result = await db.execute(
+        # IDs are random UUIDs. Only use them to break timestamp ties.
         select(Guild).where(
             Guild.name == DEMO_GUILD_NAME, Guild.owner_id == demo_user.id
-        )
+        ).order_by(Guild.created_at, Guild.id).limit(1)
     )
     guild = guild_result.scalar_one_or_none()
     if not guild:
@@ -215,11 +228,14 @@ async def ensure_demo_data(db: AsyncSession) -> User:
     await db.flush()
 
     # --- its channels ----------------------------------------------------
+    keep_ids: set[str] = set()
     for definition in DEMO.channels:
         existing = await db.execute(
             select(Channel).where(
-                Channel.guild_id == guild.id, Channel.name == definition.name
-            )
+                Channel.guild_id == guild.id,
+                Channel.name == definition.name,
+                Channel.type == definition.type,
+            ).order_by(Channel.created_at, Channel.id).limit(1)
         )
         channel = existing.scalar_one_or_none()
         if not channel:
@@ -232,6 +248,9 @@ async def ensure_demo_data(db: AsyncSession) -> User:
             )
             db.add(channel)
             await db.flush()
+        else:
+            channel.description = definition.description
+        keep_ids.add(channel.id)
 
         # Membership of the channel, not of the guild, is what routes events
         for user_id in members:
@@ -244,7 +263,8 @@ async def ensure_demo_data(db: AsyncSession) -> User:
             continue
         companion = companions[definition.username]
         await _ensure_friendship(db, demo_user.id, companion.id)
-        await _ensure_dm_channel(db, demo_user.id, companion.id)
+        dm = await _ensure_dm_channel(db, demo_user.id, companion.id)
+        keep_ids.add(dm.id)
     await db.flush()
 
     # --- one unanswered friend request -----------------------------------
@@ -259,7 +279,7 @@ async def ensure_demo_data(db: AsyncSession) -> User:
             select(FriendRequest).where(
                 FriendRequest.from_user_id == requester.id,
                 FriendRequest.to_user_id == demo_user.id,
-            )
+            ).limit(1)
         )
         if not existing.scalar_one_or_none():
             db.add(
@@ -271,14 +291,15 @@ async def ensure_demo_data(db: AsyncSession) -> User:
             )
     await db.flush()
 
-    return demo_user
+    return demo_user, guild, keep_ids
 
 
 async def _seed_users(db: AsyncSession) -> dict[str, User]:
     """Every seeded account, keyed by username, for message authorship."""
-    result = await db.execute(
-        select(User).where(User.email.like(f"%@{DEMO_EMAIL_DOMAIN}"))
-    )
+    emails = [DEMO_EMAIL, *(c.email for c in DEMO.companions)]
+    if DEMO.pending_requester:
+        emails.append(DEMO.pending_requester.email)
+    result = await db.execute(select(User).where(User.email.in_(emails)))
     return {user.email.split("@")[0]: user for user in result.scalars().all()}
 
 
@@ -303,7 +324,7 @@ async def reset_demo_state(
     signed in at the same moment will see a stale view until their next fetch,
     which is inherent to sharing one account and is the tradeoff taken here.
     """
-    demo_user = await ensure_demo_data(db)
+    demo_user, demo_guild, keep_ids = await _ensure_demo_data(db)
     users = await _seed_users(db)
     seed_user_ids = [user.id for user in users.values()]
     # The cast the seed makes friends with the demo account. Narrower than
@@ -315,13 +336,6 @@ async def reset_demo_state(
         for companion in DEMO.companions
         if companion.friend and companion.username in users
     ]
-
-    guild_result = await db.execute(
-        select(Guild).where(
-            Guild.name == DEMO_GUILD_NAME, Guild.owner_id == demo_user.id
-        )
-    )
-    demo_guild = guild_result.scalar_one()
 
     # --- images a visitor uploaded ---------------------------------------
     # The seed defines no avatars and no icon, so anything set is a visitor's.
@@ -406,43 +420,29 @@ async def reset_demo_state(
     )
 
     # --- channels the visitor added to the demo guild ---------------------
-    keep_names = [definition.name for definition in DEMO.channels]
-    stray_channels = await db.execute(
-        select(Channel.id).where(
-            Channel.guild_id == demo_guild.id, Channel.name.notin_(keep_names)
-        )
-    )
-    await ChannelRepository.delete_channels(db, list(stray_channels.scalars().all()))
-
-    # --- DMs with anyone but the seeded friends --------------------------
+    # Keep the exact channels selected above, including just one DM per friend.
     demo_channel_ids = select(ChannelMember.channel_id).where(
         ChannelMember.user_id == demo_user.id
     )
-    stray_dms = await db.execute(
-        select(Channel.id)
-        .join(ChannelMember, ChannelMember.channel_id == Channel.id)
-        .where(
-            Channel.type == ChannelType.DM,
-            Channel.id.in_(demo_channel_ids),
-            ChannelMember.user_id.notin_([demo_user.id, *friend_ids]),
-        )
+    # Leaving a group transfers ownership. Clean up cast-only groups even
+    # after the visitor leaves, without touching other people's groups.
+    outside_channels = select(ChannelMember.channel_id).where(
+        ChannelMember.user_id.notin_(seed_user_ids)
     )
-    await ChannelRepository.delete_channels(db, list(set(stray_dms.scalars().all())))
-
-    # --- group DMs, all of them -------------------------------------------
-    # The seed creates none, so every group the demo account is in was made by
-    # a visitor. Unlike a two-person DM there is no "with the seeded cast"
-    # exception to carve out: a group with demo_ada in it is still one visitor's
-    # room, and leaving it would show it to the next.
-    stray_groups = await db.execute(
+    stray_channels = await db.scalars(
         select(Channel.id).where(
-            Channel.type == ChannelType.GROUP_DM,
-            Channel.id.in_(demo_channel_ids),
+            Channel.id.notin_(keep_ids),
+            or_(
+                Channel.guild_id == demo_guild.id,
+                Channel.type.in_(DIRECT_CHANNEL_TYPES)
+                & Channel.id.in_(demo_channel_ids),
+                (Channel.type == ChannelType.GROUP_DM)
+                & Channel.owner_id.in_(seed_user_ids)
+                & Channel.id.notin_(outside_channels),
+            ),
         )
     )
-    await ChannelRepository.delete_channels(
-        db, list(set(stray_groups.scalars().all()))
-    )
+    await ChannelRepository.delete_channels(db, list(stray_channels))
 
     # --- friendships but the seeded ones, and every request ---------------
     await db.execute(
@@ -468,7 +468,7 @@ async def reset_demo_state(
     # The seeded data may have just been partially removed above (a visitor who
     # left the guild, or deleted a DM), so rebuild before re-seeding messages.
     demo_user = await ensure_demo_data(db)
-    await _seed_messages(db, demo_user, demo_guild, users)
+    await _seed_messages(db, demo_user, demo_guild, users, keep_ids)
     return demo_user
 
 
@@ -477,6 +477,7 @@ async def _seed_messages(
     demo_user: User,
     demo_guild: Guild,
     users: dict[str, User],
+    keep_ids: set[str],
 ) -> None:
     """Wipe every message the demo account can see, then write the scripted ones."""
     visible_channel_ids = (
@@ -519,7 +520,9 @@ async def _seed_messages(
     for name, scripted in DEMO.guild_messages.items():
         channel = await db.execute(
             select(Channel).where(
-                Channel.guild_id == demo_guild.id, Channel.name == name
+                Channel.guild_id == demo_guild.id,
+                Channel.name == name,
+                Channel.id.in_(keep_ids),
             )
         )
         channel = channel.scalar_one_or_none()
