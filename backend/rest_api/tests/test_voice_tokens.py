@@ -30,10 +30,10 @@ def test_token_allows_exactly_mic_camera_and_screen_share() -> None:
     ]
 
 
-def test_ttl_setting_defaults_to_six_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ttl_setting_defaults_to_ten_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LIVEKIT_TOKEN_TTL_SECONDS", raising=False)
     fresh = SettingsFactory(_env_file=None, **_required_fields())
-    assert fresh.LIVEKIT_TOKEN_TTL_SECONDS == 6 * 60 * 60
+    assert fresh.LIVEKIT_TOKEN_TTL_SECONDS == 10 * 60
 
 
 def test_ttl_setting_reads_env_var(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -6,5 +6,11 @@ class CurrentUser(BaseModel):
     name: str
     id: str
     exp: int
-    # None for a token from before tokens named their session
-    session_id: str | None = None
+    session_id: str
+    is_demo: bool = False
+
+    @property
+    def limit_key(self) -> str:
+        """Who a limit counts. The demo account is shared, so there it is the
+        session: one visitor must not use up the next one's."""
+        return self.session_id if self.is_demo else self.id

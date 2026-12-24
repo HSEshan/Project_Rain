@@ -39,7 +39,7 @@ from libs.event.schema import (  # noqa: E402
     TargetType,
 )
 from src.api import router  # noqa: E402
-from src.api.router import websocket_endpoint  # noqa: E402
+from signed_in import open_as  # noqa: E402
 from src.auth.models import CurrentUser  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.event.event_dispatcher import EventDispatcher  # noqa: E402
@@ -109,6 +109,7 @@ def user_expiring_in(seconds):
         email="someone@example.test",
         name="someone",
         exp=int(time.time()) + seconds,
+        session_id="laptop",
     )
 
 
@@ -199,7 +200,7 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
 
     def token(self, exp):
         payload = {"sub": "someone@example.test", "name": "someone", "id": USER}
-        payload["exp"] = exp
+        payload |= {"exp": exp, "sid": "laptop"}
         return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
     async def test_idle_socket_is_closed_with_1008_and_unrouted(self):
@@ -209,7 +210,7 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
         try:
             with mock.patch.object(router, "ready_frame", no_snapshot):
                 await asyncio.wait_for(
-                    websocket_endpoint(socket, self.token(exp)),
+                    open_as(socket, self.token(exp)),
                     timeout=exp - time.time() + 2,
                 )
         except TimeoutError:
@@ -229,19 +230,27 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
 
 
 
-class TokenWithoutExpIsRefused(unittest.IsolatedAsyncioTestCase):
-    """A signed token with no exp would never expire, so it is refused outright."""
+class IncompleteTokenIsRefused(unittest.IsolatedAsyncioTestCase):
+    """Without `exp` a token never expires; without `sid` signing out cannot end it."""
 
-    async def test_signed_token_without_exp_is_1008(self):
+    async def test_signed_token_without_exp_or_sid_is_1008(self):
         from fastapi import WebSocketException
 
         from src.auth.service import get_current_user_ws
 
-        payload = {"sub": "someone@example.test", "name": "someone", "id": USER}
-        token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-        with self.assertRaises(WebSocketException) as caught:
-            await get_current_user_ws(token)
-        self.assertEqual(caught.exception.code, 1008)
+        whole = {
+            "sub": "someone@example.test",
+            "name": "someone",
+            "id": USER,
+            "exp": int(time.time()) + 60,
+            "sid": "laptop",
+        }
+        for missing in ("exp", "sid"):
+            payload = {key: value for key, value in whole.items() if key != missing}
+            token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+            with self.subTest(missing), self.assertRaises(WebSocketException) as caught:
+                await get_current_user_ws(token)
+            self.assertEqual(caught.exception.code, 1008)
 
 if __name__ == "__main__":
     unittest.main()

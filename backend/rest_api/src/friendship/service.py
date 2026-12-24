@@ -6,6 +6,7 @@ from src.channel.schemas import DMChannelCreate
 from src.database.core import get_db
 from src.database.service import BaseService
 from libs.db import FriendRequest
+from src.demo.limits import refuse_demo_contact
 from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestAccept, FriendRequestCreate
 from src.realtime import events
@@ -17,6 +18,7 @@ class FriendshipService(BaseService):
     async def create_friend_request(
         self, user: CurrentUser, to_username: str
     ) -> FriendRequest:
+        refuse_demo_contact(user.name, to_username)
         async with self.db.begin():
             friend_request = await FriendshipRepository.create_friend_request(
                 self.db,

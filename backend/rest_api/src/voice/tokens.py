@@ -20,7 +20,7 @@ from src.core.config import settings
 
 
 def token_ttl() -> timedelta:
-    """The configured join-token lifetime (`LIVEKIT_TOKEN_TTL_SECONDS`, 6h by default)."""
+    """The configured join-token lifetime (`LIVEKIT_TOKEN_TTL_SECONDS`, 10 minutes by default)."""
     return timedelta(seconds=settings.LIVEKIT_TOKEN_TTL_SECONDS)
 
 
@@ -31,10 +31,17 @@ def create_join_token(
     room: str,
     user_id: str,
     username: str,
+    may_share_screen: bool = True,
     ttl: timedelta | None = None,
 ) -> str:
     if ttl is None:
         ttl = token_ttl()
+    # Everything a member may publish, enforced by LiveKit, so a modified client
+    # cannot publish anything else. `screen_share_audio` is the sound of a shared
+    # tab or screen, a track of its own.
+    sources = ["microphone", "camera"]
+    if may_share_screen:
+        sources += ["screen_share", "screen_share_audio"]
     now = datetime.now(timezone.utc)
     claims = {
         "iss": api_key,
@@ -49,15 +56,7 @@ def create_join_token(
             "canSubscribe": True,
             "canPublish": True,
             "canPublishData": True,
-            # Everything a member may publish, enforced by LiveKit, so a modified
-            # client cannot publish anything else. `screen_share_audio` is the
-            # sound of a shared tab or screen, a track of its own.
-            "canPublishSources": [
-                "microphone",
-                "camera",
-                "screen_share",
-                "screen_share_audio",
-            ],
+            "canPublishSources": sources,
         },
     }
     return jwt.encode(payload=claims, key=api_secret, algorithm="HS256")

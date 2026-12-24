@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Response, status
-from src.auth.cookies import set_refresh_cookie
+from src.auth.cookies import set_session_cookies
+from src.auth.origin import refuse_other_sites
 from src.core.rate_limit import DEMO_IP, limit_ip
 from src.demo.schemas import DemoSession, DemoStatus
 from src.demo.service import DemoService, get_demo_service
@@ -23,16 +24,18 @@ async def get_demo_status(demo_service: DemoService = Depends(get_demo_service))
     "/login",
     response_model=DemoSession,
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(limit_ip(DEMO_IP))],
+    dependencies=[Depends(refuse_other_sites), Depends(limit_ip(DEMO_IP))],
 )
 async def login_as_demo(
     response: Response, demo_service: DemoService = Depends(get_demo_service)
 ):
     """Reset the demo account and return a token for it.
 
-    503 when `DEMO_ENABLED` is false. Sets the same refresh cookie a real
+    503 when `DEMO_ENABLED` is false. Sets the same cookies a real
     sign-in does, so a demo session renews itself like any other.
     """
     body, session = await demo_service.login()
-    set_refresh_cookie(response, session.refresh_token, session.refresh_expires_at)
+    set_session_cookies(
+        response, session.access_token, session.refresh_token, session.refresh_expires_at
+    )
     return body

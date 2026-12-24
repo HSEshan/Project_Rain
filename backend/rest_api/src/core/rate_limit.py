@@ -104,10 +104,11 @@ def limit_ip(rule: RateLimit):
 
 
 def limit_user(rule: RateLimit):
-    """A route dependency: at most `rule` per signed-in account."""
+    """A route dependency: at most `rule` per signed-in account
+    (`CurrentUser.limit_key`)."""
 
     async def dependency(user: user_dependency) -> None:
-        await enforce(rule, str(user.id))
+        await enforce(rule, user.limit_key)
 
     return dependency
 

@@ -96,7 +96,8 @@ class FakeSocket:
 def user():
     # Far-future expiry: only the TTL arithmetic reads it
     return CurrentUser(
-        id=USER, email="someone@example.test", name="someone", exp=4_102_444_800
+        id=USER, email="someone@example.test", name="someone", exp=4_102_444_800,
+        session_id="laptop",
     )
 
 

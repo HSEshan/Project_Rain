@@ -1,15 +1,18 @@
+import jwt
 import structlog
 from fastapi import WebSocket, WebSocketException, status
-import jwt
 from jwt import PyJWTError
+from libs.cookies import access_cookie_name
 from src.auth.models import CurrentUser
 from src.core.config import settings
 
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = settings.ALGORITHM
 
-# Written by the client (`frontend/src/auth/tokenStore.ts`)
-ACCESS_TOKEN_COOKIE = "token"
+ACCESS_COOKIE_NAME = access_cookie_name(settings.ENVIRONMENT)
+# Written by the page itself until 2026-12. Read for one more release, for tabs
+# loaded before rest_api set the cookie above.
+OLD_ACCESS_COOKIE_NAME = "token"
 
 logger = structlog.get_logger()
 
@@ -28,21 +31,14 @@ def _first_cookie(websocket: WebSocket, name: str) -> str | None:
     return None
 
 
-def access_token_from(websocket: WebSocket, query_token: str | None) -> str:
+def access_token_from(websocket: WebSocket) -> str:
     """The access token this connection presents, or a 1008 refusal.
 
     The browser attaches the access cookie to the upgrade by itself, for a page
     on any site that opens a socket here, so the cookie only counts when
     `Origin` is one of ours (cross-site websocket hijacking). A page cannot
     forge `Origin`, and a browser always sends it, so a missing one is refused.
-
-    `?token=` is how tabs loaded before the cookie was used still connect. It
-    needs no Origin check, because only a page that can already read the token
-    can send it. It goes away in the release after this one (Phase 26 C1).
     """
-    if query_token:
-        return query_token
-
     origin = websocket.headers.get("origin")
     if origin not in settings.allowed_origins:
         logger.warning("Websocket refused: origin not allowed", origin=origin)
@@ -50,7 +46,9 @@ def access_token_from(websocket: WebSocket, query_token: str | None) -> str:
             code=status.WS_1008_POLICY_VIOLATION, reason="Origin not allowed"
         )
 
-    token = _first_cookie(websocket, ACCESS_TOKEN_COOKIE)
+    token = _first_cookie(websocket, ACCESS_COOKIE_NAME) or _first_cookie(
+        websocket, OLD_ACCESS_COOKIE_NAME
+    )
     if not token:
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION, reason="Not signed in"
@@ -60,11 +58,13 @@ def access_token_from(websocket: WebSocket, query_token: str | None) -> str:
 
 async def get_current_user_ws(token: str) -> CurrentUser:
     try:
-        # rest_api's create_access_token always sets exp and sub; a token
-        # without exp would otherwise never expire (and never get the
-        # expiry-close timer), so refuse it like any other bad token.
+        # Every session's token carries all three. One without `exp` would never
+        # expire, and one without `sid` could not be ended by signing out.
         payload = jwt.decode(
-            token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={"require": ["exp", "sub", "sid"]},
         )
         email = payload.get("sub")
         name = payload.get("name")
@@ -75,7 +75,12 @@ async def get_current_user_ws(token: str) -> CurrentUser:
                 code=status.WS_1008_POLICY_VIOLATION, reason="Invalid token payload"
             )
         return CurrentUser(
-            id=str(id), name=name, email=email, exp=exp, session_id=payload.get("sid")
+            id=str(id),
+            name=name,
+            email=email,
+            exp=exp,
+            session_id=payload["sid"],
+            is_demo=payload.get("demo", False),
         )
     except PyJWTError as e:
         logger.error(f"Error verifying user: {e}")

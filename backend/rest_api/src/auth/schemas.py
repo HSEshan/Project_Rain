@@ -3,13 +3,25 @@ import re
 from pydantic import BaseModel, EmailStr, field_validator
 
 USERNAME_MIN_LENGTH = 3
+USERNAME_MAX_LENGTH = 32
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 20
 
 
 class Token(BaseModel):
+    """What a sign-in or a renewal answers.
+
+    A browser gets the token as an `httpOnly` cookie and uses only the rest, which
+    says who is signed in and when to renew. `access_token` is for clients without
+    cookies, and for tabs loaded before the cookie existed.
+    """
+
     access_token: str
     token_type: str
+    user_id: str
+    username: str
+    # Seconds since the epoch
+    expires_at: int
 
 
 def _sentence(items: list[str]) -> str:
@@ -53,6 +65,10 @@ class UserCreate(BaseModel):
         if len(username) < USERNAME_MIN_LENGTH:
             raise ValueError(
                 f"Username must be at least {USERNAME_MIN_LENGTH} characters"
+            )
+        if len(username) > USERNAME_MAX_LENGTH:
+            raise ValueError(
+                f"Username must be at most {USERNAME_MAX_LENGTH} characters"
             )
         if not re.fullmatch(r"[a-zA-Z0-9_]+", username):
             raise ValueError(

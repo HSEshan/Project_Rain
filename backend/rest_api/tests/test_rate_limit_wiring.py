@@ -133,7 +133,13 @@ class RightPassword:
         from libs.db import generate_timestamp
 
         return IssuedSession(
-            access_token=Token(access_token="t", token_type="bearer"),
+            access_token=Token(
+                access_token="t",
+                token_type="bearer",
+                user_id="u1",
+                username="alice",
+                expires_at=4_102_444_800,
+            ),
             refresh_token="r",
             refresh_expires_at=generate_timestamp(timedelta(days=1)),
         )

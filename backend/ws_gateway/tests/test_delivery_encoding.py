@@ -48,7 +48,7 @@ class SocketDelivery(unittest.IsolatedAsyncioTestCase):
         self.dispatcher = EventDispatcher()
         self.dispatcher.set_websocket_manager(self.manager)
         self.fast, self.slow = RecordingSocket(), RecordingSocket()
-        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31)
+        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31, session_id="s")
         for tab in (self.fast, self.slow):
             await self.manager.add_client(user, tab)
         self.started, self.release = asyncio.Event(), asyncio.Event()
@@ -138,7 +138,7 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
         self.dispatcher = EventDispatcher()
         self.dispatcher.set_websocket_manager(self.manager)
         self.tabs = [RecordingSocket(), RecordingSocket()]
-        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31)
+        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31, session_id="s")
         for tab in self.tabs:
             await self.manager.add_client(user, tab)
 
@@ -229,7 +229,7 @@ class TheActorsOwnChange(unittest.IsolatedAsyncioTestCase):
         dispatcher = EventDispatcher()
         dispatcher.set_websocket_manager(manager)
         tabs = [RecordingSocket(), RecordingSocket()]
-        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31)
+        user = CurrentUser(id=USER, email="u@example.test", name="u", exp=2**31, session_id="s")
         for tab in tabs:
             await manager.add_client(user, tab)
 

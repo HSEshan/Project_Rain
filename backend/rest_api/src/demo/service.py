@@ -79,12 +79,7 @@ class DemoService(BaseService):
         session = await AuthService(self.db).issue_session(demo_user)
         logger.info("Demo session issued", user_id=str(demo_user.id))
         return (
-            DemoSession(
-                access_token=session.access_token.access_token,
-                token_type=session.access_token.token_type,
-                username=demo_user.username,
-                notice=NOTICE,
-            ),
+            DemoSession(**session.access_token.model_dump(), notice=NOTICE),
             session,
         )
 

@@ -10,6 +10,7 @@ from src.core.rate_limit import (
     limit_ip,
     limit_user,
 )
+from src.demo.limits import not_for_the_demo
 from src.guild.invite_links import InviteLinkService, get_invite_link_service
 from src.guild.schemas import (
     GuildBanResponse,
@@ -113,7 +114,7 @@ async def create_guild(
     "/{guild_id}/invite",
     response_model=GuildInviteResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(limit_user(GUILD_INVITE_USER))],
+    dependencies=[not_for_the_demo, Depends(limit_user(GUILD_INVITE_USER))],
 )
 async def create_guild_invite(
     guild_id: PathId,
@@ -133,6 +134,7 @@ async def create_guild_invite(
     "/{guild_id}/invites/{invite_id}/accept",
     response_model=GuildMemberResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[not_for_the_demo],
 )
 async def accept_guild_invite(
     invite_id: PathId,
@@ -244,7 +246,7 @@ async def remove_guild_ban(
     "/{guild_id}/invite-links",
     response_model=InviteLinkResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(limit_user(INVITE_LINK_USER))],
+    dependencies=[not_for_the_demo, Depends(limit_user(INVITE_LINK_USER))],
 )
 async def create_invite_link(
     guild_id: PathId,
@@ -293,7 +295,7 @@ async def preview_invite_link(
 @invite_router.post(
     "/{code}/accept",
     response_model=InviteLinkAccepted,
-    dependencies=[Depends(limit_user(INVITE_ACCEPT_USER))],
+    dependencies=[not_for_the_demo, Depends(limit_user(INVITE_ACCEPT_USER))],
 )
 async def accept_invite_link(
     code: str,

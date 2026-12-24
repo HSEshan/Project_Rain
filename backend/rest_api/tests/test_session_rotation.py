@@ -396,7 +396,7 @@ def test_a_route_refuses_a_token_signed_with_another_key(test_client):
 
 
 def test_a_route_refuses_an_expired_token(test_client):
-    token = run(create_access_token("x", "a@example.test", "a", timedelta(seconds=-5)))
+    token = run(create_access_token("x", "a@example.test", "a", timedelta(seconds=-5), session_id="s"))
     assert test_client.get("/channels/me", headers=bearer(token.access_token)).status_code == 401
 
 
@@ -404,14 +404,14 @@ def test_a_route_refuses_an_alg_none_token(test_client):
     def b64(data: dict) -> str:
         return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
 
-    claims = {"sub": "a@example.test", "id": "x", "name": "a", "exp": 4102444800}
+    claims = {"sub": "a@example.test", "id": "x", "name": "a", "sid": "s", "exp": 4102444800}
     unsigned = f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64(claims)}."
     assert test_client.get("/channels/me", headers=bearer(unsigned)).status_code == 401
 
 
 def test_a_route_refuses_a_token_without_an_id(test_client):
     token = jwt.encode(
-        {"sub": "a@example.test", "name": "a", "exp": generate_timestamp(timedelta(hours=1))},
+        {"sub": "a@example.test", "name": "a", "sid": "s", "exp": generate_timestamp(timedelta(hours=1))},
         SECRET_KEY,
         algorithm=ALGORITHM,
     )
@@ -419,8 +419,16 @@ def test_a_route_refuses_a_token_without_an_id(test_client):
 
 
 def test_a_route_refuses_a_signed_token_without_exp(test_client):
-    token = jwt.encode({"sub": "a@example.test", "id": "x", "name": "a"}, SECRET_KEY, algorithm=ALGORITHM)
+    token = jwt.encode(
+        {"sub": "a@example.test", "id": "x", "name": "a", "sid": "s"}, SECRET_KEY, algorithm=ALGORITHM
+    )
     assert test_client.get("/channels/me", headers=bearer(token)).status_code == 401
+
+
+def test_a_route_refuses_a_token_that_names_no_session(test_client):
+    # Signing out could never end it
+    token = run(create_access_token("x", "a@example.test", "a"))
+    assert test_client.get("/channels/me", headers=bearer(token.access_token)).status_code == 401
 
 
 def test_a_route_without_a_token_is_401(test_client):

@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from redis.exceptions import ConnectionError as RedisConnectionError  # noqa: E402
+from src.auth.models import CurrentUser  # noqa: E402
 from src.websocket import manager as manager_module  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.websocket.manager import (  # noqa: E402
@@ -43,10 +44,15 @@ class CountingRedis:
         self.counts[key] = self.counts.get(key, 0) + 1
         return [self.counts[key], window]
 
+    async def exists(self, key):
+        return 0  # no session has ended
+
 
 class BrokenRedis:
     async def eval(self, *args):
         raise RedisConnectionError("redis went away")
+
+    exists = eval
 
 
 class RoutingWithLimiter(FakeRedis):
@@ -147,6 +153,41 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
         for _ in range(CONNECT_RATE.limit + 5):
             socket = await self.connect_and_leave()
             self.assertIsNone(socket.closed_with)
+
+    async def test_demo_visitors_are_counted_apart(self):
+        # They share one account. One visitor's script must not lock out the rest.
+        def visitor(session):
+            return CurrentUser(
+                id=USER, email="d@example.test", name="demo", exp=4_102_444_800,
+                session_id=session, is_demo=True,
+            )
+
+        websocket_manager.max_sockets_per_user = 2
+        websocket_manager.set_redis_manager(
+            RoutingWithLimiter(CHANNELS, CountingRedis())
+        )
+
+        opened = []
+
+        async def admitted(session):
+            socket = ScriptedSocket([])
+            opened.append(socket)
+            return await websocket_manager.add_client(visitor(session), socket)
+
+        first = [await admitted("visit-1") for _ in range(3)]
+        self.assertEqual(first, [True, True, False])
+        self.assertTrue(await admitted("visit-2"))
+        for socket in opened:
+            await websocket_manager.remove_client(USER, socket)
+
+        for _ in range(CONNECT_RATE.limit):
+            allowed = await websocket_manager._connect_allowed(
+                visitor("visit-1").limit_key
+            )
+        self.assertFalse(allowed)
+        self.assertTrue(
+            await websocket_manager._connect_allowed(visitor("visit-2").limit_key)
+        )
 
     async def test_disabled_does_not_count(self):
         settings.RATE_LIMIT_ENABLED = False

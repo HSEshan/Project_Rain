@@ -165,7 +165,8 @@ def channels(n, prefix="channel"):
 
 def user(user_id):
     return CurrentUser(
-        id=user_id, email="someone@example.test", name="someone", exp=4_102_444_800
+        id=user_id, email="someone@example.test", name="someone", exp=4_102_444_800,
+        session_id="laptop",
     )
 
 
@@ -277,9 +278,9 @@ class RegisterRoundTrips(unittest.IsolatedAsyncioTestCase):
 
         await manager.add_client(user("user-1"), Socket())
 
-        # The rate limiter's EVAL, SETEX, EXISTS + SMEMBERS (cached
-        # membership), then two pipelines for 600 channels
-        self.assertEqual(client.round_trips, 6)
+        # EXISTS (has the session ended), the rate limiter's EVAL, SETEX,
+        # EXISTS + SMEMBERS (cached membership), then two pipelines for 600 channels
+        self.assertEqual(client.round_trips, 7)
         self.assertEqual(client.pipeline_sizes, [ROUTE_PIPELINE_CHUNK, 100])
         self.assertEqual(
             client.user_keys[RediKeys.user_grpc_endpoint("user-1")],

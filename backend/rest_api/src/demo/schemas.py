@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from src.auth.schemas import Token
 
 
 class DemoStatus(BaseModel):
@@ -13,8 +14,5 @@ class DemoStatus(BaseModel):
     notice: str | None = None
 
 
-class DemoSession(BaseModel):
-    access_token: str
-    token_type: str
-    username: str
+class DemoSession(Token):
     notice: str

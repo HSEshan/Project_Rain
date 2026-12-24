@@ -20,11 +20,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.api import router  # noqa: E402
-from src.api.router import websocket_endpoint  # noqa: E402
 from src.database import bounded  # noqa: E402
 from src.websocket import snapshot  # noqa: E402
 from src.websocket.manager import MAX_PENDING_FRAMES, websocket_manager  # noqa: E402
 from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from signed_in import open_as  # noqa: E402
 from test_socket_lifecycle import USER, ScriptedSocket, token  # noqa: E402
 
 READY = {"event_type": "ready", "snapshot": {"channels": []}}
@@ -57,7 +57,7 @@ class ReadyComesFirst(unittest.IsolatedAsyncioTestCase):
         websocket_manager.set_grpc_endpoint(ENDPOINT)
         websocket_manager.set_redis_manager(FakeRedis(CHANNELS))
         self.socket = TextSocket()
-        self.task = asyncio.create_task(websocket_endpoint(self.socket, token()))
+        self.task = asyncio.create_task(open_as(self.socket, token()))
         await asyncio.wait_for(self.reading.wait(), 2)
 
     async def asyncTearDown(self):

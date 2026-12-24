@@ -1,14 +1,11 @@
-"""Where the refresh token lives in a browser, and why it lives there.
+"""Where a session lives in a browser, and why it lives there.
 
-**The access token and the refresh token are stored differently on purpose.**
-The access token sits in a cookie JavaScript can read, and has to: REST calls
-send it as an `Authorization` header, so the client needs the string in hand
-(`apiClientBase`). The refresh token has no such requirement — it is only
-ever sent back to `/api/auth/refresh` and `/api/auth/logout` — so it is
-`httpOnly` and the page cannot read it at all. That is the whole reason for
-splitting a session across two tokens rather than one long-lived one: the
-credential that can renew a session is out of reach of anything that runs on
-the page, and the one that is reachable expires in an hour.
+**No script on the page can read either token.** Both are `httpOnly`. The access
+token goes with every request and expires in an hour. The refresh token, which can
+renew a session for 30 days, is only sent to `/api/auth`, so it travels far less.
+
+A browser attaches cookies whoever caused the request, so one that changes
+something must also come from one of our own pages (`src/auth/origin.py`).
 
 Same-origin does the rest of the work. Caddy serves the app and proxies
 `/api/*` to rest_api on one origin, so the cookie is a first-party cookie the
@@ -19,12 +16,15 @@ Origin, so a sibling `*.eshanhs.dev` page (same-site, so Lax sends the cookie)
 could call /auth/refresh and read the new token.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import Response
+from libs.cookies import access_cookie_name
+from src.auth.schemas import Token
 from src.core.config import ENVIRONMENT, settings
 
 REFRESH_COOKIE_NAME = "rain_refresh"
+ACCESS_COOKIE_NAME = access_cookie_name(settings.ENVIRONMENT.value)
 
 # A readable marker that says "this browser has a session", and nothing else.
 #
@@ -58,8 +58,31 @@ def _secure() -> bool:
     return settings.ENVIRONMENT is not ENVIRONMENT.DEVELOPMENT
 
 
+def set_session_cookies(
+    response: Response, access: Token, refresh_token: str, refresh_expires_at: datetime
+) -> None:
+    """Everything a browser needs for one session, after a sign-in or a renewal."""
+    set_refresh_cookie(response, refresh_token, refresh_expires_at)
+    response.set_cookie(
+        ACCESS_COOKIE_NAME,
+        access.access_token,
+        expires=datetime.fromtimestamp(access.expires_at, timezone.utc),
+        path="/",
+        httponly=True,
+        secure=_secure(),
+        samesite="lax",
+    )
+
+
+def clear_session_cookies(response: Response) -> None:
+    clear_refresh_cookie(response)
+    response.delete_cookie(
+        ACCESS_COOKIE_NAME, path="/", httponly=True, secure=_secure(), samesite="lax"
+    )
+
+
 def set_refresh_cookie(response: Response, token: str, expires_at: datetime) -> None:
-    """Sets both cookies. They are written together so they cannot disagree."""
+    """Sets the hint as well. They are written together so they cannot disagree."""
     set_session_hint(response, expires_at)
     response.set_cookie(
         REFRESH_COOKIE_NAME,

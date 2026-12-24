@@ -1,7 +1,7 @@
 import asyncio
 
 import structlog
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from libs.rate_limit import hit
 from libs.sessions import is_revoked
 from src.auth.service import access_token_from, get_current_user_ws
@@ -23,10 +23,8 @@ router = APIRouter(tags=["websocket", "gateway"])
 
 
 @router.websocket("/")
-async def websocket_endpoint(
-    websocket: WebSocket, token: str | None = Query(default=None)
-):
-    current_user = await get_current_user_ws(access_token_from(websocket, token))
+async def websocket_endpoint(websocket: WebSocket):
+    current_user = await get_current_user_ws(access_token_from(websocket))
 
     # Everything after authentication sits inside one try/finally, so however
     # the handler ends (a disconnect, a junk frame, an exception in
@@ -112,7 +110,7 @@ async def websocket_endpoint(
                     decision = await hit(
                         websocket_manager.redis_manager.redis,
                         MESSAGE_RATE,
-                        current_user.id,
+                        current_user.limit_key,
                     )
                     if not decision.allowed:
                         websocket_manager.enqueue_frame(

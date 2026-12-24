@@ -8,6 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # Set by the compose files. Decides the name of the access cookie.
+    ENVIRONMENT: str = "development"
+
     REDIS_HOST: str
     REDIS_PORT: int
     REDIS_DB: int

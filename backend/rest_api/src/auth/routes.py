@@ -4,10 +4,12 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from src.auth.cookies import (
+    ACCESS_COOKIE_NAME,
     REFRESH_COOKIE_NAME,
-    clear_refresh_cookie,
-    set_refresh_cookie,
+    clear_session_cookies,
+    set_session_cookies,
 )
+from src.auth.origin import refuse_other_sites
 from src.auth.schemas import Token, UserCreate, UserResponse
 from src.auth.service import AuthService, get_auth_service
 from src.core.rate_limit import (
@@ -18,7 +20,9 @@ from src.core.rate_limit import (
     limit_login_account,
 )
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(
+    prefix="/auth", tags=["auth"], dependencies=[Depends(refuse_other_sites)]
+)
 
 
 @router.post(
@@ -44,11 +48,10 @@ async def login_user(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     service: AuthService = Depends(get_auth_service),
 ):
-    """The access token is the body; the refresh token is a cookie the page
-    cannot read. See `src/auth/cookies.py` for why they are split."""
+    """Both tokens are set as cookies the page cannot read (`src/auth/cookies.py`)."""
     session = await service.login_user(form_data)
-    set_refresh_cookie(
-        response, session.refresh_token, session.refresh_expires_at
+    set_session_cookies(
+        response, session.access_token, session.refresh_token, session.refresh_expires_at
     )
     return session.access_token
 
@@ -87,10 +90,10 @@ async def refresh_session(
         failure = JSONResponse(
             status_code=exc.status_code, content={"detail": exc.detail}
         )
-        clear_refresh_cookie(failure)
+        clear_session_cookies(failure)
         return failure
-    set_refresh_cookie(
-        response, session.refresh_token, session.refresh_expires_at
+    set_session_cookies(
+        response, session.access_token, session.refresh_token, session.refresh_expires_at
     )
     return session.access_token
 
@@ -99,6 +102,7 @@ async def refresh_session(
 async def logout(
     response: Response,
     rain_refresh: Annotated[Optional[str], Cookie(alias=REFRESH_COOKIE_NAME)] = None,
+    access: Annotated[Optional[str], Cookie(alias=ACCESS_COOKIE_NAME)] = None,
     service: AuthService = Depends(get_auth_service),
 ):
     """Revoke the session server-side, then clear the cookie.
@@ -108,5 +112,5 @@ async def logout(
     anything to revoke: the caller cannot act on the difference, and a sign-out
     that can fail is one people learn to distrust.
     """
-    await service.revoke_session(rain_refresh)
-    clear_refresh_cookie(response)
+    await service.revoke_session(rain_refresh, access)
+    clear_session_cookies(response)

@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import jwt  # noqa: E402
 from src.api import router  # noqa: E402
-from src.api.router import websocket_endpoint  # noqa: E402
+from signed_in import open_as  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.websocket.manager import (  # noqa: E402
     MAX_SOCKETS_PER_USER,
@@ -90,13 +90,14 @@ def token(seconds=60):
         "name": "someone",
         "id": USER,
         "exp": int(time.time()) + seconds,
+        "sid": "laptop",
     }
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 async def run(socket, timeout=2):
     with patch.object(router, "ready_frame", no_snapshot):
-        await asyncio.wait_for(websocket_endpoint(socket, token()), timeout=timeout)
+        await asyncio.wait_for(open_as(socket, token()), timeout=timeout)
 
 
 class SocketLifecycle(unittest.IsolatedAsyncioTestCase):

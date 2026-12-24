@@ -6,7 +6,7 @@ import structlog
 from fastapi import Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from libs.db import RefreshToken, User, generate_id, generate_timestamp
-from libs.sessions import mark_revoked
+from libs.sessions import is_revoked, mark_revoked
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.schemas import Token, UserCreate, UserResponse
@@ -15,10 +15,12 @@ from src.auth.utils import (
     generate_refresh_token,
     hash_refresh_token,
     parse_login_method,
+    session_of,
 )
 from src.core.config import REVOCATION_SECONDS, settings
 from src.database.core import get_db
 from src.database.service import BaseService
+from src.demo.data import DEMO_EMAIL
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import (
@@ -97,7 +99,10 @@ class AuthService(BaseService):
         return result.first() is not None
 
     async def get_user_by_username(self, username: str) -> User | None:
-        result = await self.db.execute(select(User).filter(User.username == username))
+        """Ignoring case, so nobody can pass for "Eshan" by registering "eshan"."""
+        result = await self.db.execute(
+            select(User).where(func.lower(User.username) == username.lower()).limit(1)
+        )
         return result.scalar_one_or_none()
 
     async def register_user(self, user: UserCreate) -> UserResponse:
@@ -179,11 +184,19 @@ class AuthService(BaseService):
         # the Phase 1 bug that cost an afternoon in `create_guild_channel`.
         await self.db.commit()
 
-        access = await create_access_token(
-            str(user.id), user.email, user.username, session_id=family_id
-        )
+        access = await self._access_token(user, family_id)
         return IssuedSession(
             access_token=access, refresh_token=raw, refresh_expires_at=expires_at
+        )
+
+    @staticmethod
+    async def _access_token(user: User, family_id: str) -> Token:
+        return await create_access_token(
+            str(user.id),
+            user.email,
+            user.username,
+            session_id=family_id,
+            demo=user.email == DEMO_EMAIL,
         )
 
     async def rotate_session(self, raw_token: str | None) -> IssuedSession:
@@ -228,14 +241,14 @@ class AuthService(BaseService):
         await self._delete_expired_for(row.user_id, now)
         await self.db.commit()
 
-        access = await create_access_token(
-            str(user.id), user.email, user.username, session_id=str(row.family_id)
-        )
+        access = await self._access_token(user, str(row.family_id))
         return IssuedSession(
             access_token=access, refresh_token=raw, refresh_expires_at=row.expires_at
         )
 
-    async def revoke_session(self, raw_token: str | None) -> None:
+    async def revoke_session(
+        self, raw_token: str | None, access_token: str | None = None
+    ) -> None:
         """Sign out. Ends the family, not just the token presented.
 
         The family *is* the session, so leaving its live token valid would mean
@@ -244,16 +257,21 @@ class AuthService(BaseService):
         can fail is a sign-out people learn to distrust, and there is nothing
         the client could do about the error anyway.
         """
-        if not raw_token:
-            return
+        row = None
         # Locked, so a renewal in progress finishes first. Otherwise the family
         # would be revoked without the successor that renewal was about to add.
-        row = await self._locked_by_hash(hash_refresh_token(raw_token))
+        if raw_token:
+            row = await self._locked_by_hash(hash_refresh_token(raw_token))
         if row is None:
+            # After its 30 days a session has no refresh token left, but its last
+            # access token can work for up to an hour more.
+            session = session_of(access_token)
+            if session and not await is_revoked(realtime_publisher.redis, session[1]):
+                await self._end_family(*session, generate_timestamp(), was_live=True)
             return
         # The token presented may already be spent, so the live one is locked too
         await self._family_head(row.family_id)
-        await self._end_family(row, generate_timestamp())
+        await self._end_family(row.user_id, row.family_id, generate_timestamp())
 
     def _add_refresh_token(
         self, user_id: str, family_id: str, expires_at: datetime
@@ -329,7 +347,7 @@ class AuthService(BaseService):
             # the family was already dead and this is a stale browser.
             had_live_token=head is not None,
         )
-        await self._end_family(row, now)
+        await self._end_family(row.user_id, row.family_id, now)
         raise UnauthorizedException("Session expired")
 
     async def _family_head(self, family_id: str) -> RefreshToken | None:
@@ -345,10 +363,14 @@ class AuthService(BaseService):
         )
         return result.scalars().first()
 
-    async def _end_family(self, row: RefreshToken, now: datetime) -> None:
+    async def _end_family(
+        self, user_id: str, family_id: str, now: datetime, was_live: bool = False
+    ) -> None:
         """End the session everywhere: no more renewals, no more use of the
-        access tokens already out, and its sockets closed. Commits."""
-        user_id, family_id = str(row.user_id), str(row.family_id)
+        access tokens already out, and its sockets closed. Commits.
+
+        `was_live` says so when there may be no refresh token left to show it."""
+        user_id, family_id = str(user_id), str(family_id)
         ended = await self.db.execute(
             update(RefreshToken)
             .where(
@@ -365,7 +387,7 @@ class AuthService(BaseService):
             family_id,
             ttl_seconds=REVOCATION_SECONDS,
         )
-        if not ended.rowcount:
+        if not ended.rowcount and not was_live:
             # Over already, and the gateways were told then. Without this, one dead
             # token could be sent again and again to make work for them.
             return

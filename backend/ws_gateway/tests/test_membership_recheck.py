@@ -64,7 +64,8 @@ class DbFakeRedis(FakeRedis):
 
 def other(n):
     return CurrentUser(
-        id=f"user-{n}", email=f"u{n}@example.test", name=f"u{n}", exp=4_102_444_800
+        id=f"user-{n}", email=f"u{n}@example.test", name=f"u{n}", exp=4_102_444_800,
+        session_id="laptop",
     )
 
 

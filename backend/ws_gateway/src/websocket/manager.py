@@ -156,7 +156,7 @@ class WebsocketManager:
     def __init__(self):
         self._writers: dict[WebSocket, SocketWriter] = {}
         # The session each socket was opened by, to close them when it ends
-        self._sessions: dict[WebSocket, str | None] = {}
+        self._sessions: dict[WebSocket, str] = {}
         self.clients: dict[str, set[WebSocket]] = {}
         # One lock per user, held across every routing change for that user.
         # Connect, disconnect and refresh each walk the user's channels with an
@@ -255,7 +255,7 @@ class WebsocketManager:
             )
             return False
 
-        if not await self._connect_allowed(current_user.id):
+        if not await self._connect_allowed(current_user.limit_key):
             self._admitted.discard(websocket)
             await websocket.close(
                 code=WS_1013_TRY_AGAIN_LATER, reason="Too many connection attempts"
@@ -268,7 +268,7 @@ class WebsocketManager:
                 self._admitted.discard(websocket)
                 await websocket.close(code=WS_1013_TRY_AGAIN_LATER)
                 return False
-            held = len(self.clients.get(current_user.id, ()))
+            held = self._held_by(current_user)
             if held >= self.max_sockets_per_user:
                 logger.warning(
                     "Socket cap reached, refusing connection",
@@ -282,6 +282,14 @@ class WebsocketManager:
                 return False
             await self._register(current_user, websocket, hold)
         return True
+
+    def _held_by(self, user: CurrentUser) -> int:
+        """Sockets that count against `max_sockets_per_user`: all of the user's,
+        or this session's for the demo account, which every visitor shares."""
+        sockets = self.clients.get(user.id, ())
+        if not user.is_demo:
+            return len(sockets)
+        return sum(self._sessions.get(s) == user.session_id for s in sockets)
 
     def _admit(self, websocket: WebSocket) -> bool:
         """Take a place under `max_open_sockets`; False when there is none.
@@ -304,20 +312,20 @@ class WebsocketManager:
         self._admitted.add(websocket)
         return True
 
-    async def _connect_allowed(self, user_id: str) -> bool:
+    async def _connect_allowed(self, limit_key: str) -> bool:
         """Count this connect against `CONNECT_RATE`. Fails open: no Redis, or a
         Redis error (`libs.rate_limit.hit`), lets the connect through."""
         if not settings.RATE_LIMIT_ENABLED:
             return True
         redis = getattr(self.redis_manager, "redis", None)
-        decision = await hit(redis, CONNECT_RATE, user_id)
+        decision = await hit(redis, CONNECT_RATE, limit_key)
         # Once per window, on the first refusal. Every refused attempt used to
         # log, and a looping client made that ~100 lines a minute per tab. The
         # window's later refusals still close 1013; they just stay quiet.
         if not decision.allowed and decision.count == CONNECT_RATE.limit + 1:
             logger.warning(
                 "Connect rate limit reached, refusing connection",
-                user=user_id,
+                user=limit_key,
                 retry_after=decision.retry_after,
             )
         return decision.allowed
@@ -603,7 +611,7 @@ class WebsocketManager:
         The client answers 1008 by renewing, which is refused, so it signs out.
         """
         if session_id is None:
-            return  # sockets from older tokens have none, and must not match
+            return
         for socket in self.clients.get(user_id, ()):
             if self._sessions.get(socket) == session_id:
                 self._end(socket)
@@ -615,8 +623,9 @@ class WebsocketManager:
         effort. Run periodically by `core.setup.recheck_loop`, this caps how
         long a lost one leaves a signed-out socket open.
         """
-        open_sessions = {session for session in self._sessions.values() if session}
-        ended = await revoked_among(self.redis_manager.redis, open_sessions)
+        ended = await revoked_among(
+            self.redis_manager.redis, set(self._sessions.values())
+        )
         for socket, session_id in self._sessions.items():
             if session_id in ended:
                 self._end(socket)

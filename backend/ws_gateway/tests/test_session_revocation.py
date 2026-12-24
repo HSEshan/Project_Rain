@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import jwt  # noqa: E402
 from libs.event.schema import Event, EventAction, EventType, TargetType  # noqa: E402
 from src.api import router  # noqa: E402
-from src.api.router import websocket_endpoint  # noqa: E402
+from signed_in import open_as  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.event.event_dispatcher import EventDispatcher  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
@@ -64,9 +64,8 @@ def token(session_id):
         "name": "someone",
         "id": USER,
         "exp": int(time.time()) + 60,
+        "sid": session_id,
     }
-    if session_id:
-        payload["sid"] = session_id
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
@@ -113,7 +112,7 @@ class SessionRevocation(unittest.IsolatedAsyncioTestCase):
     async def connect(self, session_id, socket=None):
         """A socket, once the gateway has sent `READY` or closed it."""
         socket = socket or RecordingSocket()
-        task = asyncio.create_task(websocket_endpoint(socket, token(session_id)))
+        task = asyncio.create_task(open_as(socket, token(session_id)))
         self.open.append((socket, task))
         async with asyncio.timeout(2):
             while not socket.sent and socket.closed_with is None:
@@ -122,7 +121,7 @@ class SessionRevocation(unittest.IsolatedAsyncioTestCase):
 
     async def test_only_the_ended_sessions_sockets_close(self):
         laptop, laptop_tab = await self.connect("laptop"), await self.connect("laptop")
-        phone, older = await self.connect("phone"), await self.connect(None)
+        phone = await self.connect("phone")
 
         await self.dispatcher.send_events_to_clients([ended("laptop")])
         async with asyncio.timeout(2):
@@ -132,15 +131,14 @@ class SessionRevocation(unittest.IsolatedAsyncioTestCase):
         # 1008, so the client renews, is refused, and shows the sign-in page
         self.assertEqual((laptop.closed_with, laptop_tab.closed_with), (1008, 1008))
         self.assertIsNone(phone.closed_with)
-        self.assertIsNone(older.closed_with)
         # The notice is for the gateway
         self.assertEqual(len(phone.sent), 1)
 
     async def test_a_notice_without_a_session_closes_nothing(self):
-        older = await self.connect(None)
+        phone = await self.connect("phone")
         await self.dispatcher.send_events_to_clients([ended(None)])
         await asyncio.sleep(0.01)
-        self.assertIsNone(older.closed_with)
+        self.assertIsNone(phone.closed_with)
 
     async def test_an_ended_sessions_token_opens_no_socket(self):
         self.list.revoked.add("revoked_session:laptop")

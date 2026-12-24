@@ -280,7 +280,8 @@ async def health_check():
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(lifespan=lifespan)
+    # One websocket and a health check: no API docs to publish
+    app = FastAPI(lifespan=lifespan, openapi_url=None)
     app.include_router(health_router)
     app.include_router(websocket_router)
     return app

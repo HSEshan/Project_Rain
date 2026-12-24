@@ -20,6 +20,7 @@ import jwt  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from src.api import router as router_module  # noqa: E402
 from src.api.router import router  # noqa: E402
+from src.auth.service import ACCESS_COOKIE_NAME, OLD_ACCESS_COOKIE_NAME  # noqa: E402
 from src.core.config import Settings, settings  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
 
@@ -33,6 +34,7 @@ def token(user_id: str) -> str:
             "name": user_id,
             "id": user_id,
             "exp": int(time.time()) + 60,
+            "sid": f"{user_id}-laptop",
         },
         settings.SECRET_KEY,
         algorithm=settings.ALGORITHM,
@@ -62,7 +64,11 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
         for target, name, value in (
             (websocket_manager, "add_client", add_client),
             (websocket_manager, "remove_client", remove_client),
-            (websocket_manager, "redis_manager", mock.Mock()),
+            (
+                websocket_manager,
+                "redis_manager",
+                mock.Mock(redis=mock.Mock(exists=mock.AsyncMock(return_value=0))),
+            ),
             (router_module, "ready_frame", ready_frame),
             (settings, "CORS_ALLOWED_ORIGINS", OURS),
         ):
@@ -73,13 +79,13 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
         self.app = FastAPI()
         self.app.include_router(router)
 
-    async def connect(self, query="", origin=None, cookie=None) -> dict:
+    async def connect(self, query="", origin=None, cookie=None, name=ACCESS_COOKIE_NAME) -> dict:
         """Open a socket, hang up, and return the server's first answer."""
         headers = []
         if origin is not None:
             headers.append((b"origin", origin.encode()))
         if cookie is not None:
-            headers.append((b"cookie", f"token={cookie}".encode()))
+            headers.append((b"cookie", f"{name}={cookie}".encode()))
         scope = {
             "type": "websocket",
             "asgi": {"version": "3.0"},
@@ -134,11 +140,9 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
         await self.assert_refused(cookie=token("alice"))
 
     async def test_of_two_token_cookies_the_first_counts(self):
-        # A sibling subdomain can set its own `token` for the parent domain.
-        # The client reads the first, so REST would keep working while the
-        # socket was refused, or opened as someone else.
+        # rest_api reads the first too, so both services agree who this is
         await self.assert_accepted(
-            origin=OURS, cookie=f"{token('alice')}; other=1; token={token('mallory')}"
+            origin=OURS, cookie=f"{token('alice')}; other=1; {ACCESS_COOKIE_NAME}={token('mallory')}"
         )
 
     async def test_no_credentials_is_refused(self):
@@ -147,8 +151,21 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
     async def test_a_bad_cookie_is_refused(self):
         await self.assert_refused(origin=OURS, cookie="not-a-jwt")
 
-    async def test_a_query_token_still_connects_a_tab_loaded_before_the_cookie(self):
-        await self.assert_accepted(query=f"token={token('alice')}")
+    async def test_a_token_in_the_url_is_not_read(self):
+        await self.assert_refused(origin=OURS, query=f"token={token('alice')}")
+
+    async def test_a_tab_loaded_before_the_httponly_cookie_still_connects(self):
+        await self.assert_accepted(
+            origin=OURS, cookie=token("alice"), name=OLD_ACCESS_COOKIE_NAME
+        )
+
+    async def test_the_old_cookie_never_wins_over_the_new_one(self):
+        # A sibling subdomain can plant the old name, not the new one
+        await self.assert_accepted(
+            origin=OURS,
+            name=OLD_ACCESS_COOKIE_NAME,
+            cookie=f"{token('mallory')}; {ACCESS_COOKIE_NAME}={token('alice')}",
+        )
 
     def test_the_default_allows_production(self):
         # An env file without the line must not refuse every browser
