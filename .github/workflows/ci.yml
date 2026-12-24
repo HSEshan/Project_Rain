@@ -149,6 +149,15 @@ jobs:
         # migrations disagree. Cheap here, painful when found on the box.
         run: docker compose exec -T rest_api alembic check
 
+      - name: Race tests on Postgres
+        # Skipped in the rest_api job, which has no database. Each test makes
+        # and drops its own.
+        run: |
+          docker compose exec -T rest_api sh -c '
+            pip install -q -r requirements-dev.txt aiosqlite
+            TEST_POSTGRES_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" \
+              python -m pytest tests/test_*_postgres.py -q'
+
       - name: Smoke suite
         # Stdlib only. The websocket, realtime and voice probes run inside the
         # ws_gateway container, which is where the compose network is.

@@ -8,11 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from src.auth.schemas import UserCreate
 from src.auth.service import AuthService
+from src.demo import seed
 from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestCreate
 from src.utils.exceptions import AlreadyExistsException
 from tests.service_db import run
-from tests.test_membership_races_postgres import pytestmark, scratch  # noqa: F401
+from tests.test_membership_races_postgres import pytestmark, race, scratch  # noqa: F401
 
 PASSWORD = "Str0ng!pass"
 
@@ -93,5 +94,52 @@ def test_a_second_membership_is_refused():
             with pytest.raises(IntegrityError):
                 async with w.session() as db, db.begin():
                     db.add(ChannelMember.joining(channel_id, a.id))
+
+    run(scenario())
+
+
+def test_the_demo_recovers_after_a_visitor_declines_and_asks_back():
+    async def scenario():
+        async with scratch() as w:
+            async with w.session() as db, db.begin():
+                await seed.reset_demo_state(db)
+            async with w.session() as db, db.begin():
+                request = await db.scalar(select(FriendRequest))
+                asked_by, demo_id = request.from_user_id, request.to_user_id
+                request.from_user_id, request.to_user_id = demo_id, asked_by
+
+            async with w.session() as db, db.begin():
+                await seed.reset_demo_state(db)
+            [request] = await w.scalars(select(FriendRequest))
+            assert (request.from_user_id, request.to_user_id) == (asked_by, demo_id)
+
+    run(scenario())
+
+
+def test_the_demo_seeds_around_a_name_taken_in_another_case():
+    async def scenario():
+        async with scratch() as w:
+            await w.user("DEMO")
+            async with w.session() as db, db.begin():
+                demo = await seed.reset_demo_state(db)
+            assert demo.username.startswith("demo_")
+
+    run(scenario())
+
+
+def test_two_demo_sign_ins_at_once_take_turns():
+    async def scenario():
+        async with scratch() as w:
+            async with w.session() as db, db.begin():
+                await seed.reset_demo_state(db)
+            async with w.session() as db, db.begin():
+                await db.delete(await db.scalar(select(FriendRequest)))
+
+            async def sign_in(db):
+                async with db.begin():
+                    await seed.ensure_demo_data(db)
+
+            await race(w, sign_in, sign_in)
+            assert len(await w.scalars(select(FriendRequest.id))) == 1
 
     run(scenario())

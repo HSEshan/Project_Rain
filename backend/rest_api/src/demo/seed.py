@@ -43,7 +43,7 @@ from libs.db import (
     generate_timestamp,
 )
 from libs.demo import DEMO_EMAIL
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.channel.repository import ChannelRepository
 from src.demo.data import (
@@ -79,7 +79,9 @@ async def _ensure_user(
             user.bio = bio
         return user
 
-    taken = await db.execute(select(User.id).where(User.username == username))
+    taken = await db.execute(
+        select(User.id).where(func.lower(User.username) == username.lower())
+    )
     if taken.scalar_one_or_none():
         username = f"{username}_{secrets.token_hex(2)}"
         logger.warning("Demo username was taken, using a suffix", username=username)
@@ -166,6 +168,11 @@ async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
     up before it is created. Does not touch messages, `reset_demo_state` owns
     those.
     """
+    # Two sign-ins at once take turns here, or both would find the same thing
+    # missing and both add it. `key_share` leaves the account's messages alone.
+    await db.execute(
+        select(User.id).where(User.email == DEMO_EMAIL).with_for_update(key_share=True)
+    )
     demo_user = await _ensure_user(db, DEMO_USERNAME, DEMO_EMAIL, DEMO_BIO)
 
     companions: dict[str, User] = {}
@@ -271,6 +278,14 @@ async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
             DEMO.pending_requester.username,
             DEMO.pending_requester.email,
             DEMO.pending_requester.bio,
+        )
+        # A visitor may have declined and then asked back. Only one request fits
+        # between two people, so theirs makes way for the seeded one.
+        await db.execute(
+            delete(FriendRequest).where(
+                FriendRequest.from_user_id == demo_user.id,
+                FriendRequest.to_user_id == requester.id,
+            )
         )
         existing = await db.execute(
             select(FriendRequest).where(
