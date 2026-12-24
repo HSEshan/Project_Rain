@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import { Link, useMatch } from "react-router-dom";
 import { FiPlus, FiUserPlus, FiUsers } from "react-icons/fi";
 import { useChannelStore } from "../shared/channelStore";
@@ -27,17 +28,22 @@ export function MessageSidebar() {
   const channelsStatus = useChannelStore((state) => state.channelsStatus);
   const { setIsModalOpen, friendRequests } = useFriendStore();
   const { getUser: getUserFromStore } = useUserStore();
-  const { setGroupCreateOpen } = useUiStore();
+  const setGroupCreateOpen = useUiStore((state) => state.setGroupCreateOpen);
   const rosters = useVoiceStore((state) => state.rosters);
   // dmId belongs to a child route, so it is read from the URL directly
   const dmId = useMatch("/dm/:dmId")?.params.dmId;
   const onFriends = !!useMatch("/dm");
-  const reads = useReadStore((state) => state.reads);
+  const channels = getDMChannels();
+  const reads = useReadStore(
+    useShallow((state) =>
+      Object.fromEntries(channels.map(({ id }) => [id, state.reads[id]]))
+    )
+  );
   // Most recent conversation first, as every messenger orders them. A channel
   // with no messages sorts by when it was made.
   const activity = (id: string, createdAt: string) =>
     Date.parse(reads[id]?.lastMessageAt ?? createdAt);
-  const channels = getDMChannels().sort(
+  channels.sort(
     (a, b) => activity(b.id, b.created_at) - activity(a.id, a.created_at)
   );
 

@@ -1,5 +1,6 @@
+import { Profiler } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useMessageStore } from "../shared/messageStore";
 import { useUserStore } from "../shared/userStore";
 import { MessageView } from "./MessageView";
@@ -86,14 +87,14 @@ it("does not jump to the bottom when the newest message is deleted", () => {
   const history = [first, { ...first, id: "second", seq: 2 }];
   useMessageStore.setState({ getChannelMessages: () => [...history] });
   const chat = <MessageView channelId="a" title="A" />;
-  const view = render(chat);
+  render(chat);
   history.pop();
-  view.rerender(<MessageView channelId="a" title="A" />);
+  act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
   expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(1);
   history.pop();
-  view.rerender(<MessageView channelId="a" title="A" />);
+  act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
   history.push({ ...first, id: "third", seq: 3 });
-  view.rerender(<MessageView channelId="a" title="A" />);
+  act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
   expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(2);
 });
 
@@ -145,7 +146,7 @@ const message = (id: string, seq: number, sender_id = "other") => ({
 it("leaves someone reading further up where they are when a message arrives", () => {
   const history = [message("one", 1)];
   useMessageStore.setState({ getChannelMessages: () => [...history] });
-  const view = render(<MessageView channelId="a" title="A" />);
+  render(<MessageView channelId="a" title="A" />);
   const list = screen.getByText("one").closest<HTMLElement>(".overflow-y-auto")!;
   Object.defineProperties(list, {
     scrollHeight: { value: 2000, configurable: true },
@@ -154,7 +155,7 @@ it("leaves someone reading further up where they are when a message arrives", ()
   const scrolls = () => vi.mocked(HTMLElement.prototype.scrollTo).mock.calls.length;
   const arrive = (next: ReturnType<typeof message>) => {
     history.push(next);
-    view.rerender(<MessageView channelId="a" title="A" />);
+    act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
   };
   expect(scrolls()).toBe(1);
 
@@ -208,9 +209,9 @@ it("does not animate the scroll for someone who asked for less motion", () => {
   try {
     const history = [message("one", 1)];
     useMessageStore.setState({ getChannelMessages: () => [...history] });
-    const view = render(<MessageView channelId="a" title="A" />);
+    render(<MessageView channelId="a" title="A" />);
     history.push(message("two", 2));
-    view.rerender(<MessageView channelId="a" title="A" />);
+    act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
     expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
       top: 0, behavior: undefined,
     });
@@ -247,5 +248,67 @@ it("returns focus to the emoji button when Escape closes the picker", () => {
     expect(document.activeElement).toBe(button);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+function renderHistory() {
+  const history = Array.from({ length: 50 }, (_, i) => message(String(i), i + 1));
+  useMessageStore.setState({ getChannelMessages: () => [...history] });
+  const commits = vi.fn();
+  render(
+    <Profiler id="chat" onRender={commits}>
+      <MessageView channelId="a" title="Chat" />
+    </Profiler>
+  );
+  commits.mockClear();
+  return { history, commits };
+}
+
+it("does not format history again on a draft change", () => {
+  renderHistory();
+  const format = vi.spyOn(Date.prototype, "toLocaleTimeString");
+  try {
+    fireEvent.change(screen.getByLabelText("Message Chat"), { target: { value: "x" } });
+    expect(format).toHaveBeenCalledTimes(0);
+  } finally {
+    format.mockRestore();
+  }
+});
+
+it("formats only the changed row on an edit", () => {
+  const { history } = renderHistory();
+  const format = vi.spyOn(Date.prototype, "toLocaleTimeString");
+  try {
+    history[12] = { ...history[12], content: "updated" };
+    act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
+    expect(screen.getByText("updated")).toBeTruthy();
+    expect(format).toHaveBeenCalledTimes(1);
+  } finally {
+    format.mockRestore();
+  }
+});
+
+it("skips commits for another channel's history status", () => {
+  const { commits } = renderHistory();
+  act(() => useMessageStore.setState({ status: { b: "loading" } }));
+  expect(commits).toHaveBeenCalledTimes(0);
+});
+
+it("skips unrelated profile updates but refreshes a visible author", () => {
+  const { commits } = renderHistory();
+  act(() => useUserStore.getState().mergeUsers([{ id: "b", username: "Bee" }]));
+  expect(commits).toHaveBeenCalledTimes(0);
+  act(() => useUserStore.getState().mergeUsers([{ id: "other", username: "Ada" }]));
+  expect(screen.getByText("Ada")).toBeTruthy();
+});
+
+it("does not read the entire channel again while typing", () => {
+  renderHistory();
+  const read = vi.spyOn(useMessageStore.getState(), "getChannelMessages");
+  try {
+    fireEvent.change(screen.getByLabelText("Message Chat"), { target: { value: "x" } });
+    expect(read).toHaveBeenCalledTimes(0);
+  } finally {
+    read.mockRestore();
   }
 });
