@@ -30,8 +30,6 @@ class SettingsFactory(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str
     BCRYPT_ROUNDS: int
-    SUPERUSER_EMAIL: str
-    SUPERUSER_PASSWORD: str
     DOCS: bool
 
     REDIS_HOST: str = "redis"
@@ -124,6 +122,7 @@ class SettingsFactory(BaseSettings):
     CORS_ALLOWED_ORIGINS: str = DEFAULT_ALLOWED_ORIGINS
 
     model_config = SettingsConfigDict(
+        extra="ignore",
         env_file=".env",
         env_file_encoding="utf-8",
     )

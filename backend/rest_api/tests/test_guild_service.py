@@ -209,6 +209,11 @@ def test_an_expired_invite_cannot_be_accepted(side_effects):
             assert not await is_member(w, guild_id, target)
             # Expired invites are hidden from the recipient's list
             assert await w.call(GuildService, "get_user_guild_invites", target) == []
+            replacement = await w.call(
+                GuildService, "create_guild_invite", p["admin"], guild_id, target.id
+            )
+            assert replacement.invite_id != invite.invite_id
+            await w.call(GuildService, "accept_guild_invite", target, replacement.invite_id)
 
     run(scenario())
 
@@ -321,6 +326,69 @@ def test_a_kick_leaves_every_channel_ends_their_links_and_their_calls(side_effec
 # --------------------------------------------------------------------------
 # Bans
 # --------------------------------------------------------------------------
+
+
+def test_failed_icon_save_discards_new_file(side_effects, monkeypatch):
+    from unittest.mock import patch
+
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            monkeypatch.setattr("src.media.storage.get_storage", lambda: side_effects)
+            async with w.session() as db:
+                with patch.object(db.sync_session, "flush", side_effect=RuntimeError):
+                    with pytest.raises(RuntimeError):
+                        await GuildService(db)._swap_icon(p["owner"], guild_id, "new")
+            assert side_effects.deleted_keys == ["new"]
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("action", ["kick", "ban", "leave_then_ban"])
+def test_removal_cancels_sent_invites(action, side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            invite = await w.call(
+                GuildService, "create_guild_invite", p["mem"], guild_id, p["out"].id
+            )
+            link = await w.call(
+                InviteLinkService, "create_link", p["mem"], guild_id, InviteLinkCreate()
+            )
+            if action == "leave_then_ban":
+                await w.call(GuildService, "leave_guild", p["mem"], guild_id)
+                assert await w.call(GuildService, "get_user_guild_invites", p["out"])
+            side_effects.events.clear()
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id,
+                ban=action != "kick",
+            )
+            assert not await w.call(GuildService, "get_user_guild_invites", p["out"])
+            event, = [e for e in side_effects.events if e.receiver_id == p["out"].id]
+            assert event.metadata["invite_id"] == str(invite.invite_id)
+            assert event.text == "The invitation to Guild was canceled"
+            with pytest.raises(NotFoundException):
+                await w.call(InviteLinkService, "preview", link.code)
+
+    run(scenario())
+
+
+def test_ban_by_username(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            for name, error in [("OUT", NotFoundException), ("owner", ForbiddenException)]:
+                with pytest.raises(error):
+                    await w.call(
+                        GuildService, "remove_guild_member", p["mod"], guild_id,
+                        username=name, ban=True,
+                    )
+            await w.call(
+                GuildService, "remove_guild_member", p["mod"], guild_id, username="out", ban=True
+            )
+            assert await w.scalar(select(GuildBan.user_id)) == p["out"].id
+
+    run(scenario())
 
 
 def test_a_ban_keeps_them_out_of_every_door(side_effects):

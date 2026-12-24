@@ -31,7 +31,7 @@ from src.guild.schemas import (
     GuildUpdate,
 )
 from src.media.images import ImageKind
-from src.media.service import store_image
+from src.media.service import record_upload, store_image
 from src.media.storage import delete_quietly
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
@@ -162,6 +162,7 @@ class GuildService(BaseService):
         username: str | None = None,
     ) -> GuildInvite:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             # Inside the block, not before it: `AsyncSession` autobegins, so an
             # earlier query makes `begin()` raise (see AGENTS.md)
             if username:
@@ -193,8 +194,12 @@ class GuildService(BaseService):
                     GuildInvite.user_id == user_to_invite,
                 )
             )
-            if existing_invite.scalar_one_or_none():
-                raise AlreadyExistsException("User already has an invite to this guild")
+            previous = existing_invite.scalar_one_or_none()
+            if previous:
+                if previous.expires_at > datetime.now(timezone.utc):
+                    raise AlreadyExistsException("User already has an invite to this guild")
+                await self.db.delete(previous)
+                await self.db.flush()
 
             invite = GuildInvite(
                 guild_id=guild_id,
@@ -232,6 +237,13 @@ class GuildService(BaseService):
         self, user: CurrentUser, invite_id: str
     ) -> GuildMember:
         async with self.db.begin():
+            # A kick can revoke the invite while we wait for the guild lock.
+            guild_id = await self.db.scalar(
+                select(GuildInvite.guild_id).where(GuildInvite.invite_id == invite_id)
+            )
+            if guild_id is None:
+                raise NotFoundException("Invite not found")
+            await GuildRepository.lock_guild(self.db, guild_id)
 
             invite = await self.db.execute(
                 select(GuildInvite).where(GuildInvite.invite_id == invite_id)
@@ -313,15 +325,23 @@ class GuildService(BaseService):
         return True
 
     async def remove_guild_member(
-        self, user: CurrentUser, guild_id: str, member_id: str, ban: bool = False
+        self,
+        user: CurrentUser,
+        guild_id: str,
+        member_id: str | None = None,
+        ban: bool = False,
+        *,
+        username: str | None = None,
     ) -> bool:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.KICK
             )
-            # Before reading the target: a join racing this ban waits, or is
-            # waited for, so the standing read next is never stale.
-            await GuildRepository.lock_guild(self.db, guild_id)
+            if username is not None:
+                member_id = await self._user_id_for_username(username)
+            if member_id is None:
+                raise BadRequestException("Provide a member ID or username")
             target = await GuildRepository.get_standing(self.db, guild_id, member_id)
             if target is None:
                 if not ban:
@@ -336,20 +356,42 @@ class GuildService(BaseService):
                 exists = await self.db.execute(
                     select(User.id).where(User.id == member_id)
                 )
-                if exists.scalar_one_or_none() is not None:
-                    await self._ban(guild_id, member_id, banned_by=user.id)
-                return True
-            if not outranks(actor, target):
-                raise ForbiddenException(
-                    "You can only remove people below you in this guild"
-                )
-
-            rooms = await self._voice_rooms(guild_id)
-            await self._drop_member(guild_id, member_id)
+                if exists.scalar_one_or_none() is None:
+                    return True
+                await self._revoke_links(guild_id, member_id)
+            else:
+                if not outranks(actor, target):
+                    raise ForbiddenException(
+                        "You can only remove people below you in this guild"
+                    )
+                rooms = await self._voice_rooms(guild_id)
+                await self._drop_member(guild_id, member_id)
+                remaining = await self._member_ids(guild_id)
             if ban:
                 await self._ban(guild_id, member_id, banned_by=user.id)
-            remaining = await self._member_ids(guild_id)
+            removed = await self.db.execute(
+                delete(GuildInvite).where(
+                    GuildInvite.guild_id == guild_id,
+                    GuildInvite.inviter_id == member_id,
+                    GuildInvite.expires_at > datetime.now(timezone.utc),
+                ).returning(GuildInvite.invite_id, GuildInvite.user_id)
+            )
+            invites = removed.all()
+            if invites:
+                guild_name = (await self.get_guild_by_id(guild_id)).name
 
+        for invite_id, recipient in invites:
+            event = events.guild_invite_removed(
+                invite_id=str(invite_id),
+                guild_id=guild_id,
+                guild_name=guild_name,
+                user_id=str(recipient),
+            )
+            event.text = f"The invitation to {guild_name} was canceled"
+            event.sender_id = str(user.id)
+            await realtime_publisher.publish(event)
+        if target is None:
+            return True
         await realtime_publisher.invalidate_user_channels(member_id)
         await realtime_publisher.publish(
             events.channels_changed(
@@ -536,16 +578,17 @@ class GuildService(BaseService):
             if channel.type in CALLABLE_CHANNEL_TYPES
         ]
 
-    async def _drop_member(self, guild_id: str, member_id: str) -> None:
-        """Callers must already hold the transaction. Leaving a guild leaves every
-        channel in it, whoever decided, and ends any link they made: a kick that
-        the kicked person can undo with a URL they kept is no kick at all."""
+    async def _revoke_links(self, guild_id: str, member_id: str) -> None:
         await self.db.execute(
             delete(GuildInviteLink).where(
                 GuildInviteLink.guild_id == guild_id,
                 GuildInviteLink.creator_id == member_id,
             )
         )
+
+    async def _drop_member(self, guild_id: str, member_id: str) -> None:
+        # A kicked member could otherwise rejoin with a link they kept.
+        await self._revoke_links(guild_id, member_id)
         await self.db.execute(
             delete(ChannelMember).where(
                 ChannelMember.user_id == member_id,
@@ -700,16 +743,13 @@ class GuildService(BaseService):
     async def _swap_icon(
         self, user: CurrentUser, guild_id: str, key: str | None
     ) -> Guild:
-        async with self.db.begin():
+        async with record_upload(self.db, key):
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             # Checked again inside the transaction that writes: the admin may
             # have been demoted while the image was being processed.
-            try:
-                await GuildRepository.require_permission(
-                    self.db, guild_id, user.id, GuildPermission.MANAGE_GUILD
-                )
-            except (ForbiddenException, NotFoundException):
-                await delete_quietly([key])
-                raise
+            await GuildRepository.require_permission(
+                self.db, guild_id, user.id, GuildPermission.MANAGE_GUILD
+            )
             guild = await self.get_guild_by_id(guild_id)
             old_key, guild.icon_key = guild.icon_key, key
             members = await self._member_ids(guild_id)

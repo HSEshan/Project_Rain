@@ -16,7 +16,6 @@ def main(prod: bool = False):
 
     postgres_password = os.urandom(32).hex()
     secret_key = os.urandom(32).hex()
-    superuser_password = os.urandom(32).hex()
     # rest_api mints LiveKit join tokens, so it and the SFU must share this
     livekit_api_key = "devkey"
     livekit_api_secret = os.urandom(32).hex()
@@ -34,8 +33,6 @@ POSTGRES_PORT=5432
 SECRET_KEY={secret_key.strip()}
 ALGORITHM=HS256
 BCRYPT_ROUNDS=10
-SUPERUSER_EMAIL=superuser@admin.com
-SUPERUSER_PASSWORD={superuser_password.strip()}
 DOCS=true
 DEMO_ENABLED=true
 REDIS_HOST=redis
@@ -174,7 +171,6 @@ def main_prod():
     """
     postgres_password = os.urandom(32).hex()
     secret_key = os.urandom(32).hex()
-    superuser_password = os.urandom(32).hex()
     livekit_api_key = "rainkey"
     livekit_api_secret = os.urandom(32).hex()
     app_origin = os.getenv("APP_ORIGIN", DEFAULT_APP_ORIGIN)
@@ -195,8 +191,6 @@ LOG_FORMAT=json"""
 SECRET_KEY={secret_key}
 ALGORITHM=HS256
 BCRYPT_ROUNDS=12
-SUPERUSER_EMAIL=superuser@admin.com
-SUPERUSER_PASSWORD={superuser_password}
 DOCS=true
 DEMO_ENABLED=true
 REDIS_HOST=redis
