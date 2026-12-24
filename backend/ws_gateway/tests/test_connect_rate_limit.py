@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from libs.demo import DEMO_EMAIL  # noqa: E402
 from redis.exceptions import ConnectionError as RedisConnectionError  # noqa: E402
 from src.auth.models import CurrentUser  # noqa: E402
 from src.websocket import manager as manager_module  # noqa: E402
@@ -158,8 +159,8 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
         # They share one account. One visitor's script must not lock out the rest.
         def visitor(session):
             return CurrentUser(
-                id=USER, email="d@example.test", name="demo", exp=4_102_444_800,
-                session_id=session, is_demo=True,
+                id=USER, email=DEMO_EMAIL, name="demo", exp=4_102_444_800,
+                session_id=session,
             )
 
         websocket_manager.max_sockets_per_user = 2

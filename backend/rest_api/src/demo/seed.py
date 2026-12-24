@@ -42,13 +42,13 @@ from libs.db import (
     generate_id,
     generate_timestamp,
 )
+from libs.demo import DEMO_EMAIL
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.channel.repository import ChannelRepository
 from src.demo.data import (
     DEMO,
     DEMO_BIO,
-    DEMO_EMAIL,
     DEMO_GUILD_DESCRIPTION,
     DEMO_GUILD_NAME,
     DEMO_USERNAME,

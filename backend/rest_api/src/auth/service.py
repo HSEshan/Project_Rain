@@ -20,7 +20,6 @@ from src.auth.utils import (
 from src.core.config import REVOCATION_SECONDS, settings
 from src.database.core import get_db
 from src.database.service import BaseService
-from src.demo.data import DEMO_EMAIL
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import (
@@ -99,9 +98,15 @@ class AuthService(BaseService):
         return result.first() is not None
 
     async def get_user_by_username(self, username: str) -> User | None:
-        """Ignoring case, so nobody can pass for "Eshan" by registering "eshan"."""
+        """Ignoring case, so nobody can pass for "Eshan" by registering "eshan".
+
+        The exact name first: accounts from before that rule may differ only in case.
+        """
         result = await self.db.execute(
-            select(User).where(func.lower(User.username) == username.lower()).limit(1)
+            select(User)
+            .where(func.lower(User.username) == username.lower())
+            .order_by((User.username == username).desc())
+            .limit(1)
         )
         return result.scalar_one_or_none()
 
@@ -196,7 +201,6 @@ class AuthService(BaseService):
             user.email,
             user.username,
             session_id=family_id,
-            demo=user.email == DEMO_EMAIL,
         )
 
     async def rotate_session(self, raw_token: str | None) -> IssuedSession:

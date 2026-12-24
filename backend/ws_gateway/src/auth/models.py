@@ -1,3 +1,4 @@
+from libs.demo import DEMO_EMAIL
 from pydantic import BaseModel
 
 
@@ -7,7 +8,10 @@ class CurrentUser(BaseModel):
     id: str
     exp: int
     session_id: str
-    is_demo: bool = False
+
+    @property
+    def is_demo(self) -> bool:
+        return self.email == DEMO_EMAIL
 
     @property
     def limit_key(self) -> str:

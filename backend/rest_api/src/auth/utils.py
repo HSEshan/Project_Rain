@@ -10,6 +10,7 @@ import jwt
 from jwt import PyJWTError
 from libs.sessions import is_revoked
 from pydantic import BaseModel
+from libs.demo import DEMO_EMAIL
 from src.auth.cookies import ACCESS_COOKIE_NAME
 from src.auth.origin import require_own_origin
 from src.auth.schemas import Token
@@ -50,16 +51,12 @@ async def create_access_token(
     expires_delta: timedelta | None = None,
     *,
     session_id: str | None = None,
-    demo: bool = False,
 ) -> Token:
     encode = {"sub": email, "id": id, "name": name}
     if session_id is not None:
         # The refresh token family. What lets one sign-in be ended at once
         # without touching the user's others (`libs.sessions`).
         encode["sid"] = session_id
-    if demo:
-        # One account, many visitors: limits count each session (`limit_key`)
-        encode["demo"] = True
     # 300 minutes until Phase 15, because the access token *was* the session:
     # nothing could renew it, so its lifetime was how long someone could use
     # the app. With rotation behind it the number means something narrower —
@@ -85,7 +82,10 @@ class CurrentUser(BaseModel):
     name: str
     id: str
     session_id: str | None = None
-    is_demo: bool = False
+
+    @property
+    def is_demo(self) -> bool:
+        return self.email == DEMO_EMAIL
 
     @property
     def limit_key(self) -> str:
@@ -148,7 +148,6 @@ async def get_current_user(
         name=name,
         id=id,
         session_id=payload["sid"],
-        is_demo=payload.get("demo", False),
     )
 
 

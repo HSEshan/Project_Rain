@@ -33,10 +33,11 @@ export default function DemoLoginButton({
     setLoading(true);
     setError("");
     try {
-      const session = await postDemoLogin();
       // Loaded here, not at the top: it pulls in every store in the app, and
-      // the landing page that renders this button needs none of them.
+      // the landing page that renders this button needs none of them. Before the
+      // request, which already switches the browser to the demo's cookies.
       const { resetAllStores } = await import("../shared/resetStores");
+      const session = await postDemoLogin();
       // The visitor may already be signed in as themselves in this tab; the
       // stores are per-account and would otherwise leak across the switch.
       resetAllStores();

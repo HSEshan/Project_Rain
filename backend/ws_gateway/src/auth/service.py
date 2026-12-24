@@ -80,7 +80,6 @@ async def get_current_user_ws(token: str) -> CurrentUser:
             email=email,
             exp=exp,
             session_id=payload["sid"],
-            is_demo=payload.get("demo", False),
         )
     except PyJWTError as e:
         logger.error(f"Error verifying user: {e}")

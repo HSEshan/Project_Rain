@@ -2122,21 +2122,17 @@ else:
     demo_token = demo_login()
     check("a deleted guild comes back", demo_snapshot() == clean, str(demo_snapshot()))
 
-    # Giving the guild away, and pulling a stranger in through a link
+    # Giving the guild away, and the ways in and out that are closed
     guild = demo_guild()
     _, rows = call("GET", f"/guilds/{guild['id']}/members", token=demo_token)
     cast = [row["user_id"] for row in rows if row["role"] == "member"]
-    status, demo_link = call("POST", f"/guilds/{guild['id']}/invite-links", {}, token=demo_token)
-    check("a demo visitor can make an invite link", status == 201, f"got {status}")
-    stranger = register("demo_stranger")
-    status, _ = call("POST", f"/invites/{demo_link['code']}/accept", token=stranger["token"])
-    check("a stranger can come in through it", status == 200, f"got {status}")
+    status, _ = call("POST", f"/guilds/{guild['id']}/invite-links", {}, token=demo_token)
+    check("a demo visitor cannot make an invite link", status == 403, f"got {status}")
     status, _ = call(
         "POST", f"/guilds/{guild['id']}/transfer", {"user_id": cast[0]}, token=demo_token
     )
     check("a demo visitor can give the guild away", status == 200, f"got {status}")
 
-    # A guild of someone else's that the visitor then joined
     outside = register("demo_outside")
     _, outside_guild = call(
         "POST", "/guilds/", {"name": "Outside", "description": ""}, token=outside["token"]
@@ -2144,20 +2140,11 @@ else:
     _, outside_link = call(
         "POST", f"/guilds/{outside_guild['id']}/invite-links", {}, token=outside["token"]
     )
-    call("POST", f"/invites/{outside_link['code']}/accept", token=demo_token)
+    status, _ = call("POST", f"/invites/{outside_link['code']}/accept", token=demo_token)
+    check("a demo visitor cannot join someone else's guild", status == 403, f"got {status}")
 
     demo_token = demo_login()
     check("a transferred guild comes back", demo_snapshot() == clean, str(demo_snapshot()))
-    _, stranger_guilds = call("GET", "/guilds/me", token=stranger["token"])
-    check("the stranger is out of it", stranger_guilds == [], str(stranger_guilds))
-    status, _ = call("GET", f"/invites/{demo_link['code']}")
-    check("the link is gone", status == 404, f"got {status}")
-    _, demo_channels = call("GET", "/channels/me", token=demo_token)
-    check(
-        "a guild the visitor joined leaves no channels behind",
-        not [c for c in demo_channels or [] if c.get("guild_id") == outside_guild["id"]],
-        str(demo_channels),
-    )
 
 print("== a hostile websocket client ==")
 # Fresh users: bob and alice share a DM that mallory has no part in

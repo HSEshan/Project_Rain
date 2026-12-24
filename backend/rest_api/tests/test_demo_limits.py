@@ -3,14 +3,17 @@
 from unittest.mock import AsyncMock
 
 import pytest
+from libs.db import User
+from libs.demo import DEMO_EMAIL
+from sqlalchemy import update
 from src.auth.schemas import USERNAME_MAX_LENGTH, UserCreate
 from src.auth.service import AuthService
 from src.auth.utils import CurrentUser, get_current_user
-from src.demo.data import DEMO, DEMO_EMAIL, DEMO_USERNAME
+from src.demo.data import DEMO, DEMO_USERNAME
 from src.demo.limits import refuse_demo_contact
 from src.friendship.service import FriendshipService
 from src.guild.invite_links import get_invite_link_service
-from src.guild.service import get_guild_service
+from src.guild.service import GuildService, get_guild_service
 from src.utils.exceptions import AlreadyExistsException, ForbiddenException
 from src.voice import service as voice
 from tests.conftest import override_dependency
@@ -21,7 +24,7 @@ GUILD = "00000000-0000-4000-8000-000000000001"
 
 def demo_user(session="visit-1"):
     return CurrentUser(
-        id=GUILD, name=DEMO_USERNAME, email=DEMO_EMAIL, session_id=session, is_demo=True
+        id=GUILD, name=DEMO_USERNAME, email=DEMO_EMAIL, session_id=session
     )
 
 
@@ -44,47 +47,47 @@ def test_the_demo_user_can_neither_invite_nor_join(test_client, method, path, bo
     assert not service.mock_calls
 
 
-def test_friend_requests_do_not_cross_between_the_demo_and_real_people(side_effects):
+async def the_demo_user(w, name=DEMO_USERNAME):
+    user = await w.user(name)
+    async with w.session() as db:
+        await db.execute(update(User).where(User.id == user.id).values(email=DEMO_EMAIL))
+        await db.commit()
+    return user.model_copy(update={"email": DEMO_EMAIL})
+
+
+# Its name is not always "demo": a real account may have taken it first
+@pytest.mark.parametrize("name", [DEMO_USERNAME, "demo_1a2b"])
+def test_the_demo_and_real_people_cannot_contact_each_other(side_effects, name):
     async def scenario():
         async with world() as w:
-            demo, alice, bob = [await w.user(n) for n in (DEMO_USERNAME, "alice", "bob")]
-            for sender, to in ((demo, "alice"), (alice, DEMO_USERNAME)):
+            demo, alice, bob = await the_demo_user(w, name), await w.user("alice"), await w.user("bob")
+            for sender, to in ((demo, "alice"), (alice, name)):
                 with pytest.raises(ForbiddenException):
                     await w.call(FriendshipService, "create_friend_request", sender, to)
             await w.call(FriendshipService, "create_friend_request", alice, "bob")
 
+            guild = await w.guild(alice)
+            for invited in ({"username": name}, {"user_to_invite": demo.id}):
+                with pytest.raises(ForbiddenException):
+                    await w.call(GuildService, "create_guild_invite", alice, guild, **invited)
+            await w.call(GuildService, "create_guild_invite", alice, guild, bob.id)
+
     run(scenario())
 
 
+def test_nobody_can_register_an_address_that_belongs_to_the_demo():
+    with pytest.raises(ValueError, match="cannot be used"):
+        UserCreate(username="mallory", email="m@Rain.Demo", password="Passw0rd!")
+
+
 def test_the_demo_user_may_befriend_the_seeded_cast():
-    refuse_demo_contact(DEMO_USERNAME, DEMO.companions[0].username)
+    refuse_demo_contact(DEMO_EMAIL, DEMO.companions[0].email)
 
 
 def test_two_demo_visitors_do_not_share_a_limit():
     assert demo_user("visit-1").limit_key != demo_user("visit-2").limit_key
     real = CurrentUser(id="u", name="a", email="a@x.test", session_id="s")
     assert real.limit_key == "u"
-
-
-def test_the_token_says_when_it_is_the_demo_account():
-    from src.auth.utils import SECRET_KEY, ALGORITHM
-    import jwt
-
-    async def claims_for(w, name, email):
-        from libs.db import User
-        person = await w.user(name)
-        async with w.session() as db:
-            row = await db.get(User, person.id)
-            row.email = email
-            issued = await AuthService(db).issue_session(row)
-        return jwt.decode(issued.access_token.access_token, SECRET_KEY, algorithms=[ALGORITHM])
-
-    async def scenario():
-        async with world() as w:
-            assert (await claims_for(w, "demo", DEMO_EMAIL))["demo"] is True
-            assert "demo" not in await claims_for(w, "alice", "alice@example.test")
-
-    run(scenario())
 
 
 @pytest.mark.parametrize("user, may_share", [(demo_user(), False), (CurrentUser(id="u", name="a", email="a@x.test"), True)])
@@ -109,6 +112,17 @@ def test_a_username_is_taken_whatever_its_case(side_effects):
                     "register_user",
                     UserCreate(username="eSHAN", email="e@example.com", password="Passw0rd!"),
                 )
+
+    run(scenario())
+
+
+def test_two_older_names_that_differ_in_case_stay_two_accounts(side_effects):
+    async def scenario():
+        async with world() as w:
+            for name in ("Eshan", "eshan"):
+                await w.user(name)
+            for name in ("Eshan", "eshan"):
+                assert (await w.call(AuthService, "get_user_by_username", name)).username == name
 
     run(scenario())
 

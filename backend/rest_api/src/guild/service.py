@@ -22,6 +22,7 @@ from src.auth.utils import CurrentUser
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.channel.repository import ChannelRepository
+from src.demo.limits import refuse_demo_contact
 from src.guild.permissions import GuildPermission, can_assign, outranks
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
@@ -35,6 +36,7 @@ from src.media.service import record_upload, store_image
 from src.media.storage import delete_quietly
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
+from src.user.repository import UserRepository
 from src.voice.room_service import close_rooms, remove_from_rooms
 from src.utils.exceptions import (
     AlreadyExistsException,
@@ -173,6 +175,8 @@ class GuildService(BaseService):
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.INVITE
             )
+            invited = await UserRepository.get_user_by_id(self.db, user_to_invite)
+            refuse_demo_contact(user.email, invited.email)
             guild = await self.get_guild_by_id(guild_id)
 
             existing_member = await self.db.execute(

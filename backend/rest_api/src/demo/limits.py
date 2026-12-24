@@ -6,13 +6,9 @@ person cannot reach it.
 """
 
 from fastapi import Depends
+from libs.demo import DEMO_EMAIL, DEMO_EMAIL_DOMAIN
 from src.auth.utils import user_dependency
-from src.demo.data import DEMO, DEMO_USERNAME
 from src.utils.exceptions import ForbiddenException
-
-_CAST = {DEMO_USERNAME, *(companion.username for companion in DEMO.companions)}
-if DEMO.pending_requester:
-    _CAST.add(DEMO.pending_requester.username)
 
 
 async def _not_for_the_demo(user: user_dependency) -> None:
@@ -26,11 +22,12 @@ async def _not_for_the_demo(user: user_dependency) -> None:
 not_for_the_demo = Depends(_not_for_the_demo)
 
 
-def refuse_demo_contact(from_username: str, to_username: str) -> None:
-    """The demo user may only befriend the seeded cast, and only they it."""
-    if from_username == to_username or DEMO_USERNAME not in (from_username, to_username):
-        return
-    if not {from_username, to_username} <= _CAST:
+def refuse_demo_contact(from_email: str, to_email: str) -> None:
+    """Between the demo user and anyone but the seeded cast, in either direction."""
+    pair = (from_email, to_email)
+    if DEMO_EMAIL in pair and not all(
+        email.endswith(f"@{DEMO_EMAIL_DOMAIN}") for email in pair
+    ):
         raise ForbiddenException(
-            "The shared demo account cannot be friends with real accounts"
+            "The shared demo account and real accounts cannot contact each other"
         )

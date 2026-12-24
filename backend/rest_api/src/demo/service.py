@@ -2,7 +2,7 @@
 
 The endpoint hands out a token for one specific, server-chosen account. It
 takes no credentials and no body, which is exactly why it has to be narrow:
-it can only ever mint a token for the user whose email is `data.DEMO_EMAIL`,
+it can only ever mint a token for the user whose email is `libs.demo.DEMO_EMAIL`,
 and it does nothing at all when `DEMO_ENABLED` is false.
 
 The demo accounts hold a random, discarded password (see `seed.py`), so this

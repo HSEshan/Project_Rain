@@ -11,6 +11,7 @@ from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestAccept, FriendRequestCreate
 from src.realtime import events
 from src.realtime.publisher import realtime_publisher
+from src.user.repository import UserRepository
 from libs.db import User
 
 
@@ -18,8 +19,9 @@ class FriendshipService(BaseService):
     async def create_friend_request(
         self, user: CurrentUser, to_username: str
     ) -> FriendRequest:
-        refuse_demo_contact(user.name, to_username)
         async with self.db.begin():
+            to_user = await UserRepository.get_user_by_username(self.db, to_username)
+            refuse_demo_contact(user.email, to_user.email)
             friend_request = await FriendshipRepository.create_friend_request(
                 self.db,
                 FriendRequestCreate(from_user_id=user.id, to_username=to_username),

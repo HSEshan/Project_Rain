@@ -13,15 +13,10 @@ rows without guessing.
 from dataclasses import dataclass, field
 
 from libs.db import ChannelType
-
-# Emails are the stable identity for seeded accounts: usernames are what a
-# visitor sees and could in principle be taken, an address on this domain
-# cannot be registered through the normal flow.
-DEMO_EMAIL_DOMAIN = "rain.demo"
+from libs.demo import DEMO_EMAIL_DOMAIN
 
 # The account the visitor is signed in as.
 DEMO_USERNAME = "demo"
-DEMO_EMAIL = f"{DEMO_USERNAME}@{DEMO_EMAIL_DOMAIN}"
 
 # The visitor's own bio. Their card is the first one they are likely to open
 # (the rail avatar opens it), so it is the one that has to show the feature

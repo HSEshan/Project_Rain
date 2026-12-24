@@ -1,5 +1,6 @@
 import re
 
+from libs.demo import DEMO_EMAIL_DOMAIN
 from pydantic import BaseModel, EmailStr, field_validator
 
 USERNAME_MIN_LENGTH = 3
@@ -57,7 +58,11 @@ class UserCreate(BaseModel):
         in by email. Accounts registered before this keep their stored case;
         `AuthService.get_user_by_email` finds those case-insensitively.
         """
-        return email.lower()
+        email = email.lower()
+        # The demo's accounts are known by it (`libs.demo`)
+        if email.endswith(f"@{DEMO_EMAIL_DOMAIN}"):
+            raise ValueError("That email address cannot be used here")
+        return email
 
     @field_validator("username")
     @classmethod
