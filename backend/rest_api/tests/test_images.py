@@ -77,6 +77,13 @@ def test_oversized_dimensions_are_refused_before_decoding():
         process_image(png_header_only(20000, 20000), ImageKind.ATTACHMENT)
 
 
+def test_webp_has_a_lower_limit_because_decoding_it_takes_more_memory():
+    size = (5000, 4001)  # just over 20 megapixels
+    assert process_image(encode("PNG", size), ImageKind.AVATAR)
+    with pytest.raises(UnsupportedMediaTypeException, match="20 megapixels"):
+        process_image(encode("WEBP", size), ImageKind.AVATAR)
+
+
 def test_exif_is_not_carried_through():
     exif = Image.Exif()
     exif[0x010F] = "SecretCameraMaker"  # Make

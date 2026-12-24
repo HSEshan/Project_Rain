@@ -37,6 +37,9 @@ ACCEPTED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 # header is read before any pixels are, so this is checked before the cost is
 # paid. 40 megapixels is a large phone photo with room to spare.
 MAX_PIXELS = 40_000_000
+# The WebP decoder holds four copies of the picture, the others one or two. At 40
+# megapixels that is 640 MB, more than the container may use.
+MAX_WEBP_PIXELS = 20_000_000
 MAX_SIDE = 12_000
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
@@ -83,17 +86,14 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
                     "Images must be PNG, JPEG, WebP or GIF"
                 )
             width, height = image.size
-            if width > MAX_SIDE or height > MAX_SIDE or width * height > MAX_PIXELS:
+            most = MAX_WEBP_PIXELS if image.format == "WEBP" else MAX_PIXELS
+            if width > MAX_SIDE or height > MAX_SIDE or width * height > most:
                 raise UnsupportedMediaTypeException(
-                    "That image is too large. Keep it under 40 megapixels"
+                    f"That image is too large. Keep it under {most // 1_000_000} megapixels"
                 )
 
             # Loads the first frame only, which is the flattening described above
             image.seek(0)
-            # Phones store "rotate me" as an EXIF tag rather than rotating the
-            # pixels; applying it here is what stops portrait photos arriving
-            # sideways once the EXIF has been stripped.
-            ImageOps.exif_transpose(image, in_place=True)
             image = _normalise_mode(image)
 
             if kind is ImageKind.ATTACHMENT:
@@ -105,6 +105,12 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
                 image = ImageOps.fit(
                     image, (SQUARE_SIDE, SQUARE_SIDE), Image.Resampling.LANCZOS
                 )
+
+            # Phones store "rotate me" as an EXIF tag rather than rotating the
+            # pixels; applying it here is what stops portrait photos arriving
+            # sideways once the EXIF has been stripped. After the resize, because
+            # turning needs a second copy and at full size that is 160 MB.
+            image = ImageOps.exif_transpose(image)
 
             out = io.BytesIO()
             # No `exif=` argument, so none is written: see the module docstring.
