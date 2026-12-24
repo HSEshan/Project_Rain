@@ -8,6 +8,31 @@ from src.utils.exceptions import NotFoundException
 class ChannelRepository:
 
     @staticmethod
+    async def lock_channel(db: AsyncSession, channel_id: str, missing: str) -> Channel:
+        result = await db.execute(
+            select(Channel)
+            .where(Channel.id == channel_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        channel = result.scalar_one_or_none()
+        if channel is None:
+            raise NotFoundException(missing)
+        return channel
+
+    @staticmethod
+    async def lock_guild_channels(db: AsyncSession, guild_id: str) -> list[Channel]:
+        # Guild deletion holds the guild first. Match other multi-channel writers.
+        result = await db.execute(
+            select(Channel)
+            .where(Channel.guild_id == guild_id)
+            .order_by(Channel.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return list(result.scalars())
+
+    @staticmethod
     async def delete_channels(db: AsyncSession, channel_ids: list[str]) -> None:
         """Drop channels and everything that points at them.
 

@@ -81,6 +81,35 @@ class GuildRepository:
         return new_guild
 
     @staticmethod
+    async def lock_guild(db: AsyncSession, guild_id: str) -> None:
+        """Hold the guild's row until the caller's transaction ends.
+
+        Bans and joins both take it, before they read anything they decide on,
+        so one waits for the other and then sees what it committed. Without it,
+        under READ COMMITTED a ban of a non-member and a join by that same
+        person could each miss the other's row and both commit, leaving a
+        banned member (authz review 12-11, Low 4). Lock order: guild row first,
+        then anything under it (invite links, members, bans).
+
+        `FOR NO KEY UPDATE`, not `FOR UPDATE`: it still serialises bans and
+        joins against each other, but it does not block inserts elsewhere that
+        only reference the guild by foreign key. SQLite ignores it.
+        """
+        result = await db.execute(
+            select(Guild.id).where(Guild.id == guild_id).with_for_update(key_share=True)
+        )
+        if result.scalar_one_or_none() is None:
+            raise NotFoundException("Guild not found")
+
+    @staticmethod
+    async def lock_member_guild(db: AsyncSession, guild_id: str) -> None:
+        # Member-only routes hide whether the guild exists.
+        try:
+            await GuildRepository.lock_guild(db, guild_id)
+        except NotFoundException:
+            raise NotFoundException("You are not a member of this guild") from None
+
+    @staticmethod
     async def is_banned(db: AsyncSession, guild_id: str, user_id: str) -> bool:
         result = await db.execute(
             select(GuildBan.user_id).where(
@@ -97,8 +126,11 @@ class GuildRepository:
         any invite they were holding: it could only fail if accepted now.
 
         The ban check is here because this is the one way in, so no kind of invite
-        added later can forget it.
+        added later can forget it. It runs under the guild lock, so a ban that is
+        being written at the same moment is either seen here or waits for this
+        join and then removes the new member.
         """
+        await GuildRepository.lock_guild(db, guild_id)
         if await GuildRepository.is_banned(db, guild_id, user_id):
             raise ForbiddenException("You are banned from this guild")
         member = await GuildRepository.add_guild_member(
@@ -162,5 +194,9 @@ class GuildRepository:
 
     @staticmethod
     async def get_guild_channels(db: AsyncSession, guild_id: str) -> list[Channel]:
-        channels = await db.execute(select(Channel).where(Channel.guild_id == guild_id))
+        channels = await db.execute(
+            select(Channel)
+            .where(Channel.guild_id == guild_id)
+            .execution_options(populate_existing=True)
+        )
         return channels.scalars().all()

@@ -75,7 +75,11 @@ class GuildService(BaseService):
         return user_guilds
 
     async def get_guild_by_id(self, guild_id: str) -> Guild:
-        guild = await self.db.execute(select(Guild).where(Guild.id == guild_id))
+        guild = await self.db.execute(
+            select(Guild)
+            .where(Guild.id == guild_id)
+            .execution_options(populate_existing=True)
+        )
         result = guild.scalar_one_or_none()
         if not result:
             raise NotFoundException(f"Guild with id {guild_id} not found")
@@ -315,6 +319,9 @@ class GuildService(BaseService):
             actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.KICK
             )
+            # Before reading the target: a join racing this ban waits, or is
+            # waited for, so the standing read next is never stale.
+            await GuildRepository.lock_guild(self.db, guild_id)
             target = await GuildRepository.get_standing(self.db, guild_id, member_id)
             if target is None:
                 if not ban:
@@ -411,11 +418,34 @@ class GuildService(BaseService):
     async def remove_ban(
         self, user: CurrentUser, guild_id: str, banned_id: str
     ) -> None:
-        """Lets them back in by invite. Does not bring them back."""
+        """Lets them back in by invite. Does not bring them back.
+
+        The rank rule applies to whoever placed the ban: you may lift your own,
+        or one placed by someone below you, so a moderator cannot undo the
+        owner's or an admin's ban. Once its author has left the guild (or their
+        account is gone) there is no standing to outrank, and `KICK` decides.
+        """
         async with self.db.begin():
-            await GuildRepository.require_permission(
+            actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.KICK
             )
+            ban = await self.db.execute(
+                select(GuildBan.banned_by).where(
+                    GuildBan.guild_id == guild_id, GuildBan.user_id == banned_id
+                )
+            )
+            ban = ban.one_or_none()
+            if ban is None:
+                raise NotFoundException("That user is not banned")
+            banned_by = ban.banned_by
+            if banned_by is not None and str(banned_by) != str(user.id):
+                author = await GuildRepository.get_standing(
+                    self.db, guild_id, str(banned_by)
+                )
+                if author is not None and not outranks(actor, author):
+                    raise ForbiddenException(
+                        "You can only lift bans placed by people below you in this guild"
+                    )
             result = await self.db.execute(
                 delete(GuildBan)
                 .where(GuildBan.guild_id == guild_id, GuildBan.user_id == banned_id)
@@ -432,6 +462,7 @@ class GuildService(BaseService):
         it has to be given away or deleted first.
         """
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             standing = await GuildRepository.get_standing(self.db, guild_id, user.id)
             if standing is None:
                 raise NotFoundException("You are not a member of this guild")
@@ -461,6 +492,7 @@ class GuildService(BaseService):
         self, user: CurrentUser, guild_id: str, new_owner_id: str
     ) -> Guild:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.TRANSFER_OWNERSHIP
             )
@@ -470,7 +502,7 @@ class GuildService(BaseService):
                 select(GuildMember).where(
                     GuildMember.guild_id == guild_id,
                     GuildMember.user_id == new_owner_id,
-                )
+                ).execution_options(populate_existing=True)
             )
             member = member.scalar_one_or_none()
             if not member:
@@ -558,13 +590,14 @@ class GuildService(BaseService):
         on the foreign key.
         """
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.DELETE_GUILD
             )
             guild = await self.get_guild_by_id(guild_id)
             name, icon_key = guild.name, guild.icon_key
             members = await self._member_ids(guild_id)
-            channels = await GuildRepository.get_guild_channels(self.db, guild_id)
+            channels = await ChannelRepository.lock_guild_channels(self.db, guild_id)
             rooms = self._rooms_of(channels)
             await ChannelRepository.delete_channels(
                 self.db, [channel.id for channel in channels]

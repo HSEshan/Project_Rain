@@ -229,9 +229,47 @@ def test_a_non_member_is_told_the_message_does_not_exist(side_effects):
                 with pytest.raises(NotFoundException) as missing:
                     await w.call(MessageService, method, p["out"], generate_id(), *args)
                 assert refused.value.status_code == missing.value.status_code
+                # L5 (authz review 12-09): the text differed too, which told a
+                # non-member the id existed ("not a member of this channel")
+                assert refused.value.detail == missing.value.detail == "Message not found"
             assert await exists(w, message_id)
 
     run(scenario())
+
+
+def test_the_message_lock_includes_the_membership_check():
+    """A non-member never takes the row lock: membership is in the locking
+    statement itself, not a check after it (authz review 12-09, L5)."""
+    from sqlalchemy.dialects import postgresql
+    from src.auth.utils import CurrentUser
+
+    class FakeResult:
+        def __init__(self, value):
+            self.value = value
+
+        def scalar_one_or_none(self):
+            return self.value
+
+    class FakeDb:
+        def __init__(self):
+            self.statements = []
+
+        async def execute(self, statement):
+            self.statements.append(statement)
+            return FakeResult("channel" if len(self.statements) == 1 else None)
+
+    db = FakeDb()
+    service = MessageService(db=db)
+    user = CurrentUser(id="00000000-0000-4000-8000-000000000001", name="u", email="u@example.test")
+    with pytest.raises(NotFoundException, match="Message not found"):
+        run(service._visible_message(user, "00000000-0000-4000-8000-000000000002"))
+    parent, child = db.statements
+    first = str(parent.compile(dialect=postgresql.dialect()))
+    assert "channel_members" in first
+    assert first.endswith("FOR NO KEY UPDATE OF channels")
+    sql = str(child.compile(dialect=postgresql.dialect()))
+    assert "channel_members" in sql
+    assert sql.rstrip().endswith("FOR UPDATE OF messages")
 
 
 def test_the_author_edits_and_the_edit_is_stamped_and_published(side_effects):

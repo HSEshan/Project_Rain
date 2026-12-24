@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, status
 from src.auth.utils import user_dependency
+from src.core.rate_limit import FRIEND_REQUEST_USER, limit_user
 from src.friendship.schemas import FriendRequestResponse
 from src.friendship.service import FriendshipService, get_friendship_service
 from src.user.schemas import UserResponse
@@ -51,6 +52,7 @@ async def get_outgoing_friend_requests(
     "/friends/request",
     response_model=FriendRequestResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_user(FRIEND_REQUEST_USER))],
 )
 async def create_friend_request(
     current_user: user_dependency,

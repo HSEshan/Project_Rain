@@ -16,7 +16,6 @@ from src.channel.repository import ChannelRepository
 from src.channel.schemas import (
     ChannelMemberResponse,
     ChannelMembers,
-    DMChannelCreate,
     GroupDMCreate,
     GroupDMMemberAdd,
     GroupDMUpdate,
@@ -40,36 +39,11 @@ from src.utils.exceptions import (
 
 
 class ChannelService(BaseService):
-    async def create_dm_channel(
-        self, user: CurrentUser, channel_create: DMChannelCreate
-    ) -> Channel:
-        if str(user.id) not in (
-            str(channel_create.user_id),
-            str(channel_create.user_id2),
-        ):
-            raise ForbiddenException("You cannot create a DM you are not part of")
-
-        other_id = (
-            channel_create.user_id2
-            if str(channel_create.user_id) == str(user.id)
-            else channel_create.user_id
-        )
-
-        async with self.db.begin():
-            # Same rule as group DMs: a private conversation is only with a friend
-            await self._require_friend(
-                user.id, other_id, "You can only message your friends"
-            )
-            new_channel = await ChannelRepository.create_dm_channel(
-                self.db, channel_create
-            )
-
-        return new_channel
-
     async def create_guild_channel(
         self, user: CurrentUser, guild_id: str, channel_create: GuildChannelCreate
     ) -> Channel:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.MANAGE_CHANNELS
             )
@@ -121,18 +95,29 @@ class ChannelService(BaseService):
         the other person, and a group DM ends when its last member leaves.
         """
         async with self.db.begin():
-            channel = await self.db.execute(
-                select(Channel).where(Channel.id == channel_id)
+            # Resolve only the lock key. The channel may disappear while we wait.
+            result = await self.db.execute(
+                select(Channel.guild_id).where(Channel.id == channel_id)
             )
-            channel = channel.scalar_one_or_none()
-            if not channel or channel.guild_id is None:
+            row = result.one_or_none()
+            if row is None or row.guild_id is None:
                 # An outsider gets one answer whether the channel is missing, a
                 # DM or a guild's: which channels exist is for their members.
                 await ChannelRepository.check_channel_member(
                     self.db, user.id, channel_id
                 )
                 raise ForbiddenException("Only guild channels can be deleted")
-            guild_id, name = str(channel.guild_id), channel.name
+            guild_id = str(row.guild_id)
+            try:
+                await GuildRepository.lock_guild(self.db, guild_id)
+            except NotFoundException:
+                raise NotFoundException("Channel not found") from None
+            channel = await ChannelRepository.lock_channel(
+                self.db, channel_id, "Channel not found"
+            )
+            if str(channel.guild_id) != guild_id:
+                raise NotFoundException("Channel not found")
+            name = channel.name
 
             try:
                 await GuildRepository.require_permission(
@@ -282,7 +267,7 @@ class ChannelService(BaseService):
         new_member_id = str(member_add.user_id)
 
         async with self.db.begin():
-            channel = await self._require_group_dm(user, channel_id)
+            channel = await self._require_group_dm(user, channel_id, lock=True)
             await self._require_friend(user.id, new_member_id)
 
             existing = await ChannelRepository.get_channel_member_ids(
@@ -329,7 +314,7 @@ class ChannelService(BaseService):
         would end with people ejecting each other.
         """
         async with self.db.begin():
-            await self._require_group_dm(user, channel_id)
+            channel = await self._require_group_dm(user, channel_id, lock=True)
             await ChannelRepository.remove_user_from_channel(
                 self.db, channel_id, str(user.id)
             )
@@ -343,7 +328,7 @@ class ChannelService(BaseService):
                 # unbounded, permanently orphaned table.
                 await ChannelRepository.delete_channels(self.db, [channel_id])
             else:
-                await self._reassign_owner_if_needed(channel_id, remaining)
+                await self._reassign_owner_if_needed(channel, remaining)
 
         await realtime_publisher.invalidate_user_channels(str(user.id))
         await realtime_publisher.publish(
@@ -409,9 +394,16 @@ class ChannelService(BaseService):
             ],
         )
 
-    async def _require_group_dm(self, user: CurrentUser, channel_id: str) -> Channel:
+    async def _require_group_dm(
+        self, user: CurrentUser, channel_id: str, *, lock: bool = False
+    ) -> Channel:
+        if lock:
+            channel = await ChannelRepository.lock_channel(
+                self.db, channel_id, "You are not a member of this channel"
+            )
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
-        channel = await self._get_channel(channel_id)
+        if not lock:
+            channel = await self._get_channel(channel_id)
         # A group DM never belongs to a guild. Checked as well as the type so
         # that a guild channel which somehow carries the type (one created
         # before GuildChannelCreate refused it) cannot be managed through these
@@ -442,14 +434,13 @@ class ChannelService(BaseService):
             raise ForbiddenException(message)
 
     async def _reassign_owner_if_needed(
-        self, channel_id: str, remaining: list[str]
+        self, channel: Channel, remaining: list[str]
     ) -> None:
         """Hand the room to the longest-standing member still in it.
 
         An owner who has left is worse than no owner: the row still names them,
         so a later read attributes the group to someone who cannot see it.
         """
-        channel = await self._get_channel(channel_id)
         if channel.owner_id and str(channel.owner_id) in remaining:
             return
         channel.owner_id = remaining[0]

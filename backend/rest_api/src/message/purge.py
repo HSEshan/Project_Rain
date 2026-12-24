@@ -30,16 +30,25 @@ async def purge_tombstones_once(
     """Delete up to `limit` tombstones deleted before `older_than`, in one
     transaction with the `purged_seq` that records them. Returns how many.
 
-    Locks the message rows first and then the channels in sorted order: the
-    same order an edit or delete takes them (message, then channel), so the
-    two cannot deadlock. `SKIP LOCKED` lets two purges run side by side
-    without taking the same rows.
+    Lock channels before messages, as teardown does. Skip busy channels
+    so a purge never waits behind a send.
     """
     async with db.begin():
+        candidates = await db.execute(
+            select(Message.id)
+            .join(Channel, Channel.id == Message.channel_id)
+            .where(Message.deleted_at < older_than)
+            .order_by(Channel.id)
+            .limit(limit)
+            .with_for_update(of=Channel, key_share=True, skip_locked=True)
+        )
+        ids = list(candidates.scalars())
+        if not ids:
+            return 0
         rows = (
             await db.execute(
                 select(Message.id, Message.channel_id, Message.change_seq)
-                .where(Message.deleted_at.is_not(None), Message.deleted_at < older_than)
+                .where(Message.id.in_(ids), Message.deleted_at < older_than)
                 .limit(limit)
                 .with_for_update(skip_locked=True)
             )
