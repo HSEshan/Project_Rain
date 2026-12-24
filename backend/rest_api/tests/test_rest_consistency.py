@@ -61,7 +61,7 @@ def test_avatar_replacement_locks_owner_before_reading_key(side_effects, monkeyp
     run(scenario())
 
 
-def test_avatar_cleanup_before_audience_failure(side_effects, monkeypatch):
+def test_a_failed_avatar_change_keeps_the_old_picture(side_effects, monkeypatch):
     async def scenario():
         async with world() as w:
             owner = await w.user("alice")
@@ -70,8 +70,8 @@ def test_avatar_cleanup_before_audience_failure(side_effects, monkeypatch):
             with patch.object(UserService, "_people_who_see", side_effect=RuntimeError):
                 with pytest.raises(RuntimeError):
                     await w.call(UserService, "_swap_avatar", owner.id, "new")
-            assert await w.scalar(select(User.avatar_key)) == "new"
-            assert side_effects.deleted_keys == ["old"]
+            assert await w.scalar(select(User.avatar_key)) == "old"
+            assert "old" not in side_effects.deleted_keys
 
     run(scenario())
 
@@ -94,28 +94,6 @@ def test_failed_flush_removes_new_image(avatar, side_effects, monkeypatch):
                         else:
                             await MediaService(db).upload_attachment(owner, None)
             assert side_effects.deleted_keys == ["new"]
-
-    run(scenario())
-
-
-def test_avatar_event_after_concurrent_clear(side_effects, monkeypatch):
-    async def scenario():
-        async with world() as w:
-            owner = await w.user("alice")
-            monkeypatch.setattr("src.user.service.delete_quietly", side_effects.delete_quietly)
-            async with w.session() as db:
-                service = UserService(db)
-                audience = service._people_who_see
-
-                async def clear_before_publish(user_id):
-                    await w.call(UserService, "clear_avatar", user_id)
-                    return await audience(user_id)
-
-                monkeypatch.setattr(service, "_people_who_see", clear_before_publish)
-                await service._swap_avatar(owner.id, "first")
-            assert await w.scalar(select(User.avatar_key)) is None
-            assert side_effects.deleted_keys == ["first"]
-            assert side_effects.events[-1].metadata["avatar_url"] is None
 
     run(scenario())
 

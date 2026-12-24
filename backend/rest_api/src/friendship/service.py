@@ -5,12 +5,11 @@ from src.channel.repository import ChannelRepository
 from src.channel.schemas import DMChannelCreate
 from src.database.core import get_db
 from src.database.service import BaseService
-from libs.db import FriendRequest
+from libs.db import FriendRequest, outbox
 from src.demo.limits import refuse_demo_contact
 from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestAccept, FriendRequestCreate
 from src.realtime import events
-from src.realtime.publisher import realtime_publisher
 from src.user.repository import UserRepository
 from libs.db import User
 
@@ -26,17 +25,17 @@ class FriendshipService(BaseService):
                 self.db,
                 FriendRequestCreate(from_user_id=user.id, to_username=to_username),
             )
-
-        await realtime_publisher.publish(
-            events.friend_request_received(
-                request_id=friend_request.id,
-                from_user_id=user.id,
-                from_username=user.name,
-                to_user_id=friend_request.to_user_id,
-            ),
-            # The sender's other tabs list outgoing requests too
-            events.friends_changed(actor_id=user.id, to_user_id=user.id),
-        )
+            await outbox.add(
+                self.db,
+                events.friend_request_received(
+                    request_id=friend_request.id,
+                    from_user_id=user.id,
+                    from_username=user.name,
+                    to_user_id=friend_request.to_user_id,
+                ),
+                # The sender's other tabs list outgoing requests too
+                events.friends_changed(actor_id=user.id, to_user_id=user.id),
+            )
         return friend_request
 
     async def get_friend_request_by_id(self, friend_request_id: str) -> FriendRequest:
@@ -78,25 +77,24 @@ class FriendshipService(BaseService):
                 friend_id=friend_id,
                 dm_channel_id=str(dm_channel.id),
             )
-
-        # Both sides just gained a channel, so both gateways must re-read
-        await realtime_publisher.invalidate_user_channels(user.id, friend_id)
-        await realtime_publisher.publish(
-            events.friend_request_accepted(
-                accepted_by_id=user.id,
-                accepted_by_username=user.name,
-                to_user_id=friend_id,
-                dm_channel_id=accepted.dm_channel_id,
-            ),
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=user.id,
-                text="You have a new direct message channel",
-                channel_id=accepted.dm_channel_id,
-            ),
-            # Their other tabs still list the request and not the friend
-            events.friends_changed(actor_id=user.id, to_user_id=user.id),
-        )
+            # Both sides just gained a channel, so both gateways must re-read
+            await outbox.add(
+                self.db,
+                events.friend_request_accepted(
+                    accepted_by_id=user.id,
+                    accepted_by_username=user.name,
+                    to_user_id=friend_id,
+                    dm_channel_id=accepted.dm_channel_id,
+                ),
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=user.id,
+                    text="You have a new direct message channel",
+                    channel_id=accepted.dm_channel_id,
+                ),
+                # Their other tabs still list the request and not the friend
+                events.friends_changed(actor_id=user.id, to_user_id=user.id),
+            )
         return accepted
 
     async def reject_friend_request(self, user_id: str, friend_request_id: str) -> bool:
@@ -104,13 +102,13 @@ class FriendshipService(BaseService):
             sender_id = await FriendshipRepository.reject_friend_request(
                 self.db, user_id, friend_request_id
             )
-
-        # Both ends drop it: the decliner's other tabs, and the sender's
-        # outgoing list, which otherwise kept it until a reload.
-        await realtime_publisher.publish(
-            events.friends_changed(actor_id=user_id, to_user_id=user_id),
-            events.friends_changed(actor_id=user_id, to_user_id=sender_id),
-        )
+            # Both ends drop it: the decliner's other tabs, and the sender's
+            # outgoing list, which otherwise kept it until a reload.
+            await outbox.add(
+                self.db,
+                events.friends_changed(actor_id=user_id, to_user_id=user_id),
+                events.friends_changed(actor_id=user_id, to_user_id=sender_id),
+            )
         return True
 
     async def get_user_friends(self, user_id: str) -> list[User]:

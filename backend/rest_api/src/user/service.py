@@ -8,6 +8,7 @@ from libs.db import (
     Guild,
     GuildMember,
     User,
+    outbox,
 )
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +18,6 @@ from src.media.images import ImageKind
 from src.media.service import record_upload, store_image
 from src.media.storage import delete_quietly
 from src.realtime import events
-from src.realtime.publisher import realtime_publisher
 from src.user.repository import UserRepository
 from src.user.schemas import (
     BulkUserRequest,
@@ -119,18 +119,19 @@ class UserService(BaseService):
         async with record_upload(self.db, key):
             user = await UserRepository.get_user_by_id(self.db, user_id, for_update=True)
             old_key, user.avatar_key = user.avatar_key, key
-        await delete_quietly([old_key])
-        async with self.db.begin():
+            await self.db.flush()
+            # Under the row lock, so two changes at once are told in order
             audience = await self._people_who_see(user_id)
-            # Another swap may have committed during cleanup or the audience scan.
-            # Keep the current avatar stable until publication finishes.
-            await self.db.refresh(user, ["avatar_key"], with_for_update={"read": True})
-            await realtime_publisher.publish_many(
-                events.user_updated(
-                    actor_id=user_id, to_user_id=member_id, avatar_url=user.avatar_url
-                )
-                for member_id in audience
+            await outbox.add(
+                self.db,
+                *(
+                    events.user_updated(
+                        actor_id=user_id, to_user_id=member_id, avatar_url=user.avatar_url
+                    )
+                    for member_id in audience
+                ),
             )
+        await delete_quietly([old_key])
         return await self.get_profile(user_id, user_id)
 
     async def _people_who_see(self, user_id: str) -> list[str]:

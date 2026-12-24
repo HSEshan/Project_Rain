@@ -2,8 +2,6 @@ import asyncio
 from typing import Iterable, List, Optional, Sequence
 
 import structlog
-from libs.event.publisher import EventPublisher
-from libs.event.schema import Event
 from libs.event.shards import register_shard_count
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
@@ -30,7 +28,6 @@ ROUTE_PIPELINE_CHUNK = 500
 class RedisManager:
     def __init__(self):
         self.redis: Redis | None = None
-        self.publisher: EventPublisher | None = None
 
     async def connect(self, host: str, port: int, db: int):
         retries = 5
@@ -44,7 +41,6 @@ class RedisManager:
                     socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
                 )
                 await self.redis.ping()
-                self.publisher = EventPublisher(self.redis, settings.NUM_SHARDS)
                 logger.info("Connected to Redis")
                 await register_shard_count(
                     self.redis, "ws_gateway", settings.NUM_SHARDS
@@ -204,12 +200,6 @@ class RedisManager:
     async def delete_user_channels(self, user_id: str):
         key = RediKeys.user_channels(user_id)
         await self.redis.delete(key)
-
-    async def push_event_to_stream(self, event: Event):
-        await self.publisher.publish(event)
-
-    async def batch_push_events_to_streams(self, batch: List[Event]):
-        await self.publisher.publish_many(batch)
 
     async def query_channels_for_users(
         self, user_ids: Sequence[str]

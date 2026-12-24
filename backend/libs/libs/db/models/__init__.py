@@ -24,6 +24,7 @@ from libs.db.models.guild import (
     GuildMemberStatus,
 )
 from libs.db.models.message import MAX_MESSAGE_LENGTH, Message
+from libs.db.models.outbox import OutboxEvent
 from libs.db.models.session import RefreshToken
 from libs.db.models.user import BIO_MAX_LENGTH, User
 
@@ -48,6 +49,7 @@ __all__ = [
     "GuildMemberRole",
     "GuildMemberStatus",
     "Message",
+    "OutboxEvent",
     "RefreshToken",
     "User",
 ]

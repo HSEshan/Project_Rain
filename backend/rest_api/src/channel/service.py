@@ -7,7 +7,7 @@ from libs.db import (
     GuildMember,
     User,
 )
-from libs.db import conversations
+from libs.db import conversations, outbox
 from libs.db.conversations import ReadState
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,6 @@ from src.friendship.repository import FriendshipRepository
 from src.guild.permissions import GuildPermission
 from src.guild.repository import GuildRepository
 from src.realtime import events
-from src.realtime.publisher import realtime_publisher
 from src.voice.room_service import close_rooms, remove_from_rooms
 from src.utils.exceptions import (
     AlreadyExistsException,
@@ -71,19 +70,20 @@ class ChannelService(BaseService):
             )
             await self.db.flush()
             channel_id = str(new_channel.id)
-
-        # Every member's channel list just changed
-        await realtime_publisher.invalidate_user_channels(*member_ids)
-        await realtime_publisher.publish_many(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=member_id,
-                text=f"New channel: {new_channel.name}",
-                guild_id=guild_id,
-                channel_id=channel_id,
+            # Every member's channel list just changed
+            await outbox.add(
+                self.db,
+                *(
+                    events.channels_changed(
+                        actor_id=user.id,
+                        to_user_id=member_id,
+                        text=f"New channel: {new_channel.name}",
+                        guild_id=guild_id,
+                        channel_id=channel_id,
+                    )
+                    for member_id in member_ids
+                ),
             )
-            for member_id in member_ids
-        )
         return new_channel
 
     async def delete_guild_channel(
@@ -134,18 +134,19 @@ class ChannelService(BaseService):
             )
             member_ids = [str(member_id) for member_id in members.scalars()]
             await ChannelRepository.delete_channels(self.db, [channel_id])
-
-        await realtime_publisher.invalidate_user_channels(*member_ids)
-        await realtime_publisher.publish_many(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=member_id,
-                text=f"#{name} was deleted",
-                guild_id=guild_id,
-                channel_id=channel_id,
+            await outbox.add(
+                self.db,
+                *(
+                    events.channels_changed(
+                        actor_id=user.id,
+                        to_user_id=member_id,
+                        text=f"#{name} was deleted",
+                        guild_id=guild_id,
+                        channel_id=channel_id,
+                    )
+                    for member_id in member_ids
+                ),
             )
-            for member_id in member_ids
-        )
         await close_rooms([channel_id])
 
     async def get_channel_by_id(self, user: CurrentUser, channel_id: str) -> Channel:
@@ -180,12 +181,12 @@ class ChannelService(BaseService):
             unread = await ChannelRepository.count_unread(
                 self.db, str(user.id), channel_id, last_read_seq
             )
-
-        await realtime_publisher.publish(
-            events.read_state_updated(
-                user_id=str(user.id), channel_id=channel_id, last_read_seq=last_read_seq
+            await outbox.add(
+                self.db,
+                events.read_state_updated(
+                    user_id=str(user.id), channel_id=channel_id, last_read_seq=last_read_seq
+                )
             )
-        )
         return ReadState(
             channel_id=channel_id, last_read_seq=last_read_seq, unread_count=unread
         )
@@ -239,26 +240,25 @@ class ChannelService(BaseService):
             await self.db.flush()
             channel_id = str(channel.id)
             channel_name = channel.name
-
-        await realtime_publisher.invalidate_user_channels(str(user.id), *member_ids)
-        await realtime_publisher.publish(
-            # The creator's other tabs gained the channel too
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=user.id,
-                text=f"You created {channel_name or 'a group'}",
-                channel_id=channel_id,
-            ),
-            *(
+            await outbox.add(
+                self.db,
+                # The creator's other tabs gained the channel too
                 events.channels_changed(
                     actor_id=user.id,
-                    to_user_id=member_id,
-                    text=f"{user.name} added you to {channel_name or 'a group'}",
+                    to_user_id=user.id,
+                    text=f"You created {channel_name or 'a group'}",
                     channel_id=channel_id,
-                )
-                for member_id in member_ids
-            ),
-        )
+                ),
+                *(
+                    events.channels_changed(
+                        actor_id=user.id,
+                        to_user_id=member_id,
+                        text=f"{user.name} added you to {channel_name or 'a group'}",
+                        channel_id=channel_id,
+                    )
+                    for member_id in member_ids
+                ),
+            )
         return channel
 
     async def add_group_dm_member(
@@ -285,25 +285,24 @@ class ChannelService(BaseService):
             )
             channel_name = channel.name
             added_username = await self._username(new_member_id)
-
-        # The new member's own membership changed, so their channel list and the
-        # gateway's routing for them are both stale. The people already in the
-        # channel only need its member list again.
-        await realtime_publisher.invalidate_user_channels(new_member_id)
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=new_member_id,
-                text=f"{user.name} added you to {channel_name or 'a group'}",
-                channel_id=channel_id,
+            # The new member's own membership changed, so their channel list and the
+            # gateway's routing for them are both stale. The people already in the
+            # channel only need its member list again.
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=new_member_id,
+                    text=f"{user.name} added you to {channel_name or 'a group'}",
+                    channel_id=channel_id,
+                )
             )
-        )
-        await self._notify_members(
-            actor=user,
-            channel_id=channel_id,
-            text=f"{user.name} added {added_username}",
-            exclude={new_member_id},
-        )
+            await self._notify_members(
+                actor=user,
+                channel_id=channel_id,
+                text=f"{user.name} added {added_username}",
+                exclude={new_member_id},
+            )
         return await self.get_channel_members(user, channel_id)
 
     async def leave_group_dm(self, user: CurrentUser, channel_id: str) -> None:
@@ -329,22 +328,22 @@ class ChannelService(BaseService):
                 await ChannelRepository.delete_channels(self.db, [channel_id])
             else:
                 await self._reassign_owner_if_needed(channel, remaining)
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=str(user.id),
+                    text="You left the group",
+                    channel_id=channel_id,
+                )
+            )
+            if not emptied:
+                await self._notify_members(
+                    actor=user,
+                    channel_id=channel_id,
+                    text=f"{user.name} left the group",
+                )
 
-        await realtime_publisher.invalidate_user_channels(str(user.id))
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=str(user.id),
-                text="You left the group",
-                channel_id=channel_id,
-            )
-        )
-        if not emptied:
-            await self._notify_members(
-                actor=user,
-                channel_id=channel_id,
-                text=f"{user.name} left the group",
-            )
         await remove_from_rooms([channel_id], str(user.id))
 
     async def update_group_dm(
@@ -358,14 +357,13 @@ class ChannelService(BaseService):
             await self.db.flush()
             await self.db.refresh(channel)
             channel_name = channel.name
-
-        await self._notify_members(
-            actor=user,
-            channel_id=channel_id,
-            text=f"{user.name} renamed the group to {channel_name}"
-            if channel_name
-            else f"{user.name} cleared the group name",
-        )
+            await self._notify_members(
+                actor=user,
+                channel_id=channel_id,
+                text=f"{user.name} renamed the group to {channel_name}"
+                if channel_name
+                else f"{user.name} cleared the group name",
+            )
         return channel
 
     async def get_channel_members(
@@ -458,20 +456,22 @@ class ChannelService(BaseService):
 
         The actor included, for their other tabs; the tab that made the change
         refetches the same roster a second time, which changes nothing.
-        Published after the transaction, like every other event rest_api sends:
-        a Redis outage must not fail a mutation that already committed.
+        Callers must already hold the transaction.
         """
         skip = exclude or set()
         member_ids = await ChannelRepository.get_channel_member_ids(self.db, channel_id)
-        await realtime_publisher.publish_many(
-            events.group_dm_updated(
-                actor_id=actor.id,
-                to_user_id=member_id,
-                channel_id=channel_id,
-                text=text,
-            )
-            for member_id in member_ids
-            if member_id not in skip
+        await outbox.add(
+            self.db,
+            *(
+                events.group_dm_updated(
+                    actor_id=actor.id,
+                    to_user_id=member_id,
+                    channel_id=channel_id,
+                    text=text,
+                )
+                for member_id in member_ids
+                if member_id not in skip
+            ),
         )
 
     async def _username(self, user_id: str) -> str:

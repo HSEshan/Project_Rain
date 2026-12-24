@@ -17,6 +17,7 @@ from libs.db import (
     GuildMember,
     GuildMemberRole,
     User,
+    outbox,
 )
 from src.auth.utils import CurrentUser
 from src.database.core import get_db
@@ -35,7 +36,6 @@ from src.media.images import ImageKind
 from src.media.service import record_upload, store_image
 from src.media.storage import delete_quietly
 from src.realtime import events
-from src.realtime.publisher import realtime_publisher
 from src.user.repository import UserRepository
 from src.voice.room_service import close_rooms, remove_from_rooms
 from src.utils.exceptions import (
@@ -54,22 +54,21 @@ class GuildService(BaseService):
         async with self.db.begin():
             new_guild = await GuildRepository.create_guild(self.db, guild, user)
             guild_id = str(new_guild.id)
-
-        # Creating a guild also makes the creator a member of `general-text`
-        # and `general-voice`. Their socket connected before those channels
-        # existed, so the gateway has no mapping for them and nothing is
-        # registered against `channel:{id}:grpc_endpoints` — a message sent to
-        # the new channel would be persisted and then dropped on the way back
-        # out. This is the same seam guild *join* has always used.
-        await realtime_publisher.invalidate_user_channels(user.id)
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=user.id,
-                text=f"Created {new_guild.name}",
-                guild_id=guild_id,
+            # Creating a guild also makes the creator a member of `general-text`
+            # and `general-voice`. Their socket connected before those channels
+            # existed, so the gateway has no mapping for them and nothing is
+            # registered against `channel:{id}:grpc_endpoints` — a message sent to
+            # the new channel would be persisted and then dropped on the way back
+            # out. This is the same seam guild *join* has always used.
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=user.id,
+                    text=f"Created {new_guild.name}",
+                    guild_id=guild_id,
+                )
             )
-        )
         return new_guild
 
     async def get_user_guilds(self, user: CurrentUser) -> list[Guild]:
@@ -214,17 +213,17 @@ class GuildService(BaseService):
             await self.db.flush()
             await self.db.refresh(invite)
             guild_name = guild.name
-
-        await realtime_publisher.publish(
-            events.guild_invite_received(
-                invite_id=invite.invite_id,
-                guild_id=guild_id,
-                guild_name=guild_name,
-                from_user_id=user.id,
-                from_username=user.name,
-                to_user_id=user_to_invite,
+            await outbox.add(
+                self.db,
+                events.guild_invite_received(
+                    invite_id=invite.invite_id,
+                    guild_id=guild_id,
+                    guild_name=guild_name,
+                    from_user_id=user.id,
+                    from_username=user.name,
+                    to_user_id=user_to_invite,
+                )
             )
-        )
         return invite
 
     async def _user_id_for_username(self, username: str) -> str:
@@ -278,20 +277,19 @@ class GuildService(BaseService):
                 self.db, guild_id, user.id
             )
             others = await self._member_ids(guild_id, excluding=user.id)
-
-        # The joiner is now a member of every channel in the guild
-        await realtime_publisher.invalidate_user_channels(user.id)
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=user.id,
-                text="You joined a guild",
-                guild_id=guild_id,
+            # The joiner is now a member of every channel in the guild
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=user.id,
+                    text="You joined a guild",
+                    guild_id=guild_id,
+                )
             )
-        )
-        await self._publish_guild_updated(
-            user.id, guild_id, others, f"{user.name} joined"
-        )
+            await self._publish_guild_updated(
+                user.id, guild_id, others, f"{user.name} joined"
+            )
         return guild_member
 
     async def decline_guild_invite(self, user: CurrentUser, invite_id: str) -> bool:
@@ -315,17 +313,17 @@ class GuildService(BaseService):
             guild = await self.get_guild_by_id(result.guild_id)
             guild_id, guild_name = str(result.guild_id), guild.name
             await self.db.delete(result)
-
-        # Nothing about membership changed, so no `channels_changed` here — this
-        # only tells the user's other sockets to drop the row from their list.
-        await realtime_publisher.publish(
-            events.guild_invite_removed(
-                invite_id=invite_id,
-                guild_id=guild_id,
-                guild_name=guild_name,
-                user_id=user.id,
+            # Nothing about membership changed, so no `channels_changed` here — this
+            # only tells the user's other sockets to drop the row from their list.
+            await outbox.add(
+                self.db,
+                events.guild_invite_removed(
+                    invite_id=invite_id,
+                    guild_id=guild_id,
+                    guild_name=guild_name,
+                    user_id=user.id,
+                )
             )
-        )
         return True
 
     async def remove_guild_member(
@@ -383,31 +381,33 @@ class GuildService(BaseService):
             invites = removed.all()
             if invites:
                 guild_name = (await self.get_guild_by_id(guild_id)).name
-
-        for invite_id, recipient in invites:
-            await realtime_publisher.publish(
-                events.guild_invite_removed(
-                    invite_id=str(invite_id),
+                await outbox.add(
+                    self.db,
+                    *(
+                        events.guild_invite_removed(
+                            invite_id=str(invite_id),
+                            guild_id=guild_id,
+                            guild_name=guild_name,
+                            user_id=str(recipient),
+                            canceled_by=str(user.id),
+                        )
+                        for invite_id, recipient in invites
+                    ),
+                )
+            if target is None:
+                return True
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=member_id,
+                    text=f"You were {'banned' if ban else 'removed'} from a guild",
                     guild_id=guild_id,
-                    guild_name=guild_name,
-                    user_id=str(recipient),
-                    canceled_by=str(user.id),
                 )
             )
-        if target is None:
-            return True
-        await realtime_publisher.invalidate_user_channels(member_id)
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=member_id,
-                text=f"You were {'banned' if ban else 'removed'} from a guild",
-                guild_id=guild_id,
+            await self._publish_guild_updated(
+                user.id, guild_id, remaining, "A member was removed"
             )
-        )
-        await self._publish_guild_updated(
-            user.id, guild_id, remaining, "A member was removed"
-        )
         await remove_from_rooms(rooms, member_id)
         return True
 
@@ -519,19 +519,18 @@ class GuildService(BaseService):
             rooms = await self._voice_rooms(guild_id)
             await self._drop_member(guild_id, user.id)
             remaining = await self._member_ids(guild_id)
-
-        await realtime_publisher.invalidate_user_channels(user.id)
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=user.id,
-                text="You left a guild",
-                guild_id=guild_id,
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=user.id,
+                    text="You left a guild",
+                    guild_id=guild_id,
+                )
             )
-        )
-        await self._publish_guild_updated(
-            user.id, guild_id, remaining, f"{user.name} left"
-        )
+            await self._publish_guild_updated(
+                user.id, guild_id, remaining, f"{user.name} left"
+            )
         await remove_from_rooms(rooms, str(user.id))
 
     async def transfer_ownership(
@@ -562,10 +561,9 @@ class GuildService(BaseService):
             await self.db.flush()
             await self.db.refresh(guild)
             members = await self._member_ids(guild_id)
-
-        await self._publish_guild_updated(
-            user.id, guild_id, members, f"{guild.name} has a new owner"
-        )
+            await self._publish_guild_updated(
+                user.id, guild_id, members, f"{guild.name} has a new owner"
+            )
         return guild
 
     async def _voice_rooms(self, guild_id: str) -> list[str]:
@@ -623,10 +621,9 @@ class GuildService(BaseService):
             await self.db.flush()
             await self.db.refresh(guild)
             members = await self._member_ids(guild_id)
-
-        await self._publish_guild_updated(
-            user.id, guild_id, members, f"{guild.name} was updated"
-        )
+            await self._publish_guild_updated(
+                user.id, guild_id, members, f"{guild.name} was updated"
+            )
         return guild
 
     async def delete_guild(self, user: CurrentUser, guild_id: str) -> None:
@@ -650,20 +647,21 @@ class GuildService(BaseService):
                 self.db, [channel.id for channel in channels]
             )
             await self.db.delete(guild)
-
-        await delete_quietly([icon_key])
-        # Membership changed for every one of them, the owner included: their
-        # sockets are still mapped to channels that no longer exist.
-        await realtime_publisher.invalidate_user_channels(*members)
-        await realtime_publisher.publish_many(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=member_id,
-                text=f"{name} was deleted",
-                guild_id=guild_id,
+            # Membership changed for every one of them, the owner included: their
+            # sockets are still mapped to channels that no longer exist.
+            await outbox.add(
+                self.db,
+                *(
+                    events.channels_changed(
+                        actor_id=user.id,
+                        to_user_id=member_id,
+                        text=f"{name} was deleted",
+                        guild_id=guild_id,
+                    )
+                    for member_id in members
+                ),
             )
-            for member_id in members
-        )
+        await delete_quietly([icon_key])
         await close_rooms(rooms)
 
     async def update_member_role(
@@ -694,10 +692,9 @@ class GuildService(BaseService):
             member.role = role
             await self.db.flush()
             members = await self._member_ids(guild_id)
-
-        await self._publish_guild_updated(
-            user.id, guild_id, members, "A member's role changed"
-        )
+            await self._publish_guild_updated(
+                user.id, guild_id, members, "A member's role changed"
+            )
         return member
 
     async def _member_ids(
@@ -716,14 +713,18 @@ class GuildService(BaseService):
     async def _publish_guild_updated(
         self, actor_id: str, guild_id: str, member_ids: list[str], text: str
     ) -> None:
-        await realtime_publisher.publish_many(
-            events.guild_updated(
-                actor_id=actor_id,
-                to_user_id=member_id,
-                guild_id=guild_id,
-                text=text,
-            )
-            for member_id in member_ids
+        """Callers must already hold the transaction."""
+        await outbox.add(
+            self.db,
+            *(
+                events.guild_updated(
+                    actor_id=actor_id,
+                    to_user_id=member_id,
+                    guild_id=guild_id,
+                    text=text,
+                )
+                for member_id in member_ids
+            ),
         )
 
     async def set_icon(
@@ -757,16 +758,16 @@ class GuildService(BaseService):
             guild = await self.get_guild_by_id(guild_id)
             old_key, guild.icon_key = guild.icon_key, key
             members = await self._member_ids(guild_id)
+            # The same refetch a rename triggers. The icon URL changes with every
+            # upload (keys are write-once), so a client that re-reads its guilds
+            # cannot be served the old picture from cache.
+            await self._publish_guild_updated(
+                user.id,
+                guild_id,
+                members,
+                "The guild icon changed" if key else "The guild icon was removed",
+            )
         await delete_quietly([old_key])
-        # The same refetch a rename triggers. The icon URL changes with every
-        # upload (keys are write-once), so a client that re-reads its guilds
-        # cannot be served the old picture from cache.
-        await self._publish_guild_updated(
-            user.id,
-            guild_id,
-            members,
-            "The guild icon changed" if key else "The guild icon was removed",
-        )
         return guild
 
     async def get_guild_members(self, guild_id: str) -> list[GuildMember]:

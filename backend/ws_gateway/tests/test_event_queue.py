@@ -233,7 +233,6 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         from src.event.event_dispatcher import EventDispatcher
 
         dispatcher = EventDispatcher()
-        dispatcher.redis_manager = mock.AsyncMock()
         self.queue.set_event_dispatcher(dispatcher)
         first, second, newer = message(1), message(2), message(3)
         stored = {}
@@ -241,12 +240,9 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         published = []
         done = asyncio.Event()
 
-        async def publish(events):
-            published.extend((e.text, e.metadata[SEQ_KEY]) for e in events)
-            if newer in events:
-                done.set()
+        async def save(session, *events):
+            session.outbox = [(e.text, e.metadata[SEQ_KEY]) for e in events]
 
-        dispatcher.redis_manager.batch_push_events_to_streams.side_effect = publish
 
         def session_factory():
             nonlocal attempts
@@ -265,6 +261,10 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
                     for event in pending:
                         self.assertNotIn(str(event.event_id), stored)
                         stored[str(event.event_id)] = event.metadata[SEQ_KEY]
+                    published.extend(session.outbox)
+                    if newer in pending:
+                        done.set()
+                    for event in pending:
                         if attempts == 1:
                             event.metadata[SEQ_KEY] = -1
                 if attempts == 1 or (attempts == 2 and not lost_reply):
@@ -286,13 +286,23 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             side_effect=lambda session, events: events
         )
         dispatcher.message_event_dispatcher.dispatch_events = persist
-        await self.queue.enqueue_event(first)
-        await self.queue.enqueue_event(second)
-        await asyncio.wait_for(done.wait(), 2)
+        with mock.patch("src.event.event_dispatcher.outbox.add", save):
+            await self.queue.enqueue_event(first)
+            await self.queue.enqueue_event(second)
+            await asyncio.wait_for(done.wait(), 2)
         self.assertEqual(published, [("1", 1), ("2", 2), ("3", 3)])
         self.assertEqual(len(stored), 3)
         if not lost_reply:
             self.assertEqual(attempts, 4)
+
+    def test_upload_ids_are_not_sent_on_and_survive_a_retry(self):
+        from src.event.event_dispatcher import _outgoing
+        from src.message.dispatcher import ATTACHMENT_IDS_KEY
+
+        event = message(1)
+        event.metadata = {ATTACHMENT_IDS_KEY: ["a"], "seq": 1}
+        self.assertEqual(_outgoing(event).metadata, {"seq": 1})
+        self.assertEqual(event.metadata[ATTACHMENT_IDS_KEY], ["a"])
 
     async def test_lost_reply(self):
         await self.exercise_retry(True)
@@ -314,7 +324,6 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         from src.event import event_dispatcher as module
 
         dispatcher = module.EventDispatcher()
-        dispatcher.redis_manager = mock.AsyncMock()
         tries = 0
 
         def refuse():
@@ -333,7 +342,6 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
                 dispatcher.dispatch_events({EventType.MESSAGE: [message(1)]}), 5
             )
         log.exception.assert_called_once()
-        dispatcher.redis_manager.batch_push_events_to_streams.assert_not_awaited()
         return tries
 
     async def test_refused_connections_are_retried_for_the_whole_budget(self):

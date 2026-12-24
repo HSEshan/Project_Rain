@@ -191,7 +191,6 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(reassert_loop()))
         tasks.append(asyncio.create_task(recheck_loop()))
         event_queue.set_event_dispatcher(event_dispatcher)
-        event_dispatcher.set_redis_manager(redis_manager)
         event_dispatcher.set_websocket_manager(websocket_manager)
         await event_queue.start_batch_processor()
         try:

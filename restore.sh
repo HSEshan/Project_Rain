@@ -95,7 +95,12 @@ if [ "${RESTORE_YES:-}" != "$POSTGRES_DB" ]; then
 fi
 
 echo "restore: stopping the services that write"
-$COMPOSE stop rest_api ws_gateway
+$COMPOSE stop rest_api ws_gateway worker
+
+# A backup from before this table existed would leave it behind, and the
+# migration that creates it would then fail. It only holds events not yet sent.
+$COMPOSE exec -T postgres psql -v ON_ERROR_STOP=1 -qU "$POSTGRES_USER" \
+  -d "$POSTGRES_DB" -c "drop table if exists outbox" < /dev/null
 
 echo "restore: restoring"
 # --clean --if-exists dumps drop each object before recreating it, so this does
@@ -129,8 +134,8 @@ if [ -n "$MEDIA" ]; then
 fi
 
 echo "restore: starting the services"
-# rest_api migrates on startup, and ws_gateway waits for it to be healthy.
-$COMPOSE start rest_api ws_gateway
+# rest_api migrates on startup, and the other two wait for it to be healthy.
+$COMPOSE start rest_api ws_gateway worker
 
 TABLES="$($COMPOSE exec -T postgres psql -tAqU "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -c "select count(*) from information_schema.tables where table_schema='public'")"

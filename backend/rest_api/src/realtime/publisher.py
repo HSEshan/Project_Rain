@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-from typing import Iterable
 
 import structlog
 from libs.event.publisher import EventPublisher
@@ -33,9 +32,11 @@ class RealtimePublisher:
     same Redis streams the gateway writes to, and event_consumer routes each
     event to whichever gateway holds the recipient.
 
-    Publishing is best-effort by design: the transaction has already committed
-    by the time we get here, so a Redis outage must not turn a successful
-    mutation into a 500. Clients still converge on their next fetch.
+    Changes to the database do not come through here but through the outbox
+    (`libs.db.outbox`), which the relay sends with this connection. `publish` is
+    for the end of a session, which must not reach a gateway before the
+    revocation list does, and for a call change the database could not save. It
+    is best effort: a failure is logged.
     """
 
     def __init__(self):
@@ -110,12 +111,6 @@ class RealtimePublisher:
             self.publisher = None
 
     async def publish(self, *events: Event):
-        await self.publish_many(events)
-
-    async def publish_many(self, events: Iterable[Event]):
-        events = [event for event in events if event is not None]
-        if not events:
-            return
         if not self.publisher:
             logger.warning("Realtime publisher unavailable, dropping events")
             return

@@ -47,6 +47,7 @@ from libs.db import (  # noqa: E402
     User,
     generate_id,
 )
+from libs.event.schema import CHANNELS_CHANGED_FLAG
 from sqlalchemy import DateTime, event  # noqa: E402
 from sqlalchemy.dialects.sqlite import DATETIME as SQLITE_DATETIME  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine  # noqa: E402
@@ -224,19 +225,21 @@ class Recorder:
 
     def __init__(self):
         self.events = []
-        self.invalidated: list[str] = []
         self.removed_from_rooms: list[tuple[list[str], str]] = []
         self.closed_rooms: list[str] = []
         self.deleted_keys: list[str] = []
 
-    async def publish_many(self, events):
-        self.events.extend(e for e in events if e is not None)
-
     async def publish(self, *events):
-        await self.publish_many(events)
+        self.events.extend(events)
 
-    async def invalidate_user_channels(self, *user_ids):
-        self.invalidated.extend(str(u) for u in user_ids)
+    @property
+    def invalidated(self) -> list[str]:
+        """Whose cached channels the relay clears before it sends."""
+        return [
+            str(e.target_id)
+            for e in self.events
+            if (e.metadata or {}).get(CHANNELS_CHANGED_FLAG)
+        ]
 
     async def remove_from_rooms(self, rooms, user_id):
         self.removed_from_rooms.append((list(rooms), str(user_id)))
@@ -256,18 +259,22 @@ class Recorder:
 
 @pytest.fixture()
 def side_effects(monkeypatch) -> Recorder:
-    """Every after-commit side effect, recorded instead of performed."""
+    """Every side effect, recorded instead of performed."""
+    from libs.db import outbox
     from src.channel import service as channel_service
     from src.guild import service as guild_service
     from src.media import service as media_service
     from src.realtime.publisher import realtime_publisher
 
     recorder = Recorder()
-    monkeypatch.setattr(realtime_publisher, "publish_many", recorder.publish_many)
     monkeypatch.setattr(realtime_publisher, "publish", recorder.publish)
-    monkeypatch.setattr(
-        realtime_publisher, "invalidate_user_channels", recorder.invalidate_user_channels
-    )
+    save = outbox.add
+
+    async def record(db, *events):
+        await save(db, *events)
+        recorder.events.extend(events)
+
+    monkeypatch.setattr(outbox, "add", record)
     for module in (guild_service, channel_service):
         monkeypatch.setattr(module, "remove_from_rooms", recorder.remove_from_rooms)
         monkeypatch.setattr(module, "close_rooms", recorder.close_rooms)

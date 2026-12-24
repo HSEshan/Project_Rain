@@ -44,6 +44,9 @@ services:
   rest_api:
     logging: *cloudwatch
 
+  worker:
+    logging: *cloudwatch
+
   ws_gateway:
     logging: *cloudwatch
 

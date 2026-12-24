@@ -1,33 +1,28 @@
-import asyncio
 import shutil
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Any, AsyncGenerator
 
-from fastapi import APIRouter, FastAPI, Request, Response, status
+from fastapi import APIRouter, Depends, FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from libs.db import OutboxEvent, generate_timestamp
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.routes import master_router
 from src.core.config import ENVIRONMENT, settings
 from src.core.utils import shutdown_event, startup_event
-from src.database.core import AsyncSessionLocal
-from src.jobs.runner import run_jobs
+from src.database.core import get_db
 from src.realtime.publisher import realtime_publisher
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[Any, None]:
-    jobs: asyncio.Task | None = None
     try:
         await startup_event()
-        jobs = asyncio.create_task(run_jobs(AsyncSessionLocal), name="jobs")
         yield
     finally:
-        # Cancelled and awaited, so it never outlives the app unobserved
-        if jobs is not None:
-            jobs.cancel()
-            with suppress(asyncio.CancelledError):
-                await jobs
         await shutdown_event()
 
 
@@ -55,6 +50,20 @@ def disk_health(response: Response):
     if disk.used / disk.total * 100 >= DISK_FULL_PERCENT:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "nearly full"}
+    return {"status": "OK"}
+
+
+# Normally milliseconds. This long means the worker, or Redis, is down.
+RELAY_LATE = timedelta(seconds=30)
+
+
+@health_router.get("/health/realtime")
+async def realtime_health(response: Response, db: AsyncSession = Depends(get_db)):
+    """For the uptime check: whether saved events are being sent."""
+    oldest = await db.scalar(select(func.min(OutboxEvent.created_at)))
+    if oldest and generate_timestamp() - oldest > RELAY_LATE:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "events are not being sent"}
     return {"status": "OK"}
 
 

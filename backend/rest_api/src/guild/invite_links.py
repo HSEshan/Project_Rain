@@ -16,7 +16,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends
-from libs.db import Guild, GuildInviteLink, GuildMember
+from libs.db import Guild, GuildInviteLink, GuildMember, outbox
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
@@ -30,7 +30,6 @@ from src.guild.schemas import (
 )
 from src.guild.service import GuildService
 from src.realtime import events
-from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import (
     BadRequestException,
     ForbiddenException,
@@ -198,19 +197,18 @@ class InviteLinkService(GuildService):
 
             await GuildRepository.join_guild(self.db, guild_id, user.id)
             others = await self._member_ids(guild_id, excluding=user.id)
-
-        await realtime_publisher.invalidate_user_channels(user.id)
-        await realtime_publisher.publish(
-            events.channels_changed(
-                actor_id=user.id,
-                to_user_id=user.id,
-                text="You joined a guild",
-                guild_id=guild_id,
+            await outbox.add(
+                self.db,
+                events.channels_changed(
+                    actor_id=user.id,
+                    to_user_id=user.id,
+                    text="You joined a guild",
+                    guild_id=guild_id,
+                )
             )
-        )
-        await self._publish_guild_updated(
-            user.id, guild_id, others, f"{user.name} joined"
-        )
+            await self._publish_guild_updated(
+                user.id, guild_id, others, f"{user.name} joined"
+            )
         return InviteLinkAccepted(guild_id=guild_id, already_member=False)
 
 

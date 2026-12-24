@@ -25,6 +25,7 @@ jobs:
           check / "<div id=\"root\">"
           check /api/health '"OK"'
           check /api/health/disk '"OK"'
+          check /api/health/realtime '"OK"'
           check /ws/health '"OK"'
           check /livekit/ OK
           exit $failed

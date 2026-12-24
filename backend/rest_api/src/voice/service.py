@@ -2,7 +2,7 @@ import asyncio
 
 import structlog
 from fastapi import Depends
-from libs.db import CALLABLE_CHANNEL_TYPES, Channel, ChannelMember, User
+from libs.db import CALLABLE_CHANNEL_TYPES, Channel, ChannelMember, User, outbox
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -131,15 +131,7 @@ class VoiceService(BaseService):
         ):
             return
 
-        names = await self._usernames([user_id])
-        await realtime_publisher.publish(
-            events.voice_state_changed(
-                actor_id=user_id,
-                actor_username=names.get(user_id, "Someone"),
-                channel_id=room,
-                joined=joined,
-            )
-        )
+        await self._announce(room, [user_id], joined=joined)
         logger.info(
             "Voice participant change", room=room, user_id=user_id, joined=joined
         )
@@ -156,24 +148,33 @@ class VoiceService(BaseService):
             return
 
         logger.warning("Cleared stale voice roster", room=room, members=len(stale))
-        await self._announce_departures(room, stale)
+        await self._announce(room, stale, joined=False)
 
     async def handle_room_finished(self, *, room: str) -> None:
-        await self._announce_departures(room, await voice_roster.clear(room))
+        await self._announce(room, await voice_roster.clear(room), joined=False)
 
-    async def _announce_departures(self, room: str, members: list[str]) -> None:
+    async def _announce(self, room: str, members: list[str], *, joined: bool) -> None:
+        """Through the outbox for its order: a leave must not overtake the join."""
         if not members:
             return
         names = await self._usernames(members)
-        await realtime_publisher.publish_many(
+        changes = [
             events.voice_state_changed(
                 actor_id=user_id,
                 actor_username=names.get(user_id, "Someone"),
                 channel_id=room,
-                joined=False,
+                joined=joined,
             )
             for user_id in members
-        )
+        ]
+        try:
+            await self.db.rollback()  # ends the reads above
+            async with self.db.begin():
+                await outbox.add(self.db, *changes)
+        except (SQLAlchemyError, OSError):
+            # The roster, in Redis, has changed already, so somebody must hear
+            logger.exception("Call change not saved, sending it directly", room=room)
+            await realtime_publisher.publish(*changes)
 
     async def _is_member_with_retry(
         self, channel_id: str, user_id: str

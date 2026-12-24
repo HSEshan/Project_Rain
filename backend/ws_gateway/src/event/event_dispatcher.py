@@ -3,6 +3,7 @@ from typing import List
 
 import orjson
 import structlog
+from libs.db import outbox
 from libs.event.schema import (
     CHANNELS_CHANGED_FLAG,
     Event,
@@ -17,10 +18,19 @@ from src.message.dispatcher import (
     MessageEventDispatcher,
     connection_failed,
 )
-from src.redis.redis_manager import RedisManager
 from src.websocket.manager import MAX_PENDING_FRAMES, WebsocketManager
 
 logger = structlog.get_logger()
+
+
+def _outgoing(event: Event) -> Event:
+    """Without the upload ids the sender asked for, which are nobody else's. A
+    copy, because a retry of the batch claims them again."""
+    metadata = dict(event.metadata or {})
+    metadata.pop(ATTACHMENT_IDS_KEY, None)
+    return event.model_copy(update={"metadata": metadata})
+
+
 # How long a batch waits for the database, from its first failure. A Postgres
 # restart refuses connections at once, so a fixed number of tries ran out early.
 DB_RETRY_SECONDS = 15
@@ -28,13 +38,9 @@ DB_RETRY_SECONDS = 15
 
 class EventDispatcher:
     def __init__(self):
-        self.redis_manager: RedisManager | None = None
         self.session_factory: AsyncSession = AsyncSessionLocal
         self.message_event_dispatcher = MessageEventDispatcher()
         self.websocket_manager: WebsocketManager | None = None
-
-    def set_redis_manager(self, redis_manager: RedisManager):
-        self.redis_manager = redis_manager
 
     def set_websocket_manager(self, websocket_manager: WebsocketManager):
         self.websocket_manager = websocket_manager
@@ -42,12 +48,8 @@ class EventDispatcher:
     async def dispatch_events(self, batch: dict[str, list[Event]]):
         if not batch:
             return
-        if not self.redis_manager:
-            logger.error("Redis manager not set")
-            return
 
         # Keep ownership in this queue turn until the transaction is resolved.
-        # Publication is outside the retry loop: Redis may have accepted a prefix.
         uncertain = False
         attempt = 0
         give_up_at = None
@@ -78,6 +80,9 @@ class EventDispatcher:
                                 session, allowed
                             )
                         )
+                        await outbox.add(
+                            session, *map(_outgoing, batch[EventType.MESSAGE])
+                        )
                     uncertain = True
                     await session.commit()
                 break
@@ -100,28 +105,6 @@ class EventDispatcher:
                 attempt = min(attempt + 1, 10)
                 logger.warning("Database unavailable, retrying batch", delay=delay)
                 await asyncio.sleep(delay)
-
-        # Claims must be repeatable until commit, but upload requests are private.
-        for event in batch.get(EventType.MESSAGE, ()):
-            if event.metadata:
-                event.metadata.pop(ATTACHMENT_IDS_KEY, None)
-
-        # Push events to Redis streams.
-        #
-        # Awaited, not fired off with create_task. As a detached task its
-        # exceptions went to an unobserved future and were swallowed, so a Redis
-        # outage silently dropped every event with nothing in the logs. Awaiting
-        # also makes the stall real: if Redis is slow the batch loop slows down
-        # with it, which is what backpressure is supposed to look like.
-        all_events: List[Event] = []
-        for events in batch.values():
-            all_events.extend(events)
-        try:
-            await self.redis_manager.batch_push_events_to_streams(all_events)
-        except Exception:
-            # The messages are already committed, so this costs live delivery
-            # only: clients pick them up on their next fetch or on reconnect.
-            logger.exception("Failed to publish batch to Redis", events=len(all_events))
 
     async def send_events_to_clients(self, events: List[Event]):
 

@@ -64,12 +64,15 @@ PARTIAL="$TARGET.partial"
 
 echo "backup: dumping $POSTGRES_DB to $TARGET"
 
+# The outbox holds events not yet sent, which would be stale news in a restore.
+#
 # Written to .partial and renamed only on success, so a dump interrupted
 # half-way never sits in the directory looking like a usable backup. `set -o
 # pipefail` above is what makes a pg_dump failure fail the pipeline rather than
 # being hidden by gzip exiting 0.
 if ! $COMPOSE exec -T postgres pg_dump \
       -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists \
+      --exclude-table-data=outbox \
       | gzip -9 > "$PARTIAL"; then
   rm -f "$PARTIAL"
   echo "backup: pg_dump failed" >&2

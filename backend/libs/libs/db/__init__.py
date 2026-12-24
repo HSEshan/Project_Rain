@@ -37,6 +37,7 @@ from libs.db.models import (
     GuildMemberRole,
     GuildMemberStatus,
     Message,
+    OutboxEvent,
     RefreshToken,
     User,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "GuildMemberRole",
     "GuildMemberStatus",
     "Message",
+    "OutboxEvent",
     "RefreshToken",
     "User",
     "create_engine",

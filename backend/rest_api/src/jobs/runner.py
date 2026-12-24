@@ -1,13 +1,11 @@
-"""Periodic housekeeping, run inside rest_api.
+"""Periodic housekeeping, run by the worker (`src/worker.py`).
 
-A plain loop per job rather than a job queue: there are a few
-jobs, all idempotent, and all safe to run from several processes at once (the
-ones that delete claim their rows with `SKIP LOCKED`). When a `worker` service exists (Phase 26
-D2) this moves there unchanged.
+A plain loop per job rather than a job queue: there are a few jobs, all
+idempotent, and all safe to run from several processes at once (the ones that
+delete claim their rows with `SKIP LOCKED`).
 
-The runner is one task the lifespan starts and cancels, never a task left to
-run unobserved: a job that fails is logged and tried again next interval, and
-the loop itself only ends when it is cancelled.
+A job that fails is logged and tried again next interval, and the loop itself
+only ends when it is cancelled.
 """
 
 import asyncio

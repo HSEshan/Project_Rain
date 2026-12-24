@@ -54,6 +54,26 @@ services:
       timeout: 5s
       retries: 5
 
+  # Sends the events other services save (`src/realtime/relay.py`) and runs the
+  # housekeeping. rest_api's image and settings, since the jobs are its code.
+  # While it is down events are kept, and nothing arrives live.
+  worker:
+    build:
+      context: ./backend
+      dockerfile: rest_api/Dockerfile
+    command: python -m src.worker
+    depends_on:
+      redis:
+        condition: service_healthy
+      # Runs the Alembic migrations
+      rest_api:
+        condition: service_healthy
+    env_file:
+      - ./rest_api.dev.env
+    volumes:
+      - ./backend/rest_api:/app
+      - media_data:/data/media
+
   ws_gateway:
     build:
       context: ./backend

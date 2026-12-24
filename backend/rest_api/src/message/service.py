@@ -2,7 +2,7 @@ import structlog
 from fastapi import Depends
 from datetime import datetime, timezone
 
-from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs
+from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs, outbox
 from libs.db.changes import (
     AttachmentResponse,
     ChangeFeed,
@@ -27,7 +27,6 @@ from src.message.schemas import (
     MessagePage,
 )
 from src.realtime import events
-from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import (
     BadRequestException,
     ForbiddenException,
@@ -191,18 +190,18 @@ class MessageService(BaseService):
                 edited_at=message.edited_at,
                 attachments=[AttachmentResponse.from_row(row) for row in attachments],
             )
-
-        await realtime_publisher.publish(
-            events.message_edited(
-                actor_id=user.id,
-                channel_id=response.channel_id,
-                message_id=response.id,
-                text=response.content,
-                edited_at=response.edited_at.isoformat(),
-                seq=response.seq,
-                change_seq=response.change_seq,
+            await outbox.add(
+                self.db,
+                events.message_edited(
+                    actor_id=user.id,
+                    channel_id=response.channel_id,
+                    message_id=response.id,
+                    text=response.content,
+                    edited_at=response.edited_at.isoformat(),
+                    seq=response.seq,
+                    change_seq=response.change_seq,
+                )
             )
-        )
         return response
 
     async def delete_message(self, user: CurrentUser, message_id: str) -> None:
@@ -233,22 +232,22 @@ class MessageService(BaseService):
             message.deleted_at = datetime.now(timezone.utc)
             message.change_seq = await self._next_change_seq(message)
             seq, change_seq = message.seq, message.change_seq
-
+            await outbox.add(
+                self.db,
+                events.message_deleted(
+                    actor_id=user.id,
+                    channel_id=channel_id,
+                    message_id=message_id,
+                    seq=seq,
+                    change_seq=change_seq,
+                )
+            )
         try:
             await MediaService(self.db).delete_reserved(ids)
         except Exception:
-            # The message is already gone, so tell everyone regardless. The rows
-            # stay reserved and the hourly sweep tries the files again.
+            # The message is already gone, and everyone is told. The rows stay
+            # reserved and the hourly sweep tries the files again.
             logger.exception("Failed to delete message images", channel_id=channel_id)
-        await realtime_publisher.publish(
-            events.message_deleted(
-                actor_id=user.id,
-                channel_id=channel_id,
-                message_id=message_id,
-                seq=seq,
-                change_seq=change_seq,
-            )
-        )
 
     async def _require_moderation(self, user: CurrentUser, message: Message) -> None:
         """Someone else's message, in a guild, by someone who outranks its author.

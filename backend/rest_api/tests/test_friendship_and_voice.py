@@ -372,6 +372,30 @@ def test_a_failed_username_lookup_still_announces_the_join(side_effects, livekit
     run(scenario())
 
 
+def test_a_call_change_the_database_refuses_is_still_announced(
+    side_effects, livekit, monkeypatch
+):
+    from libs.db import outbox
+    from sqlalchemy.exc import OperationalError
+
+    async def refuse(db, *events):
+        raise OperationalError("INSERT", {}, ConnectionError("connection reset"))
+
+    monkeypatch.setattr(outbox, "add", refuse)
+
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+            side_effects.events.clear()
+            await w.call(
+                VoiceService, "handle_participant_change", room=room, user_id=owner.id, joined=True
+            )
+            assert len(voice_events(side_effects)) == 1
+
+    run(scenario())
+
+
 def test_a_non_member_is_not_rostered_after_a_retry(side_effects, livekit, monkeypatch):
     flaky_membership(monkeypatch, failures=1)
 
@@ -425,13 +449,20 @@ def test_room_cleanup_batches_names(handler, side_effects, livekit, monkeypatch)
             clear = AsyncMock(side_effect=[[], [a.id, b.id]])
             monkeypatch.setattr(livekit, "clear", clear, raising=False)
             async with w.session() as db:
-                execute = AsyncMock(wraps=db.execute)
-                monkeypatch.setattr(db, "execute", execute)
+                # The outbox insert aside, the names are one query for everyone
+                execute, lookups = db.execute, []
+
+                async def count(statement, *args, **kwargs):
+                    if statement.is_select:
+                        lookups.append(statement)
+                    return await execute(statement, *args, **kwargs)
+
+                monkeypatch.setattr(db, "execute", count)
                 cleanup = getattr(VoiceService(db), handler)
                 await cleanup(room=room)
-                assert execute.await_count == 0
+                assert len(lookups) == 0
                 await cleanup(room=room)
-                assert execute.await_count == 1
+                assert len(lookups) == 1
                 assert [e.text for e in voice_events(side_effects)] == [
                     "alice left voice", "bob left voice"
                 ]
