@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import GroupDMPanel from "./GroupDMPanel";
@@ -27,4 +27,19 @@ it("closes on Escape when it is a drawer over the chat", () => {
   render(<MemoryRouter><GroupDMPanel channelId="g" onClose={onClose} /></MemoryRouter>);
   fireEvent.keyDown(document, { key: "Escape" });
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+const leave = vi.fn(() => new Promise(() => {}));
+vi.mock("../shared/channelApiClient", () => ({ leaveGroupDM: () => leave() }));
+
+it("asks before leaving the named group", () => {
+  render(<MemoryRouter><GroupDMPanel channelId="g" onClose={vi.fn()} /></MemoryRouter>);
+  fireEvent.click(screen.getByText("Leave group"));
+  expect(leave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(leave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Leave group"));
+  const dialog = screen.getByRole("dialog", { name: /Weekend/ });
+  fireEvent.click(within(dialog).getByText("Leave group"));
+  expect(leave).toHaveBeenCalledOnce();
 });

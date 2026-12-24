@@ -16,7 +16,7 @@ import { Button } from "../shared/Button";
 import { useUserStore } from "../shared/userStore";
 import { ScreenTile, VideoTile } from "./VideoView";
 import VolumeControl from "./VolumeControl";
-import { canShareScreen, useVoiceStore } from "./voiceStore";
+import { callParticipants, canShareScreen, useVoiceStore } from "./voiceStore";
 
 /**
  * Calling inside a DM or a group DM, in two pieces.
@@ -46,11 +46,13 @@ import { canShareScreen, useVoiceStore } from "./voiceStore";
  * same request twice.
  */
 function useCallState(channelId: string, fetchOnMount = false) {
-  const { getRoster, fetchRoster, activeChannelId } = useVoiceStore();
+  const voice = useVoiceStore();
+  const { getRoster, fetchRoster, activeChannelId, remoteNames } = voice;
   const { getCurrentUser } = useAuth();
   const { getUser, fetchUsers } = useUserStore();
 
-  const roster = getRoster(channelId);
+  const serverRoster = getRoster(channelId);
+  const roster = callParticipants(channelId, voice);
   const selfId = getCurrentUser()?.id;
 
   useEffect(() => {
@@ -58,9 +60,8 @@ function useCallState(channelId: string, fetchOnMount = false) {
   }, [channelId, fetchOnMount, fetchRoster]);
 
   useEffect(() => {
-    if (roster.length > 0) fetchUsers(roster);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roster.length, fetchUsers]);
+    if (serverRoster.length > 0) void fetchUsers(serverRoster);
+  }, [serverRoster, fetchUsers]);
 
   const others = roster.filter((id) => id !== selfId);
 
@@ -69,7 +70,7 @@ function useCallState(channelId: string, fetchOnMount = false) {
     others,
     inThisCall: activeChannelId === channelId,
     names: others
-      .map((id) => getUser(id)?.username)
+      .map((id) => getUser(id)?.username ?? (activeChannelId === channelId ? remoteNames[id] : undefined))
       .filter(Boolean)
       .join(", "),
     getUser,

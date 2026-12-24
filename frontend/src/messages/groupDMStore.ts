@@ -42,15 +42,15 @@ export const useGroupDMStore = create<GroupDMStore>((set, get) => ({
     const mine = session;
     set((state) => ({ loading: { ...state.loading, [channelId]: true } }));
     try {
-      let members;
       do {
         changed.delete(channelId);
-        members = await getChannelMembers(channelId);
-        if (mine !== session) return;
-      } while (changed.has(channelId));
-      get().setMembers(channelId, members);
-    } catch (error) {
-      console.error("Failed to fetch group members", error);
+        try {
+          const members = await getChannelMembers(channelId);
+          if (mine === session && !changed.has(channelId)) get().setMembers(channelId, members);
+        } catch (error) {
+          console.error("Failed to fetch group members", error);
+        }
+      } while (mine === session && changed.has(channelId));
     } finally {
       if (mine === session) set((state) => ({ loading: { ...state.loading, [channelId]: false } }));
     }

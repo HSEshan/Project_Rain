@@ -55,6 +55,13 @@ export const postGuildBan = async (
   await apiClient.post(`/guilds/${guildId}/bans/${userId}`);
 };
 
+export const postGuildBanByUsername = async (
+  guildId: string,
+  username: string
+): Promise<void> => {
+  await apiClient.post(`/guilds/${guildId}/bans`, { username });
+};
+
 export const getGuildBans = async (guildId: string): Promise<GuildBan[]> => {
   const response = await apiClient.get(`/guilds/${guildId}/bans`);
   return response.data;

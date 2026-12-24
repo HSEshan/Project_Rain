@@ -17,7 +17,7 @@ import { Button } from "../shared/Button";
 import ViewHeader from "../shared/ViewHeader";
 import { ScreenTile, VideoTile } from "./VideoView";
 import VolumeControl from "./VolumeControl";
-import { canShareScreen, useVoiceStore } from "./voiceStore";
+import { callParticipants, canShareScreen, useVoiceStore } from "./voiceStore";
 
 function ParticipantTile({
   userId,
@@ -34,7 +34,8 @@ function ParticipantTile({
   // roster of ten people from re-rendering ten times a second.
   const speaking = useVoiceStore((state) => state.speaking[userId] ?? false);
   const video = useVoiceStore((state) => state.videos[userId]);
-  const name = user?.username ?? "…";
+  const remoteName = useVoiceStore((state) => state.remoteNames[userId]);
+  const name = user?.username ?? remoteName ?? "…";
 
   // Camera on: the same place in the roster, wider, with video where the
   // avatar was. Nothing else about the person changes.
@@ -168,6 +169,7 @@ export default function VoiceChannelView({
   channel: Channel;
   actions?: React.ReactNode;
 }) {
+  const voice = useVoiceStore();
   const {
     activeChannelId,
     connecting,
@@ -185,12 +187,13 @@ export default function VoiceChannelView({
     toggleScreenShare,
     fetchRoster,
     getRoster,
-  } = useVoiceStore();
+  } = voice;
   const { getCurrentUser } = useAuth();
   const fetchUsers = useUserStore((state) => state.fetchUsers);
 
   const connected = activeChannelId === channel.id;
-  const participants = getRoster(channel.id);
+  const roster = getRoster(channel.id);
+  const participants = callParticipants(channel.id, voice);
   const currentUserId = getCurrentUser()?.id;
   // Screens in roster order, only ever while we are in the room
   const sharers = participants.filter((userId) => screens[userId]);
@@ -201,8 +204,8 @@ export default function VoiceChannelView({
   }, [channel.id, fetchRoster]);
 
   useEffect(() => {
-    if (participants.length) void fetchUsers(participants);
-  }, [participants, fetchUsers]);
+    if (roster.length) void fetchUsers(roster);
+  }, [roster, fetchUsers]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-ink-950">

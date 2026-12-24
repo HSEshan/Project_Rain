@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiEdit2, FiLogOut, FiUserPlus, FiX } from "react-icons/fi";
+import Modal from "../shared/Modal";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
@@ -47,6 +48,7 @@ export default function GroupDMPanel({
   const members = getMembers(channelId);
   const channel = getChannel(channelId);
 
+  const [leavingId, setLeavingId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(channel?.name ?? "");
   const [busy, setBusy] = useState(false);
@@ -95,8 +97,9 @@ export default function GroupDMPanel({
       await refreshChannel(channelId);
     });
 
-  const leave = () =>
-    run(async () => {
+  const leave = () => {
+    setLeavingId(null);
+    void run(async () => {
       await leaveGroupDM(channelId);
       // Drop it locally straight away. The server also publishes the change,
       // but the user is standing in a channel they are no longer a member of.
@@ -104,6 +107,7 @@ export default function GroupDMPanel({
       removeChannel(channelId);
       navigate("/dm");
     });
+  };
 
   return (
     <>
@@ -229,12 +233,24 @@ export default function GroupDMPanel({
             full
             icon={<FiLogOut size={13} />}
             loading={busy}
-            onClick={leave}
+            onClick={() => setLeavingId(channelId)}
           >
             Leave group
           </Button>
         </div>
       </aside>
+      <Modal
+        isOpen={leavingId === channelId}
+        onClose={() => setLeavingId(null)}
+        title={`Leave ${channel?.name || members.map((member) => member.username).join(", ") || "this group"}?`}
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setLeavingId(null)}>Cancel</Button>
+          <Button variant="danger" onClick={leave}>
+            Leave group
+          </Button>
+        </div>
+      </Modal>
     </>
   );
 }

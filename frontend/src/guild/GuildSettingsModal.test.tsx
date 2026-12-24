@@ -3,18 +3,26 @@ import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { useGuildStore } from "./guildStore";
 import GuildSettingsModal from "./GuildSettingsModal";
+import { notify } from "../test/notify";
 import type { Guild } from "./types";
 
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
 }));
+const post = vi.hoisted(() => vi.fn());
+vi.mock("../utils/apiClientBase", () => ({ default: { post } }));
+const list = vi.fn();
 const lift = vi.fn();
-vi.mock("./apiClient", () => ({
-  getGuildBans: async () => [{ user_id: "x", username: "banned", created_at: "" }],
+vi.mock("./apiClient", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./apiClient")>(),
+  getGuildBans: () => list(),
+  getUserGuilds: async () => useGuildStore.getState().guilds,
+  getGuildMembers: async () => [],
   deleteGuildBan: () => lift(),
 }));
 
 it("lifts a ban once however often the button is pressed", async () => {
+  list.mockResolvedValueOnce([{ user_id: "x", username: "banned", created_at: "" }]);
   lift.mockReturnValue(new Promise(() => {}));
   const guild = { id: "g", name: "G", description: "", owner_id: "me" } as Guild;
   useGuildStore.setState({ guilds: [guild], settingsModalGuildId: "g" });
@@ -24,4 +32,36 @@ it("lifts a ban once however often the button is pressed", async () => {
   fireEvent.click(screen.getByText("Lift ban"));
   fireEvent.click(screen.getByText("Lift ban"));
   expect(lift).toHaveBeenCalledTimes(1);
+});
+
+async function openSettings() {
+  const guild = { id: "g", name: "G", description: "", owner_id: "me" } as Guild;
+  useGuildStore.setState({ guilds: [guild], settingsModalGuildId: "g" });
+  list.mockResolvedValueOnce([]).mockResolvedValue([{ user_id: "u", username: "Sam" }]);
+  await act(async () => {
+    render(<MemoryRouter><GuildSettingsModal /></MemoryRouter>);
+  });
+}
+
+it("refreshes the open ban list on a guild update", async () => {
+  await openSettings();
+  await act(async () => notify({ action: "guild_updated", guild_id: "g" }));
+  expect(screen.queryByText("Sam")).toBeTruthy();
+});
+
+it("bans by username and reloads the list", async () => {
+  await openSettings();
+  post.mockResolvedValueOnce({ status: 204 });
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: " Sam " } });
+  fireEvent.click(screen.getByText("Ban"));
+  expect(post).toHaveBeenCalledWith("/guilds/g/bans", { username: "Sam" });
+  expect(await screen.findByText("Sam")).toBeTruthy();
+});
+
+it.each([[403, "Not allowed"], [404, "No such user"]])("shows a %i ban error", async (status, detail) => {
+  await openSettings();
+  post.mockRejectedValueOnce({ response: { status, data: { detail } } });
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "Sam" } });
+  fireEvent.click(screen.getByText("Ban"));
+  expect(await screen.findByText(detail + ".")).toBeTruthy();
 });

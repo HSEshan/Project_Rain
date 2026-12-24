@@ -167,18 +167,33 @@ it("leaves someone reading further up where they are when a message arrives", ()
   scrollTo(600);
   arrive(message("two", 2));
   expect(scrolls()).toBe(1);
+  const hint = screen.getByRole("button", { name: "New messages" });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  try {
+    fireEvent.click(hint);
+    expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
+      top: 2000, behavior: "instant",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  scrollTo(1500);
+  expect(hint.isConnected).toBe(false);
+  scrollTo(600);
+  vi.mocked(HTMLElement.prototype.scrollTo).mockClear();
   // Your own message is one you want to see land
   arrive(message("three", 3, "a"));
-  expect(scrolls()).toBe(2);
+  expect(scrolls()).toBe(1);
+  expect(screen.queryByText("New messages")).toBeNull();
 
   scrollTo(1500);
   arrive(message("four", 4));
-  expect(scrolls()).toBe(3);
+  expect(scrolls()).toBe(2);
   // On its way down to that one when the next lands: keep following
   Object.defineProperty(list, "scrollHeight", { value: 2600, configurable: true });
   scrollTo(1600);
   arrive(message("five", 5));
-  expect(scrolls()).toBe(4);
+  expect(scrolls()).toBe(3);
 });
 
 it("stays at the newest message when the list gets shorter", () => {
