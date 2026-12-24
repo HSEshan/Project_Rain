@@ -1,3 +1,11 @@
+import { MemoryRouter } from "react-router-dom";
+import CallDock from "./CallDock";
+import { createElement } from "react";
+import { act, render, screen } from "@testing-library/react";
+import type { Channel } from "../shared/types";
+import { useUserStore } from "../shared/userStore";
+import CallBar from "./CallBar";
+import VoiceChannelView from "./VoiceChannelView";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -9,6 +17,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 type Deferred = { resolve: () => void; reject: (error: unknown) => void };
+
+vi.mock("../shared/ConnectionDot", () => ({ default: () => null }));
+vi.mock("../auth/AuthContext", () => ({
+  useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
+}));
 
 const SCREEN = "screen_share";
 
@@ -31,6 +44,7 @@ class FakeLocalParticipant {
 class FakeRoom {
   static last: FakeRoom | null = null;
   handlers = new Map<string, (...args: unknown[]) => void>();
+  remoteParticipants = new Map([["p", { identity: "p", name: "Pat" }]]);
   localParticipant = new FakeLocalParticipant();
   constructor() {
     FakeRoom.last = this;
@@ -48,6 +62,8 @@ class FakeRoom {
 vi.mock("livekit-client", () => ({
   Room: FakeRoom,
   RoomEvent: {
+    ParticipantConnected: "joined",
+    ParticipantDisconnected: "left",
     TrackSubscribed: "trackSubscribed",
     TrackUnsubscribed: "trackUnsubscribed",
     ActiveSpeakersChanged: "activeSpeakersChanged",
@@ -103,6 +119,24 @@ afterEach(() => {
 });
 
 describe("toggleScreenShare", () => {
+  it("offers tab audio but excludes system audio", async () => {
+    const { localParticipant } = await joinedRoom();
+    const starting = useVoiceStore.getState().toggleScreenShare();
+    localParticipant.pending[0].resolve();
+    await starting;
+    expect(localParticipant.setScreenShareEnabled).toHaveBeenCalledWith(
+      true, expect.objectContaining({ audio: true, systemAudio: "exclude" }), expect.anything()
+    );
+  });
+
+  it("explains where to allow screen recording after a system denial", async () => {
+    const { localParticipant } = await joinedRoom();
+    const starting = useVoiceStore.getState().toggleScreenShare();
+    localParticipant.pending[0].reject(new DOMException("Permission denied by system", "NotAllowedError"));
+    await starting;
+    expect(useVoiceStore.getState().error).toMatch(/System Settings.*Privacy & Security.*Screen Recording/);
+  });
+
   it("shows our screen once it is published, and clears it on stop", async () => {
     const room = await joinedRoom();
     const local = room.localParticipant;
@@ -195,4 +229,34 @@ describe("toggleScreenShare", () => {
     expect(useVoiceStore.getState().sharing).toBe(false);
     expect(useVoiceStore.getState().screens).toEqual({});
   });
+});
+
+it.each(["dm", "guild"])("shows missing sharers and viewers in a %s call", async (kind) => {
+  const room = await joinedRoom();
+  useUserStore.setState({ fetchUsers: vi.fn() });
+  room.handlers.get("trackSubscribed")?.(
+    { kind: "video", attach: vi.fn(), detach: vi.fn() },
+    { source: SCREEN },
+    room.remoteParticipants.get("p")
+  );
+  render(kind === "dm"
+    ? createElement(CallBar, { channelId: "c1" })
+    : createElement(VoiceChannelView, { channel: { id: "c1", name: "Voice" } as Channel })
+  );
+  expect(screen.queryByText("Pat's screen")).toBeTruthy();
+  act(() => useVoiceStore.setState({ sharing: true }));
+  const viewer = { identity: "v", name: "Val" };
+  room.remoteParticipants.set("v", viewer);
+  act(() => room.handlers.get("joined")?.(viewer));
+  expect(screen.queryByText(/Val/)).toBeTruthy();
+  room.remoteParticipants.delete("v");
+  act(() => room.handlers.get("left")?.(viewer));
+  expect(screen.queryByText(/Val/)).toBeNull();
+});
+
+it("keeps missing participants visible in the dock while sharing", async () => {
+  await joinedRoom();
+  useVoiceStore.setState({ sharing: true });
+  render(createElement(MemoryRouter, {}, createElement(CallDock)));
+  expect(screen.queryByText(/Pat/)).toBeTruthy();
 });

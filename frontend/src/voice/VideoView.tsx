@@ -67,7 +67,8 @@ export function VideoTile({
   muted?: boolean;
   className?: string;
 }) {
-  const name = useUserStore((state) => state.users[userId]?.username) ?? "…";
+  const remoteName = useVoiceStore((state) => state.remoteNames[userId]);
+  const name = useUserStore((state) => state.users[userId]?.username) ?? remoteName ?? "…";
   const speaking = useVoiceStore((state) => state.speaking[userId] ?? false);
 
   return (
@@ -102,7 +103,8 @@ export function ScreenTile({
   isSelf: boolean;
   className?: string;
 }) {
-  const name = useUserStore((state) => state.users[userId]?.username) ?? "…";
+  const remoteName = useVoiceStore((state) => state.remoteNames[userId]);
+  const name = useUserStore((state) => state.users[userId]?.username) ?? remoteName ?? "…";
 
   return (
     <div

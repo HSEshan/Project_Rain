@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
 import { FiHash, FiTrash2, FiVolume2 } from "react-icons/fi";
+import { eventBus } from "../utils/EventBus";
+import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import Modal from "../shared/Modal";
 import { Button } from "../shared/Button";
 import { Input, Textarea } from "../shared/Input";
@@ -13,6 +15,7 @@ import {
   deleteGuildBan,
   deleteGuildChannel,
   getGuildBans,
+  postGuildBanByUsername,
   patchGuild,
   type GuildBan,
 } from "./apiClient";
@@ -214,23 +217,54 @@ function ChannelRow({ channel, guildId }: { channel: Channel; guildId: string })
 }
 
 function BanList({ guildId }: { guildId: string }) {
+  const [username, setUsername] = useState("");
+  const [banning, setBanning] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [revision, setRevision] = useState(0);
   const [bans, setBans] = useState<GuildBan[]>([]);
   const [lifting, setLifting] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const onUpdate = (event: EventPayload) => {
+      if (event.metadata?.action === EventAction.GUILD_UPDATED && event.metadata.guild_id === guildId) {
+        setRevision((value) => value + 1);
+      }
+    };
+    eventBus.on(EventType.NOTIFICATION, onUpdate);
+    return () => eventBus.off(EventType.NOTIFICATION, onUpdate);
+  }, [guildId]);
+
+  useEffect(() => {
     let current = true;
     getGuildBans(guildId)
       .then((found) => {
-        if (current) setBans(found);
+        if (!current) return;
+        setLoadError("");
+        setBans(found);
       })
       .catch((err) => {
-        if (current) setError(errorText(err, "Could not load the ban list."));
+        if (current) setLoadError(errorText(err, "Could not load the ban list."));
       });
     return () => {
       current = false;
     };
-  }, [guildId]);
+  }, [guildId, revision]);
+
+  const ban = async () => {
+    if (!username.trim() || banning) return;
+    setBanning(true);
+    setError("");
+    try {
+      await postGuildBanByUsername(guildId, username.trim());
+      setUsername("");
+      setRevision((value) => value + 1);
+    } catch (err) {
+      setError(errorText(err, "Could not ban that user."));
+    } finally {
+      setBanning(false);
+    }
+  };
 
   const lift = async (userId: string) => {
     setLifting(userId);
@@ -245,12 +279,29 @@ function BanList({ guildId }: { guildId: string }) {
     }
   };
 
-  if (bans.length === 0 && !error) return null;
-
   return (
     <section className="space-y-2">
       <SectionTitle>Banned</SectionTitle>
-      <ErrorNote text={error} />
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void ban();
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <Input
+            label="Username"
+            value={username}
+            disabled={banning}
+            onChange={(event) => setUsername(event.target.value)}
+          />
+        </div>
+        <Button type="submit" variant="danger" loading={banning} disabled={!username.trim()}>
+          Ban
+        </Button>
+      </form>
+      <ErrorNote text={error || loadError} />
       <ul className="space-y-0.5">
         {bans.map((ban) => (
           <li key={ban.user_id} className="flex items-center gap-2 px-2 py-1">
@@ -372,7 +423,7 @@ export default function GuildSettingsModal() {
         )}
 
         {allows(standing, GuildPermission.KICK) && (
-          <BanList guildId={guild.id} />
+          <BanList key={guild.id} guildId={guild.id} />
         )}
 
         {allows(standing, GuildPermission.DELETE_GUILD) && (

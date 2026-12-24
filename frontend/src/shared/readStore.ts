@@ -187,7 +187,8 @@ export const useReadStore = create<ReadStore>((set, get) => ({
           lastReadSeq: Math.max(current?.lastReadSeq ?? 0, upTo),
           newestSeq: Math.max(current?.newestSeq ?? 0, upTo),
           lastMessageAt: current?.lastMessageAt ?? null,
-          unread: 0,
+          // A delayed send can arrive after someone else's newer message.
+          unread: live.get(channelId)?.numbers.size ?? 0,
         },
       },
     }));
@@ -238,25 +239,7 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
   const newestSeq = Math.max(current?.newestSeq ?? 0, seq ?? 0);
   const lastMessageAt = later(current?.lastMessageAt, event.timestamp) ?? null;
 
-  if (mine) {
-    readThrough(channelId, seq ?? newestSeq);
-    // Sending is reading: you have seen everything up to your own message.
-    // Only locally; the server never counts your own messages anyway.
-    useReadStore.setState((state) => ({
-      reads: {
-        ...state.reads,
-        [channelId]: {
-          lastReadSeq: Math.max(current?.lastReadSeq ?? 0, seq ?? 0),
-          newestSeq,
-          lastMessageAt,
-          unread: live.get(channelId)?.numbers.size ?? 0,
-        },
-      },
-    }));
-    return;
-  }
-
-  if (isLooking(channelId)) {
+  if (mine || isLooking(channelId)) {
     // markRead moves the read position and tells the server. Moving it here
     // first would make markRead find the message already read and skip both.
     useReadStore.setState((state) => ({
@@ -320,14 +303,32 @@ function heldUnread(channelId: string, readSeq: number): number | undefined {
 // after messageStore's handler, so the message is gone from it by now.
 eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
   const metadata = event.metadata as
-    | { action?: string; seq?: number }
+    | { action?: string; seq?: number; change_seq?: number }
     | undefined;
   if (metadata?.action !== EventAction.MESSAGE_DELETED) return;
   const channelId = eventTargetId(event);
   const store = useReadStore.getState();
   const current = store.reads[channelId];
+  if (!current) return;
+  const messages = useMessageStore.getState();
+  const ids = messages.byChannel[channelId] ?? [];
+  const last = messages.messages[ids[ids.length - 1]];
+  // Keep newestSeq as the high water mark for duplicate deliveries.
+  if (
+    metadata.seq !== undefined &&
+    metadata.seq > (last?.seq ?? 0) &&
+    (messages.cursor[channelId] ?? 0) >= Math.max(current.newestSeq, metadata.change_seq ?? 0) &&
+    (last || messages.older[channelId] === null)
+  ) {
+    useReadStore.setState((state) => ({
+      reads: {
+        ...state.reads,
+        [channelId]: { ...current, lastMessageAt: last?.created_at ?? null },
+      },
+    }));
+  }
   // Nothing counted, or the message was before the read point: no change
-  if (!current?.unread) return;
+  if (!current.unread) return;
   if (typeof metadata.seq === "number" && metadata.seq <= current.lastReadSeq) return;
 
   const newer = heldUnread(channelId, current.lastReadSeq);
@@ -337,7 +338,7 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
   }
   if (newer >= current.unread) return;
   useReadStore.setState((state) => ({
-    reads: { ...state.reads, [channelId]: { ...current, unread: newer } },
+    reads: { ...state.reads, [channelId]: { ...state.reads[channelId], unread: newer } },
   }));
 });
 

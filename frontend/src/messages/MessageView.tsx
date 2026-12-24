@@ -560,6 +560,7 @@ export function MessageView({
   // the list getting shorter (a longer draft, a call starting), then keeps to
   // the bottom; someone reading further up is left where they are.
   const atBottomRef = useRef(true);
+  const [newMessages, setNewMessages] = useState(false);
   const lastTopRef = useRef(0);
   useLayoutEffect(() => {
     const node = scrollRef.current;
@@ -567,6 +568,7 @@ export function MessageView({
     const previous = anchorRef.current;
     const oldestId = messages[0]?.id;
     const lastSeq = previous.channelId === channelId ? previous.newestSeq : undefined;
+    if (previous.channelId !== channelId || !newest) setNewMessages(false);
     // Deleting the last message moves the sequence backwards. Leave the reader in place.
     if (
       newest &&
@@ -575,6 +577,8 @@ export function MessageView({
     ) {
       atBottomRef.current = true;
       node.scrollTo({ top: node.scrollHeight, behavior: lastSeq === undefined || prefersReducedMotion() ? undefined : "smooth" });
+    } else if (newest && lastSeq !== undefined && newest.seq > lastSeq) {
+      setNewMessages(true);
     } else if (
       previous.channelId === channelId &&
       previous.oldestId !== undefined &&
@@ -589,7 +593,7 @@ export function MessageView({
       newestSeq: newest?.seq,
       scrollHeight: node.scrollHeight,
     };
-  });
+  }, [messages, channelId, newest, currentUserId]);
 
   // Near the top, fetch the page before. Images loading after the last render
   // change the height too, so the anchor's height is refreshed on every scroll.
@@ -603,6 +607,7 @@ export function MessageView({
     // through every position on its way down.
     if (node.scrollHeight - node.clientHeight - node.scrollTop < AT_BOTTOM_WITHIN_PX) {
       atBottomRef.current = true;
+      setNewMessages(false);
     } else if (node.scrollTop < lastTopRef.current) {
       atBottomRef.current = false;
     }
@@ -838,6 +843,24 @@ export function MessageView({
         )}
       </div>
 
+      {newMessages && (
+        <div className="relative flex justify-center">
+          <button
+            type="button"
+            className="absolute bottom-2 z-10 rounded-full bg-rain-400 px-3 py-1 text-sm font-medium text-ink-950 shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            onClick={() => {
+              const node = scrollRef.current;
+              if (!node) return;
+              node.scrollTo({
+                top: node.scrollHeight,
+                behavior: prefersReducedMotion() ? "instant" : "smooth",
+              });
+            }}
+          >
+            New messages
+          </button>
+        </div>
+      )}
       {aboveComposer}
 
       <div className="shrink-0 px-3 pb-4 pt-2 sm:px-6">

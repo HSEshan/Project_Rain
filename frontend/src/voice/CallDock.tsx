@@ -41,6 +41,7 @@ export default function CallDock() {
     cameraOn,
     toggleCamera,
     sharing,
+    remoteNames,
     toggleScreenShare,
     speaking,
     error,
@@ -195,6 +196,13 @@ export default function CallDock() {
         </span>
       </div>
 
+      {sharing && Object.keys(remoteNames).length > 0 && (
+        <p className="mx-auto mt-1 max-h-20 max-w-3xl overflow-y-auto break-words px-2 text-xs text-emerald-200">
+          Sharing with {Object.entries(remoteNames)
+            .map(([id, name]) => getUser(id)?.username ?? name)
+            .join(", ")}
+        </p>
+      )}
       {error && (
         <p className="mx-auto mt-1 max-w-3xl px-2 text-[11px] text-amber-300">
           {error}

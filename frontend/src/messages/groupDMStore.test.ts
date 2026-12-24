@@ -74,3 +74,12 @@ it("retains the roster after a failure and allows a retry", async () => {
   await store().fetchMembers("a");
   expect(store().getMembers("a")).toEqual([]);
 });
+
+it("retries a pending change even if the first load fails", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  getChannelMembers.mockRejectedValueOnce(new Error("offline"));
+  const load = store().fetchMembers("a");
+  notify({ action: "group_dm_updated", channel_id: "a" });
+  await load;
+  expect(store().getMembers("a")).toEqual(roster);
+});

@@ -121,6 +121,7 @@ describe("counting unread messages by number", () => {
   it("never counts your own messages, and sending reads the channel", async () => {
     await serverSays({ last_read_seq: 0, last_message_seq: 1, unread_count: 1 });
     arrives(2, SELF);
+    expect(markChannelRead).toHaveBeenCalledWith(CHANNEL, 2);
     expect(unread()).toBe(0);
     expect(useReadStore.getState().reads[CHANNEL].lastReadSeq).toBe(2);
   });
@@ -229,6 +230,7 @@ describe("a deleted message", () => {
     await useMessageStore.getState().fetchChannelMessages(CHANNEL);
     await serverSays({ last_read_seq: 1, last_message_seq: 3, unread_count: 2 });
     deleted(3, 4);
+    expect(useReadStore.getState().reads[CHANNEL].lastMessageAt).toBe(at(2));
     expect(unread()).toBe(1);
     expect(getReadStates).toHaveBeenCalledTimes(1);
   });
@@ -387,4 +389,33 @@ describe("a delete before the missed messages have arrived", () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(useReadStore.getState().reads[CHANNEL].unread).toBe(1);
   });
+});
+
+it("moves activity back when the newest read messages are deleted", async () => {
+  getMessagePage.mockResolvedValueOnce({
+    messages: [msg(1), msg(2)], head: 2, next_cursor: null,
+  });
+  await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+  await serverSays({ last_read_seq: 2, last_message_seq: 2, last_message_at: at(2) });
+  deleted(2, 3);
+  expect(useReadStore.getState().reads[CHANNEL].lastMessageAt).toBe(at(1));
+  deleted(1, 4);
+  expect(useReadStore.getState().reads[CHANNEL].lastMessageAt).toBeNull();
+  expect(getReadStates).toHaveBeenCalledOnce();
+});
+
+it("coalesces own messages without reading a later arrival", () => {
+  vi.useFakeTimers();
+  try {
+    arrives(1, SELF);
+    arrives(4);
+    arrives(2, SELF);
+    arrives(3, SELF);
+    expect(unread()).toBe(1);
+    expect(markChannelRead.mock.calls).toEqual([[CHANNEL, 1]]);
+    vi.advanceTimersByTime(1500);
+    expect(markChannelRead.mock.calls).toEqual([[CHANNEL, 1], [CHANNEL, 3]]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

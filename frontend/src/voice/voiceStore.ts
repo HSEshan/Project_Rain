@@ -79,6 +79,8 @@ type VoiceStore = {
    * once, and the two are drawn differently: a screen is read, not glanced at.
    */
   screens: Record<string, VideoTrack>;
+  /** LiveKit can see participants before the server roster catches up. */
+  remoteNames: Record<string, string>;
   /** Not in React state: mutating a Room does not re-render anything. */
   room: Room | null;
 
@@ -412,6 +414,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   outputVolume: readStoredOutputVolume(),
   userVolumes: readStoredUserVolumes(),
   room: null,
+  remoteNames: {},
 
   getRoster: (channelId) => get().rosters[channelId] ?? [],
 
@@ -472,7 +475,19 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // while `connect` runs, and clearing afterwards would drop them.
       set({ videos: {}, cameraOn: false, screens: {}, sharing: false });
 
+      const refreshParticipants = () => {
+        if (get().room !== room) return;
+        const remoteNames: Record<string, string> = {};
+        room.remoteParticipants?.forEach(({ identity, name }) => {
+          remoteNames[identity] = name || identity;
+        });
+        set({ remoteNames });
+      };
       room
+        .on(RoomEvent.ParticipantConnected, refreshParticipants)
+        .on(RoomEvent.ParticipantDisconnected, refreshParticipants)
+        .on(RoomEvent.ParticipantNameChanged, refreshParticipants)
+        .on(RoomEvent.Reconnected, refreshParticipants)
         .on(RoomEvent.TrackSubscribed, attachTrack)
         .on(RoomEvent.TrackUnsubscribed, detachTrack)
         .on(RoomEvent.ActiveSpeakersChanged, (speakers: Participant[]) => {
@@ -539,6 +554,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
           set({
             activeChannelId: null,
             room: null,
+            remoteNames: {},
             connecting: joinAttempt !== null,
             error: null,
             muted: false,
@@ -595,6 +611,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         speaking: {},
         error: micError,
       });
+      refreshParticipants();
 
       // The SFU has accepted us, so the server's roster is about to include us
       // — unless the event saying so is lost, in which case nothing else would
@@ -614,6 +631,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         connecting: false,
         activeChannelId: null,
         room: null,
+        remoteNames: {},
         cameraOn: false,
         videos: {},
         sharing: false,
@@ -643,6 +661,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     set({
       activeChannelId: null,
       room: null,
+      remoteNames: {},
       muted: false,
       deafened: false,
       mutedBeforeDeafen: null,
@@ -776,13 +795,14 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     let failure: string | null = null;
     try {
       // 1080p at 15 frames: sharp enough to read code or a document, and a
-      // quarter of the frames of a 60 fps capture through the one VPS. Tab or
-      // system audio when the browser offers it, as its own track.
+      // quarter of the frames of a 60 fps capture through the one VPS.
+      // Keep tab audio without feeding the call back through system audio.
       await room.localParticipant.setScreenShareEnabled(
         next,
         next
           ? {
               audio: true,
+              systemAudio: "exclude",
               resolution: ScreenSharePresets.h1080fps15.resolution,
               contentHint: "detail",
             }
@@ -794,9 +814,11 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     } catch (error) {
       // Cancelling the browser's picker lands here too, as NotAllowedError.
       // That is a choice, not a failure, so it gets no message.
-      const cancelled =
-        error instanceof DOMException && error.name === "NotAllowedError";
-      if (!cancelled) {
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        if (/permission denied by system/i.test(error.message)) {
+          failure = "Your system blocks screen recording for this browser. Allow it in System Settings > Privacy & Security > Screen Recording (Screen & System Audio Recording on newer macOS versions).";
+        }
+      } else {
         console.warn("Could not change screen sharing", error);
         failure = next
           ? "Could not share your screen."
@@ -859,6 +881,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       sharing: false,
       screens: {},
       room: null,
+      remoteNames: {},
       // `outputVolume` and `userVolumes` deliberately survive. They are a
       // property of these speakers in this room, not of the account that
       // happened to be signed in, so signing out should not reset them.
@@ -915,3 +938,15 @@ onSnapshot(({ voice_rosters }) => {
   invalidateRosterRequests();
   useVoiceStore.setState({ rosters: voice_rosters });
 });
+
+// Keep roster order, then include screens and anyone who could see ours.
+export function callParticipants(channelId: string, state: VoiceStore) {
+  const roster = state.getRoster(channelId);
+  if (state.activeChannelId !== channelId) return roster;
+  const ids = new Set(roster);
+  for (const id of Object.keys(state.screens)) ids.add(id);
+  if (state.sharing) {
+    for (const id of Object.keys(state.remoteNames)) ids.add(id);
+  }
+  return [...ids];
+}
