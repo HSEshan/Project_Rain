@@ -7,7 +7,7 @@ from fastapi import Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from libs.db import RefreshToken, User, generate_id, generate_timestamp
 from libs.sessions import mark_revoked
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.schemas import Token, UserCreate, UserResponse
 from src.auth.utils import (
@@ -63,8 +63,38 @@ class AuthService(BaseService):
         return user
 
     async def get_user_by_email(self, email: str) -> User | None:
-        result = await self.db.execute(select(User).filter(User.email == email))
-        return result.scalar_one_or_none()
+        """The account for an email address, ignoring case.
+
+        Addresses are stored lowercase from 2026-11-29 on, but older rows keep
+        the case they were registered with, and nothing has rewritten them. So
+        an exact match comes first, and only without one is the address
+        compared case-insensitively. If that finds more than one account (the
+        same address registered twice in different case before registration
+        normalised it), none is returned rather than picking one: neither of
+        those could sign in by email before this, and choosing would hand one
+        person's sign-in to the other's password check.
+        """
+        result = await self.db.execute(select(User).where(User.email == email))
+        user = result.scalar_one_or_none()
+        if user is not None:
+            return user
+
+        result = await self.db.execute(
+            select(User).where(func.lower(User.email) == email.lower()).limit(2)
+        )
+        matches = result.scalars().all()
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            logger.warning("Email matches several accounts by case, refusing")
+        return None
+
+    async def email_taken(self, email: str) -> bool:
+        """Whether any account already has this address, in any case."""
+        result = await self.db.execute(
+            select(User.id).where(func.lower(User.email) == email.lower()).limit(1)
+        )
+        return result.first() is not None
 
     async def get_user_by_username(self, username: str) -> User | None:
         result = await self.db.execute(select(User).filter(User.username == username))
@@ -72,8 +102,7 @@ class AuthService(BaseService):
 
     async def register_user(self, user: UserCreate) -> UserResponse:
         async with self.db.begin():
-            user_exists = await self.get_user_by_email(user.email)
-            if user_exists:
+            if await self.email_taken(user.email):
                 raise AlreadyExistsException("User with this email already exists")
             user_exists = await self.get_user_by_username(user.username)
             if user_exists:

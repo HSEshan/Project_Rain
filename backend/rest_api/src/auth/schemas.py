@@ -35,6 +35,18 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str
 
+    @field_validator("email")
+    @classmethod
+    def email_lowercase(cls, email: str) -> str:
+        """Stored lowercase, so it matches the lowercased login.
+
+        `EmailStr` lowercases only the domain. Sign-in lowercases the whole
+        address it is given, so `John@x.com` stored as typed could never sign
+        in by email. Accounts registered before this keep their stored case;
+        `AuthService.get_user_by_email` finds those case-insensitively.
+        """
+        return email.lower()
+
     @field_validator("username")
     @classmethod
     def username_rules(cls, username: str) -> str:
