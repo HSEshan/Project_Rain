@@ -1,0 +1,30 @@
+name: Uptime
+
+# Asks production how it is from outside. GitHub emails the owner when a
+# scheduled run fails, and stops schedules after 60 days without a commit.
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Page, API, disk, websocket gateway and voice
+        # The retries outlast a deploy or the server's nightly restart
+        run: |
+          failed=0
+          check() {
+            body=$(curl -fsS --max-time 15 --retry 5 --retry-delay 30 --retry-all-errors "https://voice.eshanhs.dev$1") \
+              && grep -qi "$2" <<< "$body" && echo "ok   $1" || { echo "FAIL $1"; failed=1; }
+          }
+          check / "<div id=\"root\">"
+          check /api/health '"OK"'
+          check /api/health/disk '"OK"'
+          check /ws/health '"OK"'
+          check /livekit/ OK
+          exit $failed

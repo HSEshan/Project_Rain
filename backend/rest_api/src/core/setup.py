@@ -1,8 +1,9 @@
 import asyncio
+import shutil
 from contextlib import asynccontextmanager, suppress
 from typing import Any, AsyncGenerator
 
-from fastapi import APIRouter, FastAPI, Request, status
+from fastapi import APIRouter, FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -40,6 +41,20 @@ def read_root():
     # services on this. The body says what is degraded.
     if not realtime_publisher.available:
         return {"status": "degraded", "redis": "unavailable"}
+    return {"status": "OK"}
+
+
+# Postgres stops accepting writes on a full disk. Well before that.
+DISK_FULL_PERCENT = 85
+
+
+@health_router.get("/health/disk")
+def disk_health(response: Response):
+    """For the uptime check. Containers share the host's disk, so `/` is it."""
+    disk = shutil.disk_usage("/")
+    if disk.used / disk.total * 100 >= DISK_FULL_PERCENT:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "nearly full"}
     return {"status": "OK"}
 
 

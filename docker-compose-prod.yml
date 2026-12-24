@@ -4,8 +4,21 @@
 # TLS in front of it. See DEPLOY.md.
 name: project-rain
 
+# Docker keeps every line forever by default
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+
+# A memory limit restarts the one container that runs away. Without it the kernel
+# picks what to kill, from this app or the other one on this machine. They add up
+# to more than there is: each caps a fault, none reserves anything.
 services:
   redis:
+    mem_limit: 256m
+    logging: *logging
     image: redis:7
     restart: unless-stopped
     volumes:
@@ -17,7 +30,11 @@ services:
       retries: 5
 
   postgres:
-    image: postgres:16
+    mem_limit: 512m
+    logging: *logging
+    # The Debian release is pinned: another one can sort text differently, which
+    # quietly breaks every index on text until it is rebuilt.
+    image: postgres:16-trixie
     restart: unless-stopped
     env_file:
       - ./postgres.env
@@ -36,6 +53,8 @@ services:
       retries: 5
 
   rest_api:
+    mem_limit: 640m
+    logging: *logging
     build:
       context: ./backend
       # Dockerfile.prod, not the dev one: no --reload, and a non-root user
@@ -72,6 +91,8 @@ services:
       retries: 5
 
   ws_gateway:
+    mem_limit: 384m
+    logging: *logging
     build:
       context: ./backend
       # Its CMD carries --ws-max-size 65536. That flag once went into a
@@ -112,6 +133,8 @@ services:
       retries: 5
 
   event_consumer:
+    mem_limit: 128m
+    logging: *logging
     build:
       context: ./backend
       dockerfile: event_consumer/Dockerfile.prod
@@ -127,6 +150,8 @@ services:
         condition: service_healthy
 
   lease_manager:
+    mem_limit: 128m
+    logging: *logging
     build:
       context: ./backend
       dockerfile: lease_manager/Dockerfile.prod
@@ -150,6 +175,8 @@ services:
   # set `use_external_ip: true` instead of the dev config's loopback node_ip,
   # so ICE advertises a reachable address.
   livekit:
+    mem_limit: 384m
+    logging: *logging
     image: livekit/livekit-server:v1.10
     command: --config /etc/livekit.yaml
     env_file:
@@ -167,6 +194,8 @@ services:
       retries: 5
 
   frontend:
+    mem_limit: 64m
+    logging: *logging
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
@@ -176,7 +205,9 @@ services:
   # entrypoint — host Nginx terminates TLS and proxies here, so this binds to
   # loopback and speaks plain HTTP. Use Caddyfile.example.
   edge:
-    image: caddy:2.8
+    mem_limit: 128m
+    logging: *logging
+    image: caddy:2.11.9
     restart: unless-stopped
     depends_on:
       - rest_api
