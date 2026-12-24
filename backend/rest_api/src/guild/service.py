@@ -82,8 +82,15 @@ class GuildService(BaseService):
         return result
 
     async def get_guild_for_user(self, user: CurrentUser, guild_id: str) -> Guild:
-        await self.check_guild_member(user.id, guild_id)
-        return await self.get_guild_by_id(guild_id)
+        result = await self.db.execute(
+            select(Guild)
+            .join(GuildMember, GuildMember.guild_id == Guild.id)
+            .where(Guild.id == guild_id, GuildMember.user_id == user.id)
+        )
+        guild = result.scalar_one_or_none()
+        if not guild:
+            raise NotFoundException("You are not a member of this guild")
+        return guild
 
     async def check_guild_member(self, user_id: str, guild_id: str) -> GuildMember:
         guild_member = await self.db.execute(

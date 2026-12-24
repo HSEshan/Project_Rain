@@ -164,11 +164,14 @@ class ChannelService(BaseService):
         await close_rooms([channel_id])
 
     async def get_channel_by_id(self, user: CurrentUser, channel_id: str) -> Channel:
-        await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
-        channel = await self.db.execute(select(Channel).where(Channel.id == channel_id))
+        channel = await self.db.execute(
+            select(Channel)
+            .join(ChannelMember, ChannelMember.channel_id == Channel.id)
+            .where(Channel.id == channel_id, ChannelMember.user_id == user.id)
+        )
         result = channel.scalar_one_or_none()
         if not result:
-            raise NotFoundException("Channel not found")
+            raise NotFoundException("You are not a member of this channel")
         return result
 
     async def get_user_channels(self, user: CurrentUser) -> list[Channel]:
@@ -228,8 +231,8 @@ class ChannelService(BaseService):
             raise BadRequestException("You are already in the group")
 
         async with self.db.begin():
-            for member_id in member_ids:
-                await self._require_friend(user.id, member_id)
+            if not await FriendshipRepository.all_friends(self.db, user.id, member_ids):
+                raise ForbiddenException("You can only add your friends to a group")
 
             channel = Channel(
                 type=ChannelType.GROUP_DM,

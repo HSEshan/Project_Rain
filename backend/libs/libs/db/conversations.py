@@ -60,10 +60,7 @@ class ReadState(BaseModel):
 
 
 async def get_user_channels(db: AsyncSession, user_id: str) -> list[Channel]:
-    channel_members = await db.execute(
-        select(ChannelMember.channel_id).where(ChannelMember.user_id == user_id)
-    )
-    channel_ids = channel_members.scalars().all()
+    channel_ids = select(ChannelMember.channel_id).where(ChannelMember.user_id == user_id)
     channels = await db.execute(select(Channel).where(Channel.id.in_(channel_ids)))
     return channels.scalars().all()
 
@@ -130,14 +127,13 @@ async def get_channel_participants(
         ChannelMember.user_id == current_user_id
     )
     channel_members = await db.execute(
-        select(ChannelMember).where(
+        select(ChannelMember.channel_id, ChannelMember.user_id).where(
             ChannelMember.channel_id.in_(channel_ids),
             ChannelMember.channel_id.in_(own_channels),
             ChannelMember.user_id != current_user_id,
         )
     )
-    channel_members = channel_members.scalars().all()
     participants = defaultdict(list)
-    for channel_member in channel_members:
-        participants[channel_member.channel_id].append(channel_member.user_id)
+    for channel_id, user_id in channel_members:
+        participants[channel_id].append(user_id)
     return participants
