@@ -222,18 +222,11 @@ class FakeSavepoint:
         return False
 
 
-class CounterResult:
-    """What the sequence counter's `UPDATE ... RETURNING last_seq` returns.
-
-    A fixed number: these tests are about which rows survive, and numbering is
-    covered against real Postgres by `tests/e2e/seq_probe.py`."""
-
-    def scalar_one_or_none(self):
-        return 1000
-
-
 class FlakySession:
-    """Fails any insert containing the poisoned channel, like a foreign key."""
+    """Fails any insert containing the poisoned channel, like a foreign key.
+
+    Hands out no numbers: these tests are about which rows survive, and numbering
+    is covered against real Postgres by `tests/e2e/seq_probe.py`."""
 
     def __init__(self, poison):
         self.poison = poison
@@ -244,7 +237,7 @@ class FlakySession:
 
     async def execute(self, _statement, rows=None):
         if rows is None:
-            return CounterResult()
+            return []
         if any(row["channel_id"] == self.poison for row in rows):
             raise IntegrityError("insert", {}, Exception("fk"))
         self.stored.extend(row["id"] for row in rows)

@@ -57,7 +57,7 @@ async def scratch():
                 await engine.dispose()
         finally:
             async with admin.connect() as conn:
-                await conn.exec_driver_sql(f"DROP DATABASE {name}")
+                await conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
     finally:
         await admin.dispose()
 

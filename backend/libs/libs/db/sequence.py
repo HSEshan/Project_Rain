@@ -8,8 +8,8 @@ lets a client prove it has missed nothing ("I have up to 41 and just received
 about.
 
 The counter is `channels.last_seq`. Taking numbers is one
-`UPDATE ... SET last_seq = last_seq + n RETURNING last_seq` per channel, which
-does three jobs at once:
+`UPDATE ... SET last_seq = last_seq + n RETURNING last_seq` for the whole batch,
+which does three jobs at once:
 
 - **Atomic.** Two writers cannot both read 41 and both write 42. The UPDATE
   takes the channel row's lock, so the second waits for the first to commit
@@ -30,7 +30,7 @@ transaction would reintroduce exactly the gaps this exists to prevent.
 from collections import Counter
 from typing import Iterable
 
-from sqlalchemy import update
+from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.db.models import Channel
@@ -50,20 +50,28 @@ async def allocate_seqs(
     on its foreign key, which is the caller's existing error path.
     """
     counts = Counter(str(channel_id) for channel_id in channel_ids)
-    allocated: dict[str, list[int]] = {}
-    # Sorted: two batches touching channels A and B would otherwise be able to
-    # lock them in opposite orders and deadlock each other. A fixed order makes
-    # that impossible.
-    for channel_id in sorted(counts):
-        count = counts[channel_id]
-        result = await session.execute(
-            update(Channel)
-            .where(Channel.id == channel_id)
-            .values(last_seq=Channel.last_seq + count)
-            .returning(Channel.last_seq)
+    if not counts:
+        return {}
+    ids = sorted(counts)
+    if len(ids) > 1:
+        # Two batches touching channels A and B would otherwise be able to lock
+        # them in opposite orders and deadlock each other. Every writer locks in
+        # id order, which makes that impossible. The UPDATE cannot do it itself:
+        # it locks rows in whatever order its plan reads them.
+        await session.execute(
+            select(Channel.id)
+            .where(Channel.id.in_(ids))
+            .order_by(Channel.id)
+            .with_for_update(key_share=True)
         )
-        last = result.scalar_one_or_none()
-        if last is None:
-            continue
-        allocated[channel_id] = list(range(last - count + 1, last + 1))
-    return allocated
+    taken = case(*((Channel.id == channel_id, n) for channel_id, n in counts.items()))
+    result = await session.execute(
+        update(Channel)
+        .where(Channel.id.in_(ids))
+        .values(last_seq=Channel.last_seq + taken)
+        .returning(Channel.id, Channel.last_seq)
+    )
+    return {
+        str(channel_id): list(range(last - counts[str(channel_id)] + 1, last + 1))
+        for channel_id, last in result
+    }

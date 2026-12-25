@@ -1,6 +1,6 @@
 # Load test: concurrent chat users
 
-Six files:
+Seven files:
 
 | File | Runs on | Does |
 |---|---|---|
@@ -10,6 +10,7 @@ Six files:
 | `cpusnap.sh` | the server | cumulative CPU per container, host Nginx and docker-proxy; diff two snapshots |
 | `fanout_bench.py` | any Linux box | server CPU per delivered frame for four ways of fanning one event out |
 | `mem_bench.py` | any Linux box | server memory per idle socket, uvicorn + Starlette vs the `websockets` server |
+| `limits_bench.py` | inside the ws_gateway or rest_api container | messages/s Postgres saves, and events/s one relay sends, without any sockets |
 
 ## Running it against production
 
@@ -306,3 +307,31 @@ by its in-memory mapping is cheaper than maintaining
 the reassert loop and dead-gateway pruning, and it fixes one-user-two-gateways
 for free. The routing table is the right design at hundreds of gateways; at
 two to eight it costs more than it saves.
+
+## The parts that exist only once (2026-12-25, `limits_bench.py`)
+
+The next goal is 50,000 concurrent users: rooms of 20 and one message each per
+30 s, so about 1,700 messages/s saved and as many events/s sent. Gateways can be
+added; the relay and Postgres cannot. Measured on a 12-thread desktop running
+everything in Docker Desktop, with 2,500 rooms and `synchronous_commit` on. That
+says whether the design is far off, not what a rented server will do.
+
+**One relay sends about 30,000 events/s**, using most of one core.
+
+**Messages saved per second**, by gateway processes and messages per batch:
+
+| Gateways | Batch | Before | After | Batch p50 / p95 after |
+|---|---|---|---|---|
+| 1 | 1 | 212 | 204 | 5 / 5 ms |
+| 8 | 1 | 1,116 | 1,089 | 7 / 9 ms |
+| 1 | 10 | 920 | 1,555 | 6 / 7 ms |
+| 8 | 10 | 5,175 | 7,980 | 9 / 14 ms |
+| 1 | 50 | 1,025 | 4,388 | 11 / 13 ms |
+| 8 | 50 | 3,775 | 8,975 | 40 / 98 ms |
+
+"After" numbers a whole batch with one lock and one `UPDATE`, instead of one
+`UPDATE` per channel (`libs/db/sequence.py`). A gateway's batches grow with its
+load, so it moves down the table by itself. More gateways with bigger batches
+wait longer for each other's channel locks: 8 x 50 is where p95 starts to climb.
+
+Not measured here: a wave of people connecting, or any of this on rented servers.
