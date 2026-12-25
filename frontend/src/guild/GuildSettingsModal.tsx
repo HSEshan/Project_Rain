@@ -19,26 +19,11 @@ import {
   patchGuild,
   type GuildBan,
 } from "./apiClient";
+import GuildAuditLog from "./GuildAuditLog";
+import { ErrorNote, SectionTitle } from "./SettingsParts";
 import { useGuildStore } from "./guildStore";
 import { GuildPermission, allows, useGuildStanding } from "./permissions";
 import type { Guild } from "./types";
-
-function ErrorNote({ text }: { text: string }) {
-  if (!text) return null;
-  return (
-    <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
-      {text}
-    </p>
-  );
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="text-xs font-medium uppercase tracking-wide text-ink-300">
-      {children}
-    </h3>
-  );
-}
 
 function OverviewForm({ guild }: { guild: Guild }) {
   const replaceGuild = useGuildStore((state) => state.replaceGuild);
@@ -393,10 +378,11 @@ export default function GuildSettingsModal() {
 
   return (
     <Modal isOpen onClose={close} title="Guild settings">
-      <div className="space-y-6">
+      {/* Keyed once, here, so another guild starts afresh. Siblings that share a
+          key are duplicated by React on the next update. */}
+      <div key={guild.id} className="space-y-6">
         {allows(standing, GuildPermission.MANAGE_GUILD) && (
-          // Keyed so reopening on another guild starts from that guild's values
-          <OverviewForm key={guild.id} guild={guild} />
+          <OverviewForm guild={guild} />
         )}
 
         {allows(standing, GuildPermission.MANAGE_GUILD) && guild.icon_url && (
@@ -423,7 +409,11 @@ export default function GuildSettingsModal() {
         )}
 
         {allows(standing, GuildPermission.KICK) && (
-          <BanList key={guild.id} guildId={guild.id} />
+          <BanList guildId={guild.id} />
+        )}
+
+        {allows(standing, GuildPermission.VIEW_AUDIT_LOG) && (
+          <GuildAuditLog guildId={guild.id} />
         )}
 
         {allows(standing, GuildPermission.DELETE_GUILD) && (

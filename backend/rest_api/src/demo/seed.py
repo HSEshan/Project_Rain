@@ -31,6 +31,7 @@ from libs.db import (
     FriendRequest,
     Friendship,
     Guild,
+    GuildAuditEntry,
     GuildBan,
     GuildInvite,
     GuildInviteLink,
@@ -404,6 +405,9 @@ async def reset_demo_state(
     await db.execute(delete(GuildInvite).where(GuildInvite.inviter_id == demo_user.id))
 
     await db.execute(delete(GuildBan).where(GuildBan.guild_id == demo_guild.id))
+    await db.execute(
+        delete(GuildAuditEntry).where(GuildAuditEntry.guild_id == demo_guild.id)
+    )
 
     # --- invite links, and anyone who came in through one -----------------
     # A link is the one way a visitor can pull strangers into the demo guild, and

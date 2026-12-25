@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, status
+from fastapi import APIRouter, Depends, Query, UploadFile, status
 from src.auth.utils import user_dependency
 from src.core.rate_limit import (
     GUILD_INVITE_USER,
@@ -11,8 +11,10 @@ from src.core.rate_limit import (
     limit_user,
 )
 from src.demo.limits import not_for_the_demo
+from src.guild.audit import AuditLogService, get_audit_log_service
 from src.guild.invite_links import InviteLinkService, get_invite_link_service
 from src.guild.schemas import (
+    AuditEntryResponse,
     GuildBanCreate,
     GuildBanResponse,
     GuildCreate,
@@ -257,6 +259,16 @@ async def remove_guild_ban(
     guild_service: GuildService = Depends(get_guild_service),
 ):
     await guild_service.remove_ban(user, guild_id, banned_id)
+
+
+@router.get("/{guild_id}/audit-log", response_model=list[AuditEntryResponse])
+async def list_audit_log(
+    guild_id: PathId,
+    user: user_dependency,
+    before: int | None = Query(default=None, ge=1, le=2**63 - 1),
+    audit_log: AuditLogService = Depends(get_audit_log_service),
+):
+    return await audit_log.list_entries(user, guild_id, before)
 
 
 @router.post(

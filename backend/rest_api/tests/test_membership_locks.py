@@ -7,7 +7,7 @@ from sqlalchemy.dialects import postgresql
 from src.channel.schemas import GroupDMMemberAdd, GuildChannelCreate
 from src.channel.service import ChannelService
 from src.guild.invite_links import InviteLinkService
-from src.guild.schemas import InviteLinkCreate
+from src.guild.schemas import GuildUpdate, InviteLinkCreate
 from src.guild.service import GuildService
 from src.utils.exceptions import NotFoundException
 from tests.service_db import run, side_effects, world  # noqa: F401
@@ -16,17 +16,20 @@ from tests.service_db import run, side_effects, world  # noqa: F401
 @pytest.mark.parametrize("method", [
     "transfer_ownership", "leave_guild", "create_guild_channel", "delete_guild",
     "delete_guild_channel", "join_guild", "leave_group_dm", "add_group_dm_member",
-    "create_link",
+    "create_link", "update_guild", "update_member_role",
+    "remove_ban", "revoke_link",
 ])
 def test_parent_first(method, side_effects):
     async def scenario():
         async with world() as w:
-            a, b, c = [await w.user(name) for name in ("alice", "bob", "cara")]
+            a, b, c, d = [await w.user(name) for name in ("alice", "bob", "cara", "dan")]
             guild = await w.guild(a)
             await w.member(guild, b)
             channel = str((await w.guild_channels(guild))[0].id)
             group = await w.channel(ChannelType.GROUP_DM, a, b)
             await w.friends(a, c)
+            await w.call(GuildService, "remove_guild_member", a, guild, c.id, ban=True)
+            link = await w.call(InviteLinkService, "create_link", a, guild, InviteLinkCreate())
             calls = {
                 "transfer_ownership": (GuildService, a, guild, b.id),
                 "leave_guild": (GuildService, b, guild),
@@ -37,6 +40,10 @@ def test_parent_first(method, side_effects):
                 "leave_group_dm": (ChannelService, a, group),
                 "add_group_dm_member": (ChannelService, a, group, GroupDMMemberAdd(user_id=c.id)),
                 "create_link": (InviteLinkService, a, guild, InviteLinkCreate()),
+                "update_guild": (GuildService, a, guild, GuildUpdate(name="New")),
+                "update_member_role": (GuildService, a, guild, b.id, GuildMemberRole.MODERATOR),
+                "remove_ban": (GuildService, a, guild, c.id),
+                "revoke_link": (InviteLinkService, a, guild, link.code),
             }
             sql = []
 
@@ -45,7 +52,7 @@ def test_parent_first(method, side_effects):
                 sql.append(str(clause.compile(dialect=postgresql.dialect())))
 
             if method == "join_guild":
-                await w.member(guild, c)
+                await w.member(guild, d)
             else:
                 service, *args = calls[method]
                 await w.call(service, method, *args)

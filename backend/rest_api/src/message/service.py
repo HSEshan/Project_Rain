@@ -19,6 +19,8 @@ from src.channel.repository import ChannelRepository
 from src.message.cursor import decode_cursor, encode_cursor
 from src.database.core import get_db
 from src.database.service import BaseService
+from src.guild import audit
+from src.guild.audit import AuditAction
 from src.guild.permissions import GuildPermission, outranks
 from src.guild.repository import GuildRepository
 from src.media.service import MediaService
@@ -219,7 +221,15 @@ class MessageService(BaseService):
         async with self.db.begin():
             message = await self._visible_message(user, message_id)
             if str(message.sender_id) != str(user.id):
-                await self._require_moderation(user, message)
+                guild_id, channel_name = await self._require_moderation(user, message)
+                audit.record(
+                    self.db,
+                    guild_id,
+                    user,
+                    AuditAction.MESSAGE_DELETED,
+                    str(message.sender_id),
+                    {"channel": channel_name},
+                )
             channel_id = str(message.channel_id)
             reserved = await self.db.execute(
                 update(Attachment)
@@ -249,17 +259,23 @@ class MessageService(BaseService):
             # reserved and the hourly sweep tries the files again.
             logger.exception("Failed to delete message images", channel_id=channel_id)
 
-    async def _require_moderation(self, user: CurrentUser, message: Message) -> None:
+    async def _require_moderation(
+        self, user: CurrentUser, message: Message
+    ) -> tuple[str, str]:
         """Someone else's message, in a guild, by someone who outranks its author.
 
         A DM or a group DM has no hierarchy to appeal to, so there it is your own or
         nothing. An author who has left the guild has no standing, so anyone with
         the permission can tidy up after them.
+
+        Returns the guild id and the channel name, for the audit log.
         """
         channel = await self.db.execute(
-            select(Channel.guild_id).where(Channel.id == message.channel_id)
+            select(Channel.guild_id, Channel.name).where(
+                Channel.id == message.channel_id
+            )
         )
-        guild_id = channel.scalar_one()
+        guild_id, channel_name = channel.one()
         if guild_id is None:
             raise ForbiddenException("You can only delete your own messages")
         guild_id = str(guild_id)
@@ -274,6 +290,7 @@ class MessageService(BaseService):
             raise ForbiddenException(
                 "You can only delete messages from people below you in this guild"
             )
+        return guild_id, channel_name or ""
 
 
 def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:

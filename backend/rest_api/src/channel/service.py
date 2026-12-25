@@ -25,6 +25,8 @@ from src.channel.schemas import (
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.friendship.repository import FriendshipRepository
+from src.guild import audit
+from src.guild.audit import AuditAction
 from src.guild.permissions import GuildPermission
 from src.guild.repository import GuildRepository
 from src.realtime import events
@@ -70,6 +72,13 @@ class ChannelService(BaseService):
             )
             await self.db.flush()
             channel_id = str(new_channel.id)
+            audit.record(
+                self.db,
+                guild_id,
+                user,
+                AuditAction.CHANNEL_CREATED,
+                details={"channel": new_channel.name},
+            )
             # Every member's channel list just changed
             await outbox.add(
                 self.db,
@@ -134,6 +143,13 @@ class ChannelService(BaseService):
             )
             member_ids = [str(member_id) for member_id in members.scalars()]
             await ChannelRepository.delete_channels(self.db, [channel_id])
+            audit.record(
+                self.db,
+                guild_id,
+                user,
+                AuditAction.CHANNEL_DELETED,
+                details={"channel": name},
+            )
             await outbox.add(
                 self.db,
                 *(

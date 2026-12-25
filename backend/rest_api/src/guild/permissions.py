@@ -12,7 +12,7 @@ caller's `Standing` and asks here; nothing else compares against a role.
   is not around". That is removing people and their messages, and nothing that
   changes the guild.
 - An admin answers "who else can run this place". Channels, the guild's name
-  and icon, and other people's roles.
+  and icon, other people's roles, and the record of who did what.
 - The owner is **not a role**. It is `Guild.owner_id`, and it outranks
   everything. Only it can delete the guild, because that is the one action with
   no undo and every member's history behind it, or give the guild away. The
@@ -38,6 +38,7 @@ class GuildPermission(Enum):
     MANAGE_CHANNELS = "manage_channels"
     MANAGE_GUILD = "manage_guild"
     MANAGE_ROLES = "manage_roles"
+    VIEW_AUDIT_LOG = "view_audit_log"
     DELETE_GUILD = "delete_guild"
     TRANSFER_OWNERSHIP = "transfer_ownership"
 
@@ -62,6 +63,7 @@ ROLE_PERMISSIONS: dict[GuildMemberRole, frozenset[GuildPermission]] = {
             GuildPermission.MANAGE_CHANNELS,
             GuildPermission.MANAGE_GUILD,
             GuildPermission.MANAGE_ROLES,
+            GuildPermission.VIEW_AUDIT_LOG,
         }
     ),
 }
@@ -81,6 +83,7 @@ DENIED: dict[GuildPermission, str] = {
     GuildPermission.MANAGE_CHANNELS: "Only guild admins can manage channels",
     GuildPermission.MANAGE_GUILD: "Only guild admins can change the guild",
     GuildPermission.MANAGE_ROLES: "Only guild admins can change roles",
+    GuildPermission.VIEW_AUDIT_LOG: "Only guild admins can see the audit log",
     GuildPermission.DELETE_GUILD: "Only the owner can delete a guild",
     GuildPermission.TRANSFER_OWNERSHIP: "Only the owner can transfer a guild",
 }

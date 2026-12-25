@@ -16,6 +16,7 @@ from libs.db.models.channel import (
 from libs.db.models.friendship import FriendRequest, Friendship
 from libs.db.models.guild import (
     Guild,
+    GuildAuditEntry,
     GuildBan,
     GuildInvite,
     GuildInviteLink,
@@ -42,6 +43,7 @@ __all__ = [
     "FriendRequest",
     "Friendship",
     "Guild",
+    "GuildAuditEntry",
     "GuildBan",
     "GuildInvite",
     "GuildInviteLink",

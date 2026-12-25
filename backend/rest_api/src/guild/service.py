@@ -24,6 +24,8 @@ from src.database.core import get_db
 from src.database.service import BaseService
 from src.channel.repository import ChannelRepository
 from src.demo.limits import refuse_demo_contact
+from src.guild import audit
+from src.guild.audit import AuditAction
 from src.guild.permissions import GuildPermission, can_assign, outranks
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
@@ -367,8 +369,15 @@ class GuildService(BaseService):
                 rooms = await self._voice_rooms(guild_id)
                 await self._drop_member(guild_id, member_id)
                 remaining = await self._member_ids(guild_id)
-            if ban:
-                await self._ban(guild_id, member_id, banned_by=user.id)
+            # Banning someone already banned changes nothing, so it records nothing
+            if not ban:
+                audit.record(
+                    self.db, guild_id, user, AuditAction.MEMBER_KICKED, member_id
+                )
+            elif await self._ban(guild_id, member_id, banned_by=user.id):
+                audit.record(
+                    self.db, guild_id, user, AuditAction.MEMBER_BANNED, member_id
+                )
             removed = await self.db.execute(
                 delete(GuildInvite).where(
                     GuildInvite.guild_id == guild_id,
@@ -409,8 +418,8 @@ class GuildService(BaseService):
         await remove_from_rooms(rooms, member_id)
         return True
 
-    async def _ban(self, guild_id: str, user_id: str, banned_by: str) -> None:
-        """Record a ban; banning someone already banned changes nothing.
+    async def _ban(self, guild_id: str, user_id: str, banned_by: str) -> bool:
+        """Record a ban. False if they were already banned, which changes nothing.
 
         Select-then-insert rather than a dialect upsert, so the service tests'
         SQLite runs the same code. The insert is in a savepoint, so two
@@ -418,6 +427,7 @@ class GuildService(BaseService):
         the second one's primary-key collision rolls back only the savepoint.
         Callers hold the transaction.
         """
+        added = False
         existing = await self.db.execute(
             select(GuildBan.user_id).where(
                 GuildBan.guild_id == guild_id, GuildBan.user_id == user_id
@@ -429,6 +439,7 @@ class GuildService(BaseService):
                     self.db.add(
                         GuildBan(guild_id=guild_id, user_id=user_id, banned_by=banned_by)
                     )
+                added = True
             except IntegrityError:
                 pass  # banned by someone else a moment ago: the ban stands
         # An open invite would only fail when accepted
@@ -438,6 +449,7 @@ class GuildService(BaseService):
                 GuildInvite.user_id == user_id,
             )
         )
+        return added
 
     async def list_bans(
         self, user: CurrentUser, guild_id: str
@@ -470,6 +482,7 @@ class GuildService(BaseService):
         account is gone) there is no standing to outrank, and `KICK` decides.
         """
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.KICK
             )
@@ -497,6 +510,7 @@ class GuildService(BaseService):
             )
             if result.first() is None:
                 raise NotFoundException("That user is not banned")
+            audit.record(self.db, guild_id, user, AuditAction.BAN_LIFTED, banned_id)
 
     async def leave_guild(self, user: CurrentUser, guild_id: str) -> None:
         """Leave by your own choice.
@@ -556,6 +570,9 @@ class GuildService(BaseService):
             # The owner always holds the admin row, see `permissions.py`. The old
             # owner's row already says admin, so they simply stay one.
             member.role = GuildMemberRole.ADMIN
+            audit.record(
+                self.db, guild_id, user, AuditAction.OWNERSHIP_TRANSFERRED, new_owner_id
+            )
             await self.db.flush()
             await self.db.refresh(guild)
             members = await self._member_ids(guild_id)
@@ -608,13 +625,25 @@ class GuildService(BaseService):
     ) -> Guild:
         """Apply only what the body named, see `GuildUpdate`."""
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.MANAGE_GUILD
             )
             guild = await self.get_guild_by_id(guild_id)
-            if "name" in update.model_fields_set:
+            if "name" in update.model_fields_set and update.name != guild.name:
+                audit.record(
+                    self.db,
+                    guild_id,
+                    user,
+                    AuditAction.GUILD_RENAMED,
+                    details={"from": guild.name, "to": update.name},
+                )
                 guild.name = update.name
-            if "description" in update.model_fields_set:
+            if (
+                "description" in update.model_fields_set
+                and update.description != guild.description
+            ):
+                audit.record(self.db, guild_id, user, AuditAction.DESCRIPTION_CHANGED)
                 guild.description = update.description
             await self.db.flush()
             await self.db.refresh(guild)
@@ -670,6 +699,7 @@ class GuildService(BaseService):
         role: GuildMemberRole,
     ) -> GuildMember:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             actor = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.MANAGE_ROLES
             )
@@ -687,6 +717,15 @@ class GuildService(BaseService):
                 )
             )
             member = member.scalar_one()
+            if member.role != role:
+                audit.record(
+                    self.db,
+                    guild_id,
+                    user,
+                    AuditAction.ROLE_CHANGED,
+                    member_id,
+                    {"from": member.role.value, "to": role.value},
+                )
             member.role = role
             await self.db.flush()
             members = await self._member_ids(guild_id)
@@ -755,6 +794,13 @@ class GuildService(BaseService):
             )
             guild = await self.get_guild_by_id(guild_id)
             old_key, guild.icon_key = guild.icon_key, key
+            if key or old_key:
+                audit.record(
+                    self.db,
+                    guild_id,
+                    user,
+                    AuditAction.ICON_CHANGED if key else AuditAction.ICON_REMOVED,
+                )
             members = await self._member_ids(guild_id)
             # The same refetch a rename triggers. The icon URL changes with every
             # upload (keys are write-once), so a client that re-reads its guilds

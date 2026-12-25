@@ -14,6 +14,7 @@ export enum GuildPermission {
   MANAGE_CHANNELS = "manage_channels",
   MANAGE_GUILD = "manage_guild",
   MANAGE_ROLES = "manage_roles",
+  VIEW_AUDIT_LOG = "view_audit_log",
   DELETE_GUILD = "delete_guild",
   TRANSFER_OWNERSHIP = "transfer_ownership",
 }
@@ -32,6 +33,7 @@ const ROLE_PERMISSIONS: Record<GuildMemberRole, GuildPermission[]> = {
     GuildPermission.MANAGE_CHANNELS,
     GuildPermission.MANAGE_GUILD,
     GuildPermission.MANAGE_ROLES,
+    GuildPermission.VIEW_AUDIT_LOG,
   ],
 };
 

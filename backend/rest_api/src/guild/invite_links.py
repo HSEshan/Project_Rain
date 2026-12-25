@@ -21,6 +21,8 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.database.core import get_db
+from src.guild import audit
+from src.guild.audit import AuditAction
 from src.guild.permissions import GuildPermission, allows
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
@@ -119,6 +121,7 @@ class InviteLinkService(GuildService):
 
     async def revoke_link(self, user: CurrentUser, guild_id: str, code: str) -> None:
         async with self.db.begin():
+            await GuildRepository.lock_member_guild(self.db, guild_id)
             standing = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.INVITE
             )
@@ -131,10 +134,16 @@ class InviteLinkService(GuildService):
             link = result.scalar_one_or_none()
             if not link:
                 raise NotFoundException("Invite link not found")
-            if str(link.creator_id) != str(user.id) and not allows(
-                standing, GuildPermission.MANAGE_GUILD
-            ):
-                raise ForbiddenException("You can only revoke links you made")
+            if str(link.creator_id) != str(user.id):
+                if not allows(standing, GuildPermission.MANAGE_GUILD):
+                    raise ForbiddenException("You can only revoke links you made")
+                audit.record(
+                    self.db,
+                    guild_id,
+                    user,
+                    AuditAction.INVITE_LINK_REVOKED,
+                    link.creator_id,
+                )
             await self.db.delete(link)
 
     async def preview(self, code: str) -> InviteLinkPreview:

@@ -4,9 +4,9 @@ from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from libs.media import media_url
-from sqlalchemy import UUID, DateTime
+from sqlalchemy import JSON, UUID, BigInteger, DateTime
 from sqlalchemy import Enum as SQLAlchemyEnum
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -137,6 +137,36 @@ class GuildBan(Base):
     banned_by: Mapped[Optional[str]] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=generate_timestamp
+    )
+
+
+class GuildAuditEntry(Base):
+    """One thing someone did to a guild, see `rest_api/src/guild/audit.py`.
+
+    No names of people: they are read from `users`, so an entry about a deleted
+    account names nobody.
+    """
+
+    __tablename__ = "guild_audit_log"
+    __table_args__ = (Index("ix_guild_audit_log_guild_id_id", "guild_id", "id"),)
+
+    # SQLite, which the service tests use, only numbers a plain INTEGER key
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True
+    )
+    guild_id: Mapped[str] = mapped_column(
+        UUID, ForeignKey("guilds.id", ondelete="CASCADE")
+    )
+    actor_id: Mapped[Optional[str]] = mapped_column(
+        UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String)
+    target_id: Mapped[Optional[str]] = mapped_column(
+        UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp
     )

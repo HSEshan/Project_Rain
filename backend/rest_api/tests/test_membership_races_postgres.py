@@ -20,9 +20,10 @@ from sqlalchemy import make_url, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from src.channel.schemas import GroupDMMemberAdd, GuildChannelCreate
 from src.channel.service import ChannelService
+from src.guild.audit import AuditLogService
 from src.guild.invite_links import MAX_LINKS_PER_GUILD, InviteLinkService
 from src.guild.repository import GuildRepository
-from src.guild.schemas import InviteLinkCreate
+from src.guild.schemas import GuildUpdate, InviteLinkCreate
 from src.guild.service import GuildService
 from src.utils.exceptions import (
     AlreadyExistsException,
@@ -229,5 +230,27 @@ def test_link_creation(leave, side_effects):
                     ])
                 await race(w, create, create, BadRequestException)
                 assert len(await w.scalars(select(GuildInviteLink.code))) == MAX_LINKS_PER_GUILD
+
+    run(scenario())
+
+
+def test_two_renames_at_once_record_one_consistent_history(side_effects):
+    async def scenario():
+        async with scratch() as w:
+            owner = await w.user("owner")
+            guild = await w.guild(owner, "First")
+
+            async def second(db):
+                await GuildService(db).update_guild(owner, guild, GuildUpdate(name="Second"))
+
+            async def third(db):
+                await GuildService(db).update_guild(owner, guild, GuildUpdate(name="Third"))
+
+            await race(w, second, third)
+            log = await w.call(AuditLogService, "list_entries", owner, guild)
+            assert [e.details for e in reversed(log)] == [
+                {"from": "First", "to": "Second"},
+                {"from": "Second", "to": "Third"},
+            ]
 
     run(scenario())

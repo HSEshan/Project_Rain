@@ -36,6 +36,7 @@ EXPECTED = {
         P.MANAGE_CHANNELS,
         P.MANAGE_GUILD,
         P.MANAGE_ROLES,
+        P.VIEW_AUDIT_LOG,
     },
     OWNER: set(GuildPermission),
 }

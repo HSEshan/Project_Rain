@@ -74,6 +74,29 @@ export const deleteGuildBan = async (
   await apiClient.delete(`/guilds/${guildId}/bans/${userId}`);
 };
 
+export type AuditEntry = {
+  id: number;
+  action: string;
+  /** Null for a deleted account, as is the target of an action on nobody. */
+  actor_username: string | null;
+  target_username: string | null;
+  details: Record<string, string>;
+  created_at: string;
+};
+
+/** How many the server sends at once: a full page means there may be more. */
+export const AUDIT_PAGE = 50;
+
+export const getAuditLog = async (
+  guildId: string,
+  before?: number
+): Promise<AuditEntry[]> => {
+  const response = await apiClient.get(`/guilds/${guildId}/audit-log`, {
+    params: { before },
+  });
+  return response.data;
+};
+
 export const deleteLeaveGuild = async (guildId: string): Promise<void> => {
   await apiClient.delete(`/guilds/${guildId}/members/me`);
 };

@@ -76,6 +76,17 @@ class GuildBanResponse(BaseModel):
     created_at: datetime
 
 
+class AuditEntryResponse(BaseModel):
+    """Names are null for a deleted account. `details` depends on the action."""
+
+    id: int
+    action: str
+    actor_username: Optional[str] = None
+    target_username: Optional[str] = None
+    details: dict[str, str]
+    created_at: datetime
+
+
 class GuildTransfer(BaseModel):
     user_id: str
 

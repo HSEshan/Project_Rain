@@ -2042,6 +2042,26 @@ check("lifting a ban does not bring them back", troll_guilds == [], str(troll_gu
 status, body = call("POST", f"/invites/{bn_link['code']}/accept", token=bn_troll["token"])
 check("but they can come back by invite", status == 200, f"{status} {body}")
 
+status, body = call("GET", f"/guilds/{bg}/audit-log", token=bn_mod["token"])
+check("a moderator cannot read the audit log (403)", status == 403, f"{status} {body}")
+status, log = call("GET", f"/guilds/{bg}/audit-log", token=bn_owner["token"])
+check(
+    "the audit log says who banned whom, once each, newest first",
+    status == 200
+    and [
+        (e["action"], e["actor_username"], e["target_username"])
+        for e in log or []
+        if e["action"] in ("member_banned", "ban_lifted")
+    ]
+    == [
+        ("ban_lifted", bn_mod["username"], bn_troll["username"]),
+        ("member_banned", bn_mod["username"], bn_troll["username"]),
+        ("ban_lifted", bn_owner["username"], bn_leaver["username"]),
+        ("member_banned", bn_mod["username"], bn_leaver["username"]),
+    ],
+    f"{status} {log}",
+)
+
 print("== the demo survives a visitor with an owner's powers ==")
 
 
