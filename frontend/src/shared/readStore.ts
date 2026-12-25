@@ -11,7 +11,6 @@ import { onSnapshot } from "./snapshot";
 import {
   EventAction,
   EventType,
-  eventTargetId,
   type EventPayload,
 } from "../utils/eventType";
 
@@ -222,7 +221,7 @@ const isLooking = (channelId: string) =>
   document.visibilityState === "visible";
 
 eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
-  const channelId = eventTargetId(event);
+  const channelId = event.target_id;
   const store = useReadStore.getState();
   const current = store.reads[channelId];
   const seq = (event.metadata as { seq?: number } | undefined)?.seq;
@@ -306,7 +305,7 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
     | { action?: string; seq?: number; change_seq?: number }
     | undefined;
   if (metadata?.action !== EventAction.MESSAGE_DELETED) return;
-  const channelId = eventTargetId(event);
+  const channelId = event.target_id;
   const store = useReadStore.getState();
   const current = store.reads[channelId];
   if (!current) return;

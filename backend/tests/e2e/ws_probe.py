@@ -135,7 +135,7 @@ async def main() -> int:
             await asyncio.sleep(1)
             await sender.send(
                 json.dumps(
-                    {"event_type": "message", "receiver_id": CHANNEL, "text": TEXT}
+                    {"event_type": "message", "target_id": CHANNEL, "text": TEXT}
                 )
             )
             try:
@@ -149,7 +149,7 @@ async def main() -> int:
                 return 1
 
     event = json.loads(raw)
-    delivered = event.get("text") == TEXT and event.get("receiver_id") == CHANNEL
+    delivered = event.get("text") == TEXT and event.get("target_id") == CHANNEL
     report("second client received the message", delivered, event)
 
     await asyncio.sleep(1)  # the gateway persists in batches

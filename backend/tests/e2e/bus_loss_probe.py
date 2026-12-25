@@ -65,7 +65,7 @@ async def main() -> bool:
 
 
 def message(text: str) -> str:
-    return json.dumps({"event_type": "message", "receiver_id": CHANNEL, "text": text})
+    return json.dumps({"event_type": "message", "target_id": CHANNEL, "text": text})
 
 
 sys.exit(0 if asyncio.run(main()) else 1)

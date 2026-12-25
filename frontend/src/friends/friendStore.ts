@@ -10,7 +10,6 @@ import { onResync } from "../shared/resync";
 import {
   EventAction,
   EventType,
-  eventTargetId,
   type EventPayload,
 } from "../utils/eventType";
 import { useUserStore } from "../shared/userStore";
@@ -148,7 +147,7 @@ eventBus.on(EventType.FRIEND_REQUEST, (event: EventPayload) => {
   useFriendStore.getState().addFriendRequest({
     id: metadata.request_id,
     from_user_id: event.sender_id,
-    to_user_id: eventTargetId(event),
+    to_user_id: event.target_id,
     created_at: event.timestamp,
   });
 

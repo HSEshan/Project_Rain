@@ -3,7 +3,7 @@ import type { Message } from "./types";
 import type { MessagePage } from "./messageApiClient";
 import type { ReadState } from "./channelApiClient";
 import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType } from "../utils/eventType";
+import { EventAction, EventType, TargetType } from "../utils/eventType";
 
 const getReadStates = vi.fn<() => Promise<ReadState[]>>();
 const markChannelRead = vi.fn<(channelId: string, seq?: number) => Promise<void>>();
@@ -47,7 +47,7 @@ function arrives(n: number, sender = OTHER) {
     event_id: `m${n}`,
     event_type: EventType.MESSAGE,
     sender_id: sender,
-    receiver_id: CHANNEL,
+    target_type: TargetType.CHANNEL,
     target_id: CHANNEL,
     text: `m${n}`,
     metadata: { seq: n, change_seq: n, attachments: [] },
@@ -61,7 +61,7 @@ function readElsewhere(seq: number) {
     event_id: `r${seq}`,
     event_type: EventType.NOTIFICATION,
     sender_id: SELF,
-    receiver_id: SELF,
+    target_type: TargetType.USER,
     target_id: SELF,
     text: "",
     metadata: {
@@ -206,7 +206,7 @@ function deleted(n: number, changeSeq: number, actor = OTHER) {
     event_id: `d${n}`,
     event_type: EventType.MESSAGE_UPDATE,
     sender_id: actor,
-    receiver_id: CHANNEL,
+    target_type: TargetType.CHANNEL,
     target_id: CHANNEL,
     text: "",
     metadata: {
@@ -375,7 +375,7 @@ describe("a delete before the missed messages have arrived", () => {
       event_id: "e4",
       event_type: EventType.MESSAGE_UPDATE,
       sender_id: OTHER,
-      receiver_id: CHANNEL,
+      target_type: TargetType.CHANNEL,
       target_id: CHANNEL,
       text: "",
       metadata: {

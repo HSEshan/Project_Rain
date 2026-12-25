@@ -252,7 +252,7 @@ async def main() -> int:
             json.dumps(
                 {
                     "event_type": "message",
-                    "receiver_id": dm_channel_id,
+                    "target_id": dm_channel_id,
                     "text": "live dm",
                 }
             )
@@ -288,7 +288,7 @@ async def main() -> int:
             json.dumps(
                 {
                     "event_type": "message",
-                    "receiver_id": creator_text,
+                    "target_id": creator_text,
                     "text": "first message in a brand new guild",
                 }
             )
@@ -332,7 +332,7 @@ async def main() -> int:
             json.dumps(
                 {
                     "event_type": "message",
-                    "receiver_id": general_text,
+                    "target_id": general_text,
                     "text": "welcome to the guild",
                 }
             )
@@ -496,7 +496,7 @@ async def main() -> int:
         marker = f"editable {uuid.uuid4().hex}"
         await alice_ws.send(
             json.dumps(
-                {"event_type": "message", "receiver_id": dm_channel_id, "text": marker}
+                {"event_type": "message", "target_id": dm_channel_id, "text": marker}
             )
         )
         event = await bob_client.wait_for(lambda e: e.get("text") == marker)
@@ -583,7 +583,7 @@ async def main() -> int:
             json.dumps(
                 {
                     "event_type": "message",
-                    "receiver_id": group_id,
+                    "target_id": group_id,
                     "text": "first message in a brand new group",
                 }
             )

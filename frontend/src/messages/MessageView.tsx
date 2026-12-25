@@ -688,7 +688,7 @@ export function MessageView({
       JSON.stringify({
         event_type: EventType.MESSAGE,
         // The gateway only accepts messages to a channel and rebuilds the frame
-        // from `target_id`; `receiver_id` is the deprecated name it still takes.
+        // from `target_id`.
         target_type: TargetType.CHANNEL,
         target_id: channelId,
         text,

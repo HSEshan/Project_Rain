@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, suppress
 
 import pytest
 from libs.db import OutboxEvent, User, outbox
-from libs.event.schema import Event, EventType
+from libs.event.schema import Event, EventType, TargetType
 from libs.rediskeys import RediKeys
 from sqlalchemy import select, text
 from src.realtime import events, relay
@@ -40,7 +40,11 @@ class Bus:
 
 def message(channel_id, number):
     return Event(
-        event_type=EventType.MESSAGE, sender_id=channel_id, target_id=channel_id, text=str(number)
+        event_type=EventType.MESSAGE,
+        sender_id=channel_id,
+        target_type=TargetType.CHANNEL,
+        target_id=channel_id,
+        text=str(number),
     )
 
 
@@ -159,12 +163,13 @@ def test_two_relays_keep_the_order_and_send_once(monkeypatch):
                 # Two writers each, racing
                 await asyncio.gather(*(write(user) for user in people))
                 async with asyncio.timeout(10):
-                    while len(bus.log) < 200:
+                    # Until the last delete commits: a relay stopped between
+                    # sending and that leaves its rows to be sent again
+                    while await left(w):
                         await asyncio.sleep(0.02)
             for user in people:
                 got = [e.text for e in bus.log if e.target_id == str(user.id)]
                 assert got == [str(n) for n in range(50)]
-            assert await left(w) == 0
 
     run(scenario())
 

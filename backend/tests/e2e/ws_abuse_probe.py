@@ -76,7 +76,7 @@ async def main() -> int:
         intrusion = f"intrusion {uuid.uuid4().hex}"
         await mallory_ws.send(
             json.dumps(
-                {"event_type": "message", "receiver_id": CHANNEL, "text": intrusion}
+                {"event_type": "message", "target_id": CHANNEL, "text": intrusion}
             )
         )
         received = await frames(alice_ws, 2)
@@ -93,10 +93,10 @@ async def main() -> int:
         # 2. forged system events, addressed straight at a user or a channel
         forged = f"forged {uuid.uuid4().hex}"
         for event in (
-            {"event_type": "notification", "receiver_id": alice["id"], "text": forged},
-            {"event_type": "friend_request", "receiver_id": alice["id"], "text": forged},
-            {"event_type": "voice_state", "receiver_id": CHANNEL, "text": forged},
-            {"event_type": "call", "receiver_id": CHANNEL, "text": forged},
+            {"event_type": "notification", "target_id": alice["id"], "text": forged},
+            {"event_type": "friend_request", "target_id": alice["id"], "text": forged},
+            {"event_type": "voice_state", "target_id": CHANNEL, "text": forged},
+            {"event_type": "call", "target_id": CHANNEL, "text": forged},
         ):
             await mallory_ws.send(json.dumps(event))
             await bob_ws.send(json.dumps(event))
@@ -113,20 +113,20 @@ async def main() -> int:
         existing = history(alice["token"])[0]["id"]
         poison = [
             # duplicate primary key
-            {"event_type": "message", "receiver_id": CHANNEL, "text": "x", "event_id": existing},
+            {"event_type": "message", "target_id": CHANNEL, "text": "x", "event_id": existing},
             # not a uuid
-            {"event_type": "message", "receiver_id": CHANNEL, "text": "x", "event_id": "nope"},
+            {"event_type": "message", "target_id": CHANNEL, "text": "x", "event_id": "nope"},
             # channel-addressed type claiming to be user-addressed
             {"event_type": "message", "target_type": "user", "target_id": alice["id"], "text": "x"},
             # not a uuid, as a channel
-            {"event_type": "message", "receiver_id": "nope", "text": "x"},
+            {"event_type": "message", "target_id": "nope", "text": "x"},
             # a NUL cannot be stored in a Postgres text column
-            {"event_type": "message", "receiver_id": CHANNEL, "text": "a\u0000b"},
+            {"event_type": "message", "target_id": CHANNEL, "text": "a\u0000b"},
         ]
         for attempt in poison:
             await bob_ws.send(json.dumps(attempt))
         await alice_ws.send(
-            json.dumps({"event_type": "message", "receiver_id": CHANNEL, "text": honest})
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": honest})
         )
         received = await frames(bob_ws, 2)
         report(
@@ -139,7 +139,7 @@ async def main() -> int:
         # 4. the size of one message
         oversized = "x" * ctx["max_message_length"] + "x"
         await bob_ws.send(
-            json.dumps({"event_type": "message", "receiver_id": CHANNEL, "text": oversized})
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": oversized})
         )
         await asyncio.sleep(1)
         report(
@@ -163,7 +163,7 @@ async def main() -> int:
         # 5. after all of that, the socket still works
         after = f"after {uuid.uuid4().hex}"
         await bob_ws.send(
-            json.dumps({"event_type": "message", "receiver_id": CHANNEL, "text": after})
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": after})
         )
         received = await frames(alice_ws, 2)
         report(

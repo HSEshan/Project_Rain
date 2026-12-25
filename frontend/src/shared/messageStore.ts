@@ -10,7 +10,6 @@ import type { ResumeFeeds } from "./resume";
 import {
   EventAction,
   EventType,
-  eventTargetId,
   type EventPayload,
 } from "../utils/eventType";
 
@@ -447,7 +446,7 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
   const metadata = event.metadata as
     | { attachments?: Attachment[]; seq?: number; change_seq?: number }
     | undefined;
-  const channelId = eventTargetId(event);
+  const channelId = event.target_id;
   const { seq, change_seq } = metadata ?? {};
   const store = useMessageStore.getState();
   if (typeof seq !== "number" || typeof change_seq !== "number") {
@@ -481,7 +480,7 @@ eventBus.on(EventType.MESSAGE_UPDATE, (event: EventPayload) => {
   const messageId = metadata?.message_id;
   const changeSeq = metadata?.change_seq;
   if (!messageId) return;
-  const channelId = eventTargetId(event);
+  const channelId = event.target_id;
   const store = useMessageStore.getState();
   if (typeof changeSeq !== "number") {
     void store.fetchChannelMessages(channelId);

@@ -49,7 +49,7 @@ async def main() -> bool:
         await turn("connected")
         for text in TEXTS:
             await sending.send(
-                json.dumps({"event_type": "message", "receiver_id": ctx["channel_id"], "text": text})
+                json.dumps({"event_type": "message", "target_id": ctx["channel_id"], "text": text})
             )
         # Proves the worker really was gone, or the rest would prove nothing
         early = await hear(listening, 1, 2)

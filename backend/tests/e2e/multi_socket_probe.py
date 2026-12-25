@@ -65,7 +65,7 @@ async def main() -> int:
             both_text = ctx["text"] + " both"
             await sender.send(
                 json.dumps(
-                    {"event_type": "message", "receiver_id": CHANNEL, "text": both_text}
+                    {"event_type": "message", "target_id": CHANNEL, "text": both_text}
                 )
             )
             got_one, got_two = await asyncio.gather(
@@ -81,7 +81,7 @@ async def main() -> int:
             after_text = ctx["text"] + " after close"
             await sender.send(
                 json.dumps(
-                    {"event_type": "message", "receiver_id": CHANNEL, "text": after_text}
+                    {"event_type": "message", "target_id": CHANNEL, "text": after_text}
                 )
             )
             report(

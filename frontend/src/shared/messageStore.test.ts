@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "./types";
 import type { ChangeFeed, MessagePage } from "./messageApiClient";
 import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType } from "../utils/eventType";
+import { EventAction, EventType, TargetType } from "../utils/eventType";
 import type { ResumeFeeds } from "./resume";
 
 // The store talks to the server through these two functions; every test
@@ -60,7 +60,7 @@ function created(n: number) {
     event_id: `m${n}`,
     event_type: EventType.MESSAGE,
     sender_id: "u1",
-    receiver_id: CHANNEL,
+    target_type: TargetType.CHANNEL,
     target_id: CHANNEL,
     text: `m${n}`,
     metadata: { seq: n, change_seq: n, attachments: [] },
@@ -74,7 +74,7 @@ function changed(n: number, changeSeq: number, text: string | null) {
     event_id: `e${changeSeq}`,
     event_type: EventType.MESSAGE_UPDATE,
     sender_id: "u1",
-    receiver_id: CHANNEL,
+    target_type: TargetType.CHANNEL,
     target_id: CHANNEL,
     text: text ?? "",
     metadata: {

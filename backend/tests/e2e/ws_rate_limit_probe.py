@@ -60,7 +60,7 @@ async def main() -> int:
                 json.dumps(
                     {
                         "event_type": "message",
-                        "receiver_id": CHANNEL,
+                        "target_id": CHANNEL,
                         "text": f"{tag} {index}",
                     }
                 )
@@ -99,7 +99,7 @@ async def main() -> int:
         unaffected = f"{tag} other"
         await other_ws.send(
             json.dumps(
-                {"event_type": "message", "receiver_id": CHANNEL, "text": unaffected}
+                {"event_type": "message", "target_id": CHANNEL, "text": unaffected}
             )
         )
         received = await frames(sender_ws, 2)

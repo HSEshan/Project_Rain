@@ -68,7 +68,7 @@ def build_client_event(frame: Any, sender_id: str) -> Event | None:
     if not isinstance(frame, dict) or frame.get("event_type") != EventType.MESSAGE.value:
         return None
 
-    channel_id = _uuid(frame.get("target_id") or frame.get("receiver_id"))
+    channel_id = _uuid(frame.get("target_id"))
     text = frame.get("text", "")
     if channel_id is None or not isinstance(text, str):
         return None

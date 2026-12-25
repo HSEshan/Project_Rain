@@ -62,26 +62,10 @@ export type EventPayload = {
   event_id: string;
   event_type: string;
   sender_id: string;
-  /**
-   * Deprecated. A channel id for `message` and `voice_state`, a user id for
-   * `notification` and `friend_request`, with nothing here saying which.
-   * `target_type`/`target_id` replace it; the server still sends both.
-   * Read through `eventTargetId`, never directly.
-   */
-  receiver_id: string;
-  target_type?: TargetType;
-  target_id?: string;
+  target_type: TargetType;
+  /** A channel id or a user id, by `target_type`. */
+  target_id: string;
   text: string;
   metadata?: Record<string, unknown>;
   timestamp: string; // ISO 8601 format
 };
-
-/**
- * Who or what an event is addressed to: a channel id or a user id, by
- * `target_type`. Reads `target_id` and falls back to the deprecated
- * `receiver_id` only for an event from a server older than the expand phase.
- * Every read goes through here, so the contract phase deletes one line.
- */
-export const eventTargetId = (event: EventPayload): string =>
-  // `||`, not `??`: an empty string is how proto3 spells "not set"
-  event.target_id || event.receiver_id;

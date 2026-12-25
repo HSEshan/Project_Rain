@@ -1,10 +1,9 @@
 """Builders for the events rest_api publishes.
 
-Most of these are user-addressed (`receiver_id` is a user id, see
-`libs.event.schema.USER_ADDRESSED_EVENT_TYPES`); `voice_state_changed` is the
-exception and is addressed to a channel. `sender_id` is whoever caused the
-change. Keeping construction here means the metadata contract with the frontend
-lives in one file rather than being spelled out at each call site.
+Each states who it is for with `target_type` and `target_id`: mostly one user,
+or a channel for message changes and voice presence. `sender_id` is whoever
+caused the change. Keeping construction here means the metadata contract with
+the frontend lives in one file rather than being spelled out at each call site.
 """
 
 from typing import Optional
@@ -16,6 +15,7 @@ from libs.event.schema import (
     Event,
     EventAction,
     EventType,
+    TargetType,
 )
 
 
@@ -25,7 +25,8 @@ def friend_request_received(
     return Event(
         event_type=EventType.FRIEND_REQUEST,
         sender_id=str(from_user_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.CHANNEL,
+        target_id=str(to_user_id),
         text=f"{from_username} sent you a friend request",
         metadata={
             "action": EventAction.FRIEND_REQUEST_RECEIVED.value,
@@ -47,7 +48,8 @@ def friend_request_accepted(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(accepted_by_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text=f"{accepted_by_username} accepted your friend request",
         metadata={
             "action": EventAction.FRIEND_REQUEST_ACCEPTED.value,
@@ -69,7 +71,8 @@ def friends_changed(*, actor_id: str, to_user_id: str) -> Event:
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(actor_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text="",
         metadata={"action": EventAction.FRIENDS_CHANGED.value},
     )
@@ -87,7 +90,8 @@ def guild_invite_received(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(from_user_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text=f"{from_username} invited you to {guild_name}",
         metadata={
             "action": EventAction.GUILD_INVITE_RECEIVED.value,
@@ -116,7 +120,8 @@ def guild_invite_removed(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(canceled_by or user_id),
-        receiver_id=str(user_id),
+        target_type=TargetType.USER,
+        target_id=str(user_id),
         text=(
             f"The invitation to {guild_name} was canceled"
             if canceled_by
@@ -153,7 +158,8 @@ def channels_changed(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(actor_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text=text,
         metadata=metadata,
     )
@@ -164,7 +170,8 @@ def session_revoked(*, user_id: str, session_id: str) -> Event:
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(user_id),
-        receiver_id=str(user_id),
+        target_type=TargetType.USER,
+        target_id=str(user_id),
         text="",
         metadata={
             "action": EventAction.SESSION_REVOKED.value,
@@ -191,7 +198,8 @@ def group_dm_updated(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(actor_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text=text,
         metadata={
             "action": EventAction.GROUP_DM_UPDATED.value,
@@ -217,7 +225,8 @@ def guild_updated(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(actor_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text=text,
         metadata={
             "action": EventAction.GUILD_UPDATED.value,
@@ -242,7 +251,8 @@ def user_updated(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(actor_id),
-        receiver_id=str(to_user_id),
+        target_type=TargetType.USER,
+        target_id=str(to_user_id),
         text="",
         metadata={
             "action": EventAction.USER_UPDATED.value,
@@ -263,7 +273,8 @@ def read_state_updated(
     return Event(
         event_type=EventType.NOTIFICATION,
         sender_id=str(user_id),
-        receiver_id=str(user_id),
+        target_type=TargetType.USER,
+        target_id=str(user_id),
         text="",
         metadata={
             "action": EventAction.READ_STATE_UPDATED.value,
@@ -287,7 +298,8 @@ def message_edited(
     return Event(
         event_type=EventType.MESSAGE_UPDATE,
         sender_id=str(actor_id),
-        receiver_id=str(channel_id),
+        target_type=TargetType.USER,
+        target_id=str(channel_id),
         text=text,
         metadata={
             "action": EventAction.MESSAGE_EDITED.value,
@@ -305,7 +317,8 @@ def message_deleted(
     return Event(
         event_type=EventType.MESSAGE_UPDATE,
         sender_id=str(actor_id),
-        receiver_id=str(channel_id),
+        target_type=TargetType.CHANNEL,
+        target_id=str(channel_id),
         text="",
         metadata={
             "action": EventAction.MESSAGE_DELETED.value,
@@ -321,9 +334,8 @@ def voice_state_changed(
 ) -> Event:
     """Someone joined or left a voice channel.
 
-    Channel-addressed, unlike everything else in this file: it goes to the
-    channel's members so their channel list updates, which is the same fan-out
-    a chat message gets. This carries presence only — the audio is between the
+    Channel-addressed: it goes to the channel's members so their channel list
+    updates, which is the same fan-out a chat message gets. This carries presence only — the audio is between the
     client and the SFU.
     """
     action = EventAction.VOICE_JOINED if joined else EventAction.VOICE_LEFT
@@ -331,7 +343,8 @@ def voice_state_changed(
     return Event(
         event_type=EventType.VOICE_STATE,
         sender_id=str(actor_id),
-        receiver_id=str(channel_id),
+        target_type=TargetType.CHANNEL,
+        target_id=str(channel_id),
         text=f"{actor_username} {verb} voice",
         metadata={
             "action": action.value,

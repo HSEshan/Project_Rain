@@ -36,7 +36,7 @@ CHANNEL = str(uuid4())
 def frame(**overrides):
     return {
         "event_type": "message",
-        "receiver_id": CHANNEL,
+        "target_id": CHANNEL,
         "text": "hello",
         **overrides,
     }
@@ -50,12 +50,6 @@ class WhatIsAccepted(unittest.TestCase):
         self.assertEqual(event.sender_id, SENDER)
         self.assertEqual(event.target_id, CHANNEL)
         self.assertIs(event.target_type, TargetType.CHANNEL)
-
-    def test_target_id_works_as_well_as_receiver_id(self):
-        event = build_client_event(
-            {"event_type": "message", "target_id": CHANNEL, "text": "hi"}, SENDER
-        )
-        self.assertEqual(event.target_id, CHANNEL)
 
     def test_an_image_needs_no_text(self):
         image = str(uuid4())
@@ -84,7 +78,7 @@ class WhatIsDropped(unittest.TestCase):
 
     def test_a_channel_that_is_not_a_uuid(self):
         for channel in ("nope", "", None, 7, [CHANNEL]):
-            self.assertDropped(frame(receiver_id=channel))
+            self.assertDropped(frame(target_id=channel))
 
     def test_text_that_is_not_a_string(self):
         for text in (7, None, ["a"], {"a": 1}):
@@ -208,7 +202,7 @@ class Authorized(unittest.TestCase):
     def test_membership_of_one_channel_says_nothing_about_another(self):
         # Both ids appear in the rows, but never together
         other_channel, other_user = str(uuid4()), str(uuid4())
-        event = build_client_event(frame(receiver_id=other_channel), SENDER)
+        event = build_client_event(frame(target_id=other_channel), SENDER)
         rows = [(CHANNEL, SENDER), (other_channel, other_user)]
         self.assertEqual(self.authorized([event], rows), [])
 
@@ -260,7 +254,7 @@ class InsertIsolation(unittest.TestCase):
     def test_one_bad_row_costs_one_message(self):
         poison = str(uuid4())
         good = [build_client_event(frame(), SENDER) for _ in range(3)]
-        bad = build_client_event(frame(receiver_id=poison), SENDER)
+        bad = build_client_event(frame(target_id=poison), SENDER)
         session = FlakySession(poison)
         kept = asyncio.run(
             MessageEventDispatcher().dispatch_events(session, [good[0], bad, *good[1:]])
@@ -276,11 +270,11 @@ class InsertIsolation(unittest.TestCase):
         # gets the survivors back in arrival order.
         low, high = sorted([str(uuid4()), str(uuid4())])
         poison = str(uuid4())
-        h1 = build_client_event(frame(receiver_id=high), SENDER)
-        l1 = build_client_event(frame(receiver_id=low), SENDER)
-        h2 = build_client_event(frame(receiver_id=high), SENDER)
-        bad = build_client_event(frame(receiver_id=poison), SENDER)
-        l2 = build_client_event(frame(receiver_id=low), SENDER)
+        h1 = build_client_event(frame(target_id=high), SENDER)
+        l1 = build_client_event(frame(target_id=low), SENDER)
+        h2 = build_client_event(frame(target_id=high), SENDER)
+        bad = build_client_event(frame(target_id=poison), SENDER)
+        l2 = build_client_event(frame(target_id=low), SENDER)
         session = FlakySession(poison)
         kept = asyncio.run(
             MessageEventDispatcher().dispatch_events(session, [h1, l1, h2, bad, l2])

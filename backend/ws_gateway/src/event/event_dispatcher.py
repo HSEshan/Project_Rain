@@ -176,12 +176,7 @@ class EventDispatcher:
 
     def _resolve_recipients(self, event: Event) -> List[str]:
         """User-addressed events name their recipient directly; channel-addressed
-        ones fan out to whichever members of that channel are on this gateway.
-
-        Reads `target_type` off the event rather than inferring it from the
-        event type. An event that predates the field still arrives with it set,
-        because `Event` fills it in from `receiver_id` on construction.
-        """
+        ones fan out to whichever members of that channel are on this gateway."""
         if event.target_type is TargetType.USER:
             return [event.user_id]
         return list(

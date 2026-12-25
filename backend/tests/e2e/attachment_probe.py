@@ -48,7 +48,7 @@ def report(name: str, ok: bool, detail=None) -> None:
 
 
 async def send(sender, text, metadata=None):
-    frame = {"event_type": "message", "receiver_id": CHANNEL, "text": text}
+    frame = {"event_type": "message", "target_id": CHANNEL, "text": text}
     if metadata is not None:
         frame["metadata"] = metadata
     await sender.send(json.dumps(frame))

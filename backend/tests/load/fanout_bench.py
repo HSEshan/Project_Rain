@@ -31,7 +31,6 @@ EVENT = {
     "event_id": str(uuid.uuid4()),
     "event_type": "message",
     "sender_id": str(uuid.uuid4()),
-    "receiver_id": str(uuid.uuid4()),
     "target_type": "channel",
     "target_id": str(uuid.uuid4()),
     "text": "hey, are we still on for tonight? I can bring the board game",

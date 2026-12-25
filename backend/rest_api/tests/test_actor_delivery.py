@@ -17,7 +17,7 @@ def actions_for(recorder, user) -> list[str]:
     return [
         (e.metadata or {}).get("action")
         for e in recorder.events
-        if str(e.target_id or e.receiver_id) == str(user.id)
+        if e.target_id == str(user.id)
     ]
 
 

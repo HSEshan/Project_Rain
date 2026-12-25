@@ -23,7 +23,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from libs.event.schema import Event, EventType  # noqa: E402
+from libs.event.schema import Event, EventType, TargetType  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.event import event_queue as event_queue_module  # noqa: E402
 from src.event.event_queue import EventQueue  # noqa: E402
@@ -36,7 +36,8 @@ def message(n: int) -> Event:
     return Event(
         event_type=EventType.MESSAGE,
         sender_id=SENDER,
-        receiver_id=CHANNEL,
+        target_type=TargetType.CHANNEL,
+        target_id=CHANNEL,
         text=str(n),
     )
 

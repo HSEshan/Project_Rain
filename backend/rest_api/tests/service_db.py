@@ -254,7 +254,7 @@ class Recorder:
         self.deleted_keys.extend(k for k in keys if k)
 
     def recipients(self) -> set[str]:
-        return {str(e.target_id or e.receiver_id) for e in self.events}
+        return {e.target_id for e in self.events}
 
 
 @pytest.fixture()

@@ -364,7 +364,7 @@ def test_removal_cancels_sent_invites(action, side_effects):
                 ban=action != "kick",
             )
             assert not await w.call(GuildService, "get_user_guild_invites", p["out"])
-            event, = [e for e in side_effects.events if e.receiver_id == p["out"].id]
+            event, = [e for e in side_effects.events if e.target_id == p["out"].id]
             assert event.metadata["invite_id"] == str(invite.invite_id)
             assert event.text == "The invitation to Guild was canceled"
             with pytest.raises(NotFoundException):
