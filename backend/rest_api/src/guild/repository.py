@@ -190,6 +190,8 @@ class GuildRepository:
             select(Guild, GuildMember.role)
             .join(GuildMember, GuildMember.guild_id == Guild.id)
             .where(GuildMember.user_id == user_id)
+            # The same list every time, or it moves around between page loads
+            .order_by(Guild.created_at, Guild.id)
         )
         if guild_id is not None:
             query = query.where(Guild.id == guild_id)

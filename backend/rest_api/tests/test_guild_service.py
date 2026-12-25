@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from libs.db import (
     ChannelMember,
+    Guild,
     GuildBan,
     GuildInvite,
     GuildInviteLink,
@@ -986,5 +987,23 @@ def test_reading_a_guild_needs_membership(side_effects):
                 await w.call(GuildService, "get_guild_for_user", p["out"], guild_id)
             guild = await w.call(GuildService, "get_guild_for_user", p["mem"], guild_id)
             assert str(guild.id) == guild_id
+
+    run(scenario())
+
+
+def test_guilds_are_listed_oldest_first():
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            newer, older = await w.guild(owner, "Newer"), await w.guild(owner, "Older")
+            async with w.session() as db:
+                await db.execute(
+                    update(Guild)
+                    .where(Guild.id == older)
+                    .values(created_at=datetime.now(timezone.utc) - timedelta(days=1))
+                )
+                await db.commit()
+            listed = await w.call(GuildService, "get_user_guilds", owner)
+            assert [str(guild.id) for guild in listed] == [str(older), str(newer)]
 
     run(scenario())
