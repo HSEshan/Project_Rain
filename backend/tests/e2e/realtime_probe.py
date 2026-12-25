@@ -491,6 +491,31 @@ async def main() -> int:
         )
         report("a deleted guild is delivered to its members", event is not None)
 
+        # 8b. a kick is enforced by the server, not by the client leaving. Bob's
+        # socket stays open; the message is sent with no pause after the kick,
+        # and the DM after it shows that everything before has been delivered.
+        status, _ = await asyncio.to_thread(
+            call,
+            "DELETE",
+            f"/guilds/{guild_id}/members/{bob['id']}",
+            token=alice["token"],
+        )
+        secret, fence = f"secret {uuid.uuid4().hex}", f"fence {uuid.uuid4().hex}"
+        for target_id, text in ((general_text, secret), (dm_channel_id, fence)):
+            await alice_ws.send(
+                json.dumps(
+                    {"event_type": "message", "target_id": target_id, "text": text}
+                )
+            )
+        reached_alice = await alice_client.wait_for(lambda e: e.get("text") == secret)
+        reached_bob = await bob_client.wait_for(lambda e: e.get("text") == fence)
+        leaked = any(e.get("text") == secret for e in bob_client.events)
+        report(
+            "someone kicked gets no new message on their open socket",
+            status == 204 and reached_alice and reached_bob and not leaked,
+            f"{status} leaked={leaked}",
+        )
+
         # 8c. a message changing after it was delivered. Fan-out is by channel,
         # like the message itself, and a client must not take it for a new one.
         marker = f"editable {uuid.uuid4().hex}"
