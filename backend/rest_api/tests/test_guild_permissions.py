@@ -14,8 +14,10 @@ from src.guild.permissions import (
     GuildPermission,
     Standing,
     allows,
+    assignable_roles,
     can_assign,
     outranks,
+    permissions_of,
 )
 
 MEMBER = Standing(GuildMemberRole.MEMBER)
@@ -46,6 +48,14 @@ EXPECTED = {
 @pytest.mark.parametrize("permission", GuildPermission, ids=lambda p: p.value)
 def test_every_role_against_every_permission(standing, permission):
     assert allows(standing, permission) is (permission in EXPECTED[standing])
+
+
+@pytest.mark.parametrize("standing", EXPECTED, ids=lambda s: f"{s.role.value}-{s.is_owner}")
+def test_the_client_is_told_exactly_what_the_server_allows(standing):
+    assert set(permissions_of(standing)) == EXPECTED[standing]
+    assert set(assignable_roles(standing)) == {
+        role for role in GuildMemberRole if can_assign(standing, MEMBER, role)
+    }
 
 
 def test_every_role_has_a_row_and_a_rank():

@@ -8,13 +8,8 @@ import { useChannelStore } from "../shared/channelStore";
 import { deleteMessage, patchMessage } from "../shared/messageApiClient";
 import { errorText } from "../shared/errors";
 import { useGuildStore } from "../guild/guildStore";
-import {
-  GuildPermission,
-  allows,
-  outranks,
-  standingOf,
-  useGuildStanding,
-} from "../guild/permissions";
+import { can } from "../guild/permissions";
+import { GuildPermission } from "../guild/types";
 import { eventBus } from "../utils/EventBus";
 import {
   EventAction,
@@ -474,12 +469,11 @@ export function MessageView({
 
   const currentUser = getCurrentUser();
 
-  // Moderation only exists in a guild. A DM has no guild, so no standing, so
-  // `allows` is false and only your own messages get a delete button.
+  // Moderation only exists in a guild. A DM has no guild, so `can` is false and
+  // only your own messages get a delete button.
   const guildId = useChannelStore(
     (state) => state.channels[channelId]?.guild_id ?? undefined
   );
-  const standing = useGuildStanding(guildId);
   const guild = useGuildStore((state) =>
     state.guilds.find((g) => g.id === guildId)
   );
@@ -487,10 +481,10 @@ export function MessageView({
     guildId ? state.members[guildId] : undefined
   );
   const canModerate = (authorId: string) => {
-    if (!allows(standing, GuildPermission.MANAGE_MESSAGES)) return false;
-    const author = guildMembers?.find((m) => m.user_id === authorId);
-    // Someone who has left has no standing to be outranked by
-    return !author || outranks(standing, standingOf(guild, author));
+    if (!guildMembers || !can(guild, GuildPermission.MANAGE_MESSAGES)) return false;
+    const author = guildMembers.find((m) => m.user_id === authorId);
+    // Someone who has left is below everyone who moderates
+    return !author || author.below_me;
   };
   const currentUserId = currentUser?.id;
 

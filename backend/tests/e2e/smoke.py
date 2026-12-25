@@ -1364,7 +1364,7 @@ check(
 status, rows = call("GET", f"/guilds/{rg}/members", token=member["token"])
 check(
     "the member list is allowlisted",
-    status == 200 and set((rows or [{}])[0]) == {"guild_id", "user_id", "status", "role"},
+    status == 200 and set((rows or [{}])[0]) == {"guild_id", "user_id", "status", "role", "below_me"},
     str((rows or [{}])[0]),
 )
 
@@ -1457,6 +1457,21 @@ status, seen = call(
 check("a stranger cannot read a DM's participants", status == 200 and seen == {}, f"{status} {seen}")
 status, seen = call("POST", "/channels/bulk/participants", [dm_channel_id], token=alice["token"])
 check("a member still can", status == 200 and bool((seen or {}).get(dm_channel_id)), f"{status} {seen}")
+
+print("== each member is told what they may do ==")
+for person, expected in (
+    (owner, {"delete_guild", "transfer_ownership", "manage_guild", "kick", "invite"}),
+    (admin, {"manage_guild", "kick", "invite"}),
+    (mod, {"kick", "invite"}),
+    (member, {"invite"}),
+):
+    _, seen = call("GET", f"/guilds/{rg}", token=person["token"])
+    told = set((seen or {}).get("my_permissions") or [])
+    check(
+        f"{person['username'].rsplit('_', 1)[0]} sees their own permissions",
+        told & {"delete_guild", "transfer_ownership", "manage_guild", "kick", "invite"} == expected,
+        str(seen),
+    )
 
 print("== kick by rank ==")
 victim = register("gr_victim")

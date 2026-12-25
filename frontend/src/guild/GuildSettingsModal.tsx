@@ -22,8 +22,8 @@ import {
 import GuildAuditLog from "./GuildAuditLog";
 import { ErrorNote, SectionTitle } from "./SettingsParts";
 import { useGuildStore } from "./guildStore";
-import { GuildPermission, allows, useGuildStanding } from "./permissions";
-import type { Guild } from "./types";
+import { can } from "./permissions";
+import { GuildPermission, type Guild } from "./types";
 
 function OverviewForm({ guild }: { guild: Guild }) {
   const replaceGuild = useGuildStore((state) => state.replaceGuild);
@@ -367,7 +367,6 @@ export default function GuildSettingsModal() {
     state.guilds.find((g) => g.id === settingsModalGuildId)
   );
   const channels = useChannelStore((state) => state.channels);
-  const standing = useGuildStanding(settingsModalGuildId ?? undefined);
   const close = () => setSettingsModalGuildId(null);
 
   if (!guild) return null;
@@ -381,15 +380,15 @@ export default function GuildSettingsModal() {
       {/* Keyed once, here, so another guild starts afresh. Siblings that share a
           key are duplicated by React on the next update. */}
       <div key={guild.id} className="space-y-6">
-        {allows(standing, GuildPermission.MANAGE_GUILD) && (
+        {can(guild, GuildPermission.MANAGE_GUILD) && (
           <OverviewForm guild={guild} />
         )}
 
-        {allows(standing, GuildPermission.MANAGE_GUILD) && guild.icon_url && (
+        {can(guild, GuildPermission.MANAGE_GUILD) && guild.icon_url && (
           <RemoveIcon guild={guild} />
         )}
 
-        {allows(standing, GuildPermission.MANAGE_CHANNELS) && (
+        {can(guild, GuildPermission.MANAGE_CHANNELS) && (
           <section className="space-y-2">
             <SectionTitle>Channels</SectionTitle>
             {guildChannels.length ? (
@@ -408,15 +407,15 @@ export default function GuildSettingsModal() {
           </section>
         )}
 
-        {allows(standing, GuildPermission.KICK) && (
+        {can(guild, GuildPermission.KICK) && (
           <BanList guildId={guild.id} />
         )}
 
-        {allows(standing, GuildPermission.VIEW_AUDIT_LOG) && (
+        {can(guild, GuildPermission.VIEW_AUDIT_LOG) && (
           <GuildAuditLog guildId={guild.id} />
         )}
 
-        {allows(standing, GuildPermission.DELETE_GUILD) && (
+        {can(guild, GuildPermission.DELETE_GUILD) && (
           <DeleteGuild guild={guild} onDone={close} />
         )}
       </div>

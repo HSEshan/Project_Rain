@@ -2,7 +2,9 @@
 
 Pure on purpose: no database and no request, so the whole policy is a table and
 two comparisons that a unit test can walk exhaustively. The service looks up a
-caller's `Standing` and asks here; nothing else compares against a role.
+caller's `Standing` and asks here; nothing else compares against a role. The
+client keeps no copy: guild and member responses carry these answers, and it
+uses them only to decide what to show.
 
 **Every role is the answer to a specific question.**
 
@@ -107,9 +109,20 @@ def allows(standing: Standing, permission: GuildPermission) -> bool:
     return permission in ROLE_PERMISSIONS[standing.role]
 
 
+def permissions_of(standing: Standing) -> list[GuildPermission]:
+    return [permission for permission in GuildPermission if allows(standing, permission)]
+
+
 def outranks(actor: Standing, target: Standing) -> bool:
     """Strictly. Equals cannot act on each other, and nobody on themselves."""
     return actor.rank > target.rank
+
+
+def assignable_roles(actor: Standing) -> list[GuildMemberRole]:
+    """The roles `actor` may hand out to people below them, lowest first."""
+    if not allows(actor, GuildPermission.MANAGE_ROLES):
+        return []
+    return [role for role in sorted(ROLE_RANK, key=ROLE_RANK.get) if ROLE_RANK[role] <= actor.rank]
 
 
 def can_assign(
@@ -120,8 +133,4 @@ def can_assign(
     An admin may make another admin, which grants nothing they do not hold, but
     cannot then undo it: only the owner outranks both.
     """
-    return (
-        allows(actor, GuildPermission.MANAGE_ROLES)
-        and outranks(actor, target)
-        and ROLE_RANK[new_role] <= actor.rank
-    )
+    return outranks(actor, target) and new_role in assignable_roles(actor)

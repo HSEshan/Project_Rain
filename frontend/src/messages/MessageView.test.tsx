@@ -4,6 +4,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useMessageStore } from "../shared/messageStore";
 import { useUserStore } from "../shared/userStore";
 import { MessageView } from "./MessageView";
+import { useChannelStore } from "../shared/channelStore";
+import type { Channel } from "../shared/types";
+import { useGuildStore } from "../guild/guildStore";
+import { GuildMemberRole } from "../guild/types";
+import { adminView, guildFixture, memberView } from "../test/guild";
 
 const socket = { send: vi.fn(), readyState: WebSocket.OPEN as number };
 vi.mock("../utils/WebsocketProvider", () => ({
@@ -242,6 +247,20 @@ it("sends one delete however often the button is pressed", () => {
   fireEvent.click(screen.getByText("Delete"));
   fireEvent.click(screen.getByText("Delete"));
   expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["an admin, on a member's message", adminView, true, true],
+  ["an admin, on another admin's", adminView, false, false],
+  ["a member", memberView, false, false],
+])("offers to delete someone else's message: %s", (_, view, below_me, offered) => {
+  useChannelStore.setState({ channels: { b: { id: "b", guild_id: "g" } as Channel } });
+  useGuildStore.setState({
+    guilds: [guildFixture(view)],
+    members: { g: [{ guild_id: "g", user_id: "b", status: "active", role: GuildMemberRole.MEMBER, below_me }] },
+  });
+  render(<MessageView channelId="b" title="B" />);
+  expect(screen.queryByLabelText("Delete message") !== null).toBe(offered);
 });
 
 it("moves focus to the composer when an edit is cancelled", () => {

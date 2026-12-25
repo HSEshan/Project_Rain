@@ -20,7 +20,8 @@ import ImageEditButton from "../media/ImageEditButton";
 import { putGuildIcon } from "../media/apiClient";
 import { errorText } from "../shared/errors";
 import { deleteLeaveGuild } from "./apiClient";
-import { GuildPermission, allows, useGuildStanding } from "./permissions";
+import { can } from "./permissions";
+import { GuildPermission } from "./types";
 
 function ChannelLink({
   channel,
@@ -173,9 +174,8 @@ export default function GuildChannelsBar() {
   const voiceChannels = guildChannels.filter(
     (channel) => channel.type === ChannelType.GUILD_VOICE
   );
-  const standing = useGuildStanding(guildId);
-  const canManageGuild = allows(standing, GuildPermission.MANAGE_GUILD);
-  const canManageChannels = allows(standing, GuildPermission.MANAGE_CHANNELS);
+  const canManageGuild = can(guild, GuildPermission.MANAGE_GUILD);
+  const canManageChannels = can(guild, GuildPermission.MANAGE_CHANNELS);
   const replaceGuild = useGuildStore((state) => state.replaceGuild);
   const [iconError, setIconError] = useState("");
 
@@ -295,10 +295,9 @@ export default function GuildChannelsBar() {
           </button>
         )}
 
-        {/* The role loads with the member list. Until it has, this cannot tell a
-            member from someone it should not be offered to. */}
-        {guildId && standing.role && !standing.isOwner && (
-          <LeaveGuild guildId={guildId} />
+        {/* The owner cannot leave: they transfer the guild or delete it */}
+        {guild && !can(guild, GuildPermission.TRANSFER_OWNERSHIP) && (
+          <LeaveGuild guildId={guild.id} />
         )}
       </div>
     </SidePanel>

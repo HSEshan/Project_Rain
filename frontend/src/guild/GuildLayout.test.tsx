@@ -5,16 +5,15 @@ import { emitResync } from "../shared/resync";
 import { GuildLayout } from "./GuildLayout";
 import { useGuildStore } from "./guildStore";
 import { GuildMemberRole } from "./types";
+import { guildFixture } from "../test/guild";
 
 vi.mock("../voice/voiceStore", () => ({ useVoiceStore: () => ({ rosters: {} }) }));
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
 }));
-const guilds = ["a", "b"].map(id => ({
-  id, name: id, owner_id: "owner", description: "", created_at: "", updated_at: "",
-}));
+const guilds = ["a", "b"].map(id => guildFixture({ id, name: id }));
 const fetchGuildMembers = vi.fn();
-const member = { user_id: "me", role: GuildMemberRole.MEMBER, status: "active" };
+const member = { user_id: "me", role: GuildMemberRole.MEMBER, status: "active", below_me: false };
 
 beforeEach(() => {
   fetchGuildMembers.mockClear();

@@ -1,8 +1,14 @@
 from datetime import datetime
 from typing import Optional
 
-from libs.db import GuildMemberRole, GuildMemberStatus
+from libs.db import Guild, GuildMember, GuildMemberRole, GuildMemberStatus
 from pydantic import BaseModel, Field, field_validator, model_validator
+from src.guild.permissions import (
+    GuildPermission,
+    Standing,
+    assignable_roles,
+    permissions_of,
+)
 
 GUILD_NAME_MAX_LENGTH = 100
 # Well under what the index on the column can hold: a btree entry past about
@@ -128,14 +134,22 @@ class InviteLinkAccepted(BaseModel):
 
 
 class GuildMemberResponse(BaseModel):
-    """A member row. These routes returned the ORM object with no model."""
-
     guild_id: str
     user_id: str
     status: GuildMemberStatus
     role: GuildMemberRole
+    # Whether the viewer outranks this member, so may act on them
+    below_me: bool
 
-    model_config = {"from_attributes": True}
+    @classmethod
+    def of(cls, member: GuildMember, below_me: bool) -> "GuildMemberResponse":
+        return cls(
+            guild_id=member.guild_id,
+            user_id=member.user_id,
+            status=member.status,
+            role=member.role,
+            below_me=below_me,
+        )
 
     @field_validator("guild_id", "user_id", mode="before")
     @classmethod
@@ -199,7 +213,7 @@ class GuildMemberRemove(BaseModel):
 
 
 class GuildResponse(BaseModel):
-    """A guild as its members see it.
+    """A guild as one of its members sees it, with what that member may do.
 
     Added with the icon (Phase 19). These routes used to return the ORM row
     with no response model, which was harmless only while every column was
@@ -214,8 +228,22 @@ class GuildResponse(BaseModel):
     icon_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    my_permissions: list[GuildPermission]
+    assignable_roles: list[GuildMemberRole]
 
-    model_config = {"from_attributes": True}
+    @classmethod
+    def seen_by(cls, viewer: Standing, guild: Guild) -> "GuildResponse":
+        return cls(
+            id=guild.id,
+            name=guild.name,
+            description=guild.description,
+            owner_id=guild.owner_id,
+            icon_url=guild.icon_url,
+            created_at=guild.created_at,
+            updated_at=guild.updated_at,
+            my_permissions=permissions_of(viewer),
+            assignable_roles=assignable_roles(viewer),
+        )
 
     @field_validator("id", "owner_id", mode="before")
     @classmethod

@@ -182,15 +182,21 @@ class GuildRepository:
         return new_channel
 
     @staticmethod
-    async def get_user_guilds(db: AsyncSession, user_id: str) -> list[Guild]:
-        guilds = await db.execute(
-            select(Guild).where(
-                Guild.id.in_(
-                    select(GuildMember.guild_id).where(GuildMember.user_id == user_id)
-                )
-            )
+    async def get_user_guilds(
+        db: AsyncSession, user_id: str, guild_id: str | None = None
+    ) -> list[tuple[Guild, Standing]]:
+        """The guilds this user is in, or only `guild_id`, with their standing."""
+        query = (
+            select(Guild, GuildMember.role)
+            .join(GuildMember, GuildMember.guild_id == Guild.id)
+            .where(GuildMember.user_id == user_id)
         )
-        return guilds.scalars().all()
+        if guild_id is not None:
+            query = query.where(Guild.id == guild_id)
+        return [
+            (guild, Standing(role, is_owner=str(guild.owner_id) == str(user_id)))
+            for guild, role in await db.execute(query)
+        ]
 
     @staticmethod
     async def get_guild_channels(db: AsyncSession, guild_id: str) -> list[Channel]:

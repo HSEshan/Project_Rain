@@ -26,12 +26,14 @@ from src.channel.repository import ChannelRepository
 from src.demo.limits import refuse_demo_contact
 from src.guild import audit
 from src.guild.audit import AuditAction
-from src.guild.permissions import GuildPermission, can_assign, outranks
+from src.guild.permissions import GuildPermission, Standing, can_assign, outranks
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
     GuildBanResponse,
     GuildCreate,
     GuildInviteSummary,
+    GuildMemberResponse,
+    GuildResponse,
     GuildUpdate,
 )
 from src.media.images import ImageKind
@@ -52,7 +54,9 @@ logger = logging.getLogger(__name__)
 
 class GuildService(BaseService):
 
-    async def create_guild(self, user: CurrentUser, guild: GuildCreate) -> Guild:
+    async def create_guild(
+        self, user: CurrentUser, guild: GuildCreate
+    ) -> GuildResponse:
         async with self.db.begin():
             new_guild = await GuildRepository.create_guild(self.db, guild, user)
             guild_id = str(new_guild.id)
@@ -69,11 +73,13 @@ class GuildService(BaseService):
                     guild_id=guild_id,
                 )
             )
-        return new_guild
+        return GuildResponse.seen_by(
+            Standing(GuildMemberRole.ADMIN, is_owner=True), new_guild
+        )
 
-    async def get_user_guilds(self, user: CurrentUser) -> list[Guild]:
-        user_guilds = await GuildRepository.get_user_guilds(self.db, user.id)
-        return user_guilds
+    async def get_user_guilds(self, user: CurrentUser) -> list[GuildResponse]:
+        guilds = await GuildRepository.get_user_guilds(self.db, user.id)
+        return [GuildResponse.seen_by(standing, guild) for guild, standing in guilds]
 
     async def get_guild_by_id(self, guild_id: str) -> Guild:
         guild = await self.db.execute(
@@ -86,27 +92,14 @@ class GuildService(BaseService):
             raise NotFoundException(f"Guild with id {guild_id} not found")
         return result
 
-    async def get_guild_for_user(self, user: CurrentUser, guild_id: str) -> Guild:
-        result = await self.db.execute(
-            select(Guild)
-            .join(GuildMember, GuildMember.guild_id == Guild.id)
-            .where(Guild.id == guild_id, GuildMember.user_id == user.id)
-        )
-        guild = result.scalar_one_or_none()
-        if not guild:
+    async def get_guild_for_user(
+        self, user: CurrentUser, guild_id: str
+    ) -> GuildResponse:
+        found = await GuildRepository.get_user_guilds(self.db, user.id, guild_id)
+        if not found:
             raise NotFoundException("You are not a member of this guild")
-        return guild
-
-    async def check_guild_member(self, user_id: str, guild_id: str) -> GuildMember:
-        guild_member = await self.db.execute(
-            select(GuildMember).where(
-                GuildMember.guild_id == guild_id, GuildMember.user_id == user_id
-            )
-        )
-        result = guild_member.scalar_one_or_none()
-        if not result:
-            raise NotFoundException("You are not a member of this guild")
-        return result
+        guild, standing = found[0]
+        return GuildResponse.seen_by(standing, guild)
 
     async def get_user_guild_invites(
         self, user: CurrentUser
@@ -238,7 +231,7 @@ class GuildService(BaseService):
 
     async def accept_guild_invite(
         self, user: CurrentUser, invite_id: str
-    ) -> GuildMember:
+    ) -> GuildMemberResponse:
         async with self.db.begin():
             # A kick can revoke the invite while we wait for the guild lock.
             guild_id = await self.db.scalar(
@@ -290,7 +283,7 @@ class GuildService(BaseService):
             await self._publish_guild_updated(
                 user.id, guild_id, others, f"{user.name} joined"
             )
-        return guild_member
+        return GuildMemberResponse.of(guild_member, below_me=False)
 
     async def decline_guild_invite(self, user: CurrentUser, invite_id: str) -> bool:
         """Refuse an invite.
@@ -547,7 +540,7 @@ class GuildService(BaseService):
 
     async def transfer_ownership(
         self, user: CurrentUser, guild_id: str, new_owner_id: str
-    ) -> Guild:
+    ) -> GuildResponse:
         async with self.db.begin():
             await GuildRepository.lock_member_guild(self.db, guild_id)
             await GuildRepository.require_permission(
@@ -579,7 +572,7 @@ class GuildService(BaseService):
             await self._publish_guild_updated(
                 user.id, guild_id, members, f"{guild.name} has a new owner"
             )
-        return guild
+        return GuildResponse.seen_by(Standing(GuildMemberRole.ADMIN), guild)
 
     async def _voice_rooms(self, guild_id: str) -> list[str]:
         """Callers must already hold the transaction. Room id is the channel id."""
@@ -622,11 +615,11 @@ class GuildService(BaseService):
 
     async def update_guild(
         self, user: CurrentUser, guild_id: str, update: GuildUpdate
-    ) -> Guild:
+    ) -> GuildResponse:
         """Apply only what the body named, see `GuildUpdate`."""
         async with self.db.begin():
             await GuildRepository.lock_member_guild(self.db, guild_id)
-            await GuildRepository.require_permission(
+            standing = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.MANAGE_GUILD
             )
             guild = await self.get_guild_by_id(guild_id)
@@ -651,7 +644,7 @@ class GuildService(BaseService):
             await self._publish_guild_updated(
                 user.id, guild_id, members, f"{guild.name} was updated"
             )
-        return guild
+        return GuildResponse.seen_by(standing, guild)
 
     async def delete_guild(self, user: CurrentUser, guild_id: str) -> None:
         """Remove the guild and everything under it.
@@ -697,7 +690,7 @@ class GuildService(BaseService):
         guild_id: str,
         member_id: str,
         role: GuildMemberRole,
-    ) -> GuildMember:
+    ) -> GuildMemberResponse:
         async with self.db.begin():
             await GuildRepository.lock_member_guild(self.db, guild_id)
             actor = await GuildRepository.require_permission(
@@ -732,7 +725,9 @@ class GuildService(BaseService):
             await self._publish_guild_updated(
                 user.id, guild_id, members, "A member's role changed"
             )
-        return member
+        return GuildMemberResponse.of(
+            member, below_me=outranks(actor, Standing(member.role))
+        )
 
     async def _member_ids(
         self, guild_id: str, excluding: str | None = None
@@ -766,7 +761,7 @@ class GuildService(BaseService):
 
     async def set_icon(
         self, user: CurrentUser, guild_id: str, upload: UploadFile
-    ) -> Guild:
+    ) -> GuildResponse:
         """Replace the icon. Stored first, old object deleted after the commit.
 
         Checked before the upload is processed, so a non-admin cannot make the
@@ -779,17 +774,17 @@ class GuildService(BaseService):
         key, _ = await store_image(upload, ImageKind.ICON, f"guild-icons/{guild_id}")
         return await self._swap_icon(user, guild_id, key)
 
-    async def clear_icon(self, user: CurrentUser, guild_id: str) -> Guild:
+    async def clear_icon(self, user: CurrentUser, guild_id: str) -> GuildResponse:
         return await self._swap_icon(user, guild_id, None)
 
     async def _swap_icon(
         self, user: CurrentUser, guild_id: str, key: str | None
-    ) -> Guild:
+    ) -> GuildResponse:
         async with record_upload(self.db, key):
             await GuildRepository.lock_member_guild(self.db, guild_id)
             # Checked again inside the transaction that writes: the admin may
             # have been demoted while the image was being processed.
-            await GuildRepository.require_permission(
+            standing = await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.MANAGE_GUILD
             )
             guild = await self.get_guild_by_id(guild_id)
@@ -812,13 +807,30 @@ class GuildService(BaseService):
                 "The guild icon changed" if key else "The guild icon was removed",
             )
         await delete_quietly([old_key])
-        return guild
+        return GuildResponse.seen_by(standing, guild)
 
-    async def get_guild_members(self, guild_id: str) -> list[GuildMember]:
-        guild_members = await self.db.execute(
-            select(GuildMember).where(GuildMember.guild_id == guild_id)
+    async def get_guild_members(
+        self, user: CurrentUser, guild_id: str
+    ) -> list[GuildMemberResponse]:
+        result = await self.db.execute(
+            select(GuildMember, Guild.owner_id)
+            .join(Guild, Guild.id == GuildMember.guild_id)
+            .where(GuildMember.guild_id == guild_id)
         )
-        return guild_members.scalars().all()
+        members = [
+            (member, Standing(member.role, is_owner=member.user_id == owner_id))
+            for member, owner_id in result
+        ]
+        viewer = next(
+            (standing for member, standing in members if str(member.user_id) == str(user.id)),
+            None,
+        )
+        if viewer is None:
+            raise NotFoundException("You are not a member of this guild")
+        return [
+            GuildMemberResponse.of(member, below_me=outranks(viewer, standing))
+            for member, standing in members
+        ]
 
     async def get_guild_channels(self, guild_id: str) -> list[Channel]:
         guild_channels = await GuildRepository.get_guild_channels(self.db, guild_id)

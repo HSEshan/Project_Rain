@@ -18,7 +18,8 @@ from libs.db import (
     GuildMemberRole,
 )
 from sqlalchemy import select, update
-from src.guild.schemas import GuildUpdate, InviteLinkCreate
+from src.guild.permissions import Standing, assignable_roles, permissions_of
+from src.guild.schemas import GuildCreate, GuildUpdate, InviteLinkCreate
 from src.utils.exceptions import (
     AlreadyExistsException,
     BadRequestException,
@@ -876,6 +877,62 @@ def test_role_changes_follow_rank(side_effects, actor, target, new_role, allowed
                 )
             )
             assert after == (new_role if allowed else before)
+
+    run(scenario())
+
+
+def test_every_guild_response_says_what_its_reader_may_do(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            # The owner's row says admin too: only `owner_id` tells them apart
+            standings = {
+                "owner": Standing(ADMIN, is_owner=True),
+                "admin": Standing(ADMIN),
+                "mod": Standing(MODERATOR),
+                "mem": Standing(MEMBER),
+            }
+
+            def check(guild, standing):
+                assert guild.my_permissions == permissions_of(standing)
+                assert guild.assignable_roles == assignable_roles(standing)
+
+            for who, standing in standings.items():
+                (listed,) = await w.call(GuildService, "get_user_guilds", p[who])
+                check(listed, standing)
+                check(await w.call(GuildService, "get_guild_for_user", p[who], guild_id), standing)
+            for who in ("owner", "admin"):
+                rename = GuildUpdate(name=who)
+                check(await w.call(GuildService, "update_guild", p[who], guild_id, rename), standings[who])
+                check(await w.call(GuildService, "clear_icon", p[who], guild_id), standings[who])
+
+            below = {
+                "owner": {"admin", "mod", "mem"}, "admin": {"mod", "mem"}, "mod": {"mem"}, "mem": set()
+            }
+            for who in standings:
+                members = await w.call(GuildService, "get_guild_members", p[who], guild_id)
+                assert len(members) == 4
+                assert {m.user_id for m in members if m.below_me} == {p[n].id for n in below[who]}
+            with pytest.raises(NotFoundException):
+                await w.call(GuildService, "get_guild_members", p["out"], guild_id)
+
+            promoted = await w.call(
+                GuildService, "update_member_role", p["owner"], guild_id, p["mem"].id, MODERATOR
+            )
+            assert promoted.below_me
+            # An admin may make an equal, and cannot act on them afterwards
+            equal = await w.call(
+                GuildService, "update_member_role", p["admin"], guild_id, p["mem"].id, ADMIN
+            )
+            assert not equal.below_me
+            given = await w.call(
+                GuildService, "transfer_ownership", p["owner"], guild_id, p["admin"].id
+            )
+            check(given, Standing(ADMIN))
+            made = await w.call(
+                GuildService, "create_guild", p["out"], GuildCreate(name="n", description="")
+            )
+            check(made, Standing(ADMIN, is_owner=True))
 
     run(scenario())
 

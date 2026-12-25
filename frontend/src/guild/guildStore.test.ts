@@ -3,6 +3,7 @@ import { notify } from "../test/notify";
 import { emitResync } from "../shared/resync";
 import { useGuildStore } from "./guildStore";
 import { GuildMemberRole } from "./types";
+import { guildFixture } from "../test/guild";
 
 const api = vi.hoisted(() => ({
   getGuildMembers: vi.fn(),
@@ -14,12 +15,9 @@ const api = vi.hoisted(() => ({
 vi.mock("./apiClient", () => api);
 
 const store = useGuildStore.getState;
-const guild = {
-  id: "g", name: "Games", description: "", owner_id: "1",
-  created_at: "today", updated_at: "today",
-};
+const guild = guildFixture({ name: "Games", owner_id: "1" });
 const member = {
-  guild_id: "g", user_id: "1", status: "active", role: GuildMemberRole.MEMBER,
+  guild_id: "g", user_id: "1", status: "active", role: GuildMemberRole.MEMBER, below_me: false,
 };
 const invite = {
   invite_id: "i", guild_id: "g", guild_name: guild.name,

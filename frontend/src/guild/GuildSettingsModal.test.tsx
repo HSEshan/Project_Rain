@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { useGuildStore } from "./guildStore";
 import GuildSettingsModal from "./GuildSettingsModal";
 import { notify } from "../test/notify";
-import type { Guild } from "./types";
+import { guildFixture, ownerView } from "../test/guild";
 
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
@@ -24,7 +24,7 @@ vi.mock("./apiClient", async (importOriginal) => ({
 it("lifts a ban once however often the button is pressed", async () => {
   list.mockResolvedValueOnce([{ user_id: "x", username: "banned", created_at: "" }]);
   lift.mockReturnValue(new Promise(() => {}));
-  const guild = { id: "g", name: "G", description: "", owner_id: "me" } as Guild;
+  const guild = guildFixture({ owner_id: "me", ...ownerView });
   useGuildStore.setState({ guilds: [guild], settingsModalGuildId: "g" });
   await act(async () => {
     render(<MemoryRouter><GuildSettingsModal /></MemoryRouter>);
@@ -35,7 +35,7 @@ it("lifts a ban once however often the button is pressed", async () => {
 });
 
 async function openSettings() {
-  const guild = { id: "g", name: "G", description: "", owner_id: "me" } as Guild;
+  const guild = guildFixture({ owner_id: "me", ...ownerView });
   useGuildStore.setState({ guilds: [guild], settingsModalGuildId: "g" });
   list.mockResolvedValueOnce([]).mockResolvedValue([{ user_id: "u", username: "Sam" }]);
   await act(async () => {

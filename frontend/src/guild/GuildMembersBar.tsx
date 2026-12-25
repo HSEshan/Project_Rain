@@ -4,14 +4,8 @@ import { useGuildStore } from "./guildStore";
 import { useUserStore } from "../shared/userStore";
 import { useDrawer } from "../shared/useDrawer";
 import { useUiStore } from "../shared/uiStore";
-import { GuildMemberRole, type GuildMember } from "./types";
-import {
-  GuildPermission,
-  allows,
-  outranks,
-  standingOf,
-  useGuildStanding,
-} from "./permissions";
+import { GuildMemberRole, GuildPermission, type GuildMember } from "./types";
+import { can } from "./permissions";
 import GuildMemberModal from "./GuildMemberModal";
 import Avatar from "../shared/Avatar";
 import ProfileTrigger from "../profile/ProfileTrigger";
@@ -40,14 +34,13 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
   const drawer = useDrawer<HTMLElement>(membersOpen, () => setMembersOpen(false));
   const members = getMembers(guildId);
   const guild = getGuild(guildId);
-  const standing = useGuildStanding(guildId);
   const canManageSomeone =
-    allows(standing, GuildPermission.KICK) ||
-    allows(standing, GuildPermission.MANAGE_ROLES);
+    can(guild, GuildPermission.KICK) ||
+    can(guild, GuildPermission.MANAGE_ROLES);
   const [selection, setSelection] = useState<{ guildId: string; userId: string } | null>(null);
   // Looked up rather than held, so the modal shows the row as it is now
   const canManage = (member: GuildMember) =>
-    canManageSomeone && outranks(standing, standingOf(guild, member));
+    canManageSomeone && member.below_me;
   const managing = members.find((m) =>
     m.guild_id === selection?.guildId && m.user_id === selection.userId && canManage(m)
   );

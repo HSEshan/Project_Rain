@@ -10,13 +10,8 @@ import {
   postTransferGuild,
 } from "./apiClient";
 import { useGuildStore } from "./guildStore";
-import {
-  GuildPermission,
-  allows,
-  assignableRoles,
-  useGuildStanding,
-} from "./permissions";
-import { GuildMemberRole, type GuildMember } from "./types";
+import { can } from "./permissions";
+import { GuildMemberRole, GuildPermission, type GuildMember } from "./types";
 
 const ROLE_COPY: Record<GuildMemberRole, { label: string; hint: string }> = {
   [GuildMemberRole.MEMBER]: { label: "Member", hint: "Can talk and invite" },
@@ -43,7 +38,9 @@ export default function GuildMemberModal({
   member: GuildMember | null;
   onClose: () => void;
 }) {
-  const standing = useGuildStanding(guildId);
+  const guild = useGuildStore((state) =>
+    state.guilds.find((g) => g.id === guildId)
+  );
   const { setMember, removeMember, replaceGuild, fetchGuildMembers } =
     useGuildStore();
   const username = useUserStore(
@@ -63,7 +60,7 @@ export default function GuildMemberModal({
     onClose();
   };
 
-  if (!member) return null;
+  if (!guild || !member) return null;
 
   const changeRole = async (role: GuildMemberRole) => {
     if (role === member.role) return;
@@ -113,12 +110,12 @@ export default function GuildMemberModal({
   return (
     <Modal isOpen onClose={close} title={username ?? "Member"}>
       <div className="space-y-5">
-        {allows(standing, GuildPermission.MANAGE_ROLES) && (
+        {can(guild, GuildPermission.MANAGE_ROLES) && (
           <div className="space-y-2">
             <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
               Role
             </p>
-            {assignableRoles(standing).map((role) => (
+            {guild.assignable_roles.map((role) => (
               <button
                 key={role}
                 type="button"
@@ -148,7 +145,7 @@ export default function GuildMemberModal({
           </p>
         )}
 
-        {allows(standing, GuildPermission.TRANSFER_OWNERSHIP) &&
+        {can(guild, GuildPermission.TRANSFER_OWNERSHIP) &&
           (confirmingTransfer ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-300">
@@ -186,7 +183,7 @@ export default function GuildMemberModal({
             </Button>
           ))}
 
-        {allows(standing, GuildPermission.KICK) &&
+        {can(guild, GuildPermission.KICK) &&
           (confirming ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-300">

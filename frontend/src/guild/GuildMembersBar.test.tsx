@@ -5,6 +5,7 @@ import { useUiStore } from "../shared/uiStore";
 import { useGuildStore } from "./guildStore";
 import GuildMembersBar from "./GuildMembersBar";
 import { GuildMemberRole } from "./types";
+import { adminView, guildFixture } from "../test/guild";
 
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
@@ -15,13 +16,13 @@ vi.mock("./apiClient", () => ({
   patchGuildMemberRole: () => patchRole(),
 }));
 
-const self = { guild_id: "g", user_id: "me", role: GuildMemberRole.ADMIN, status: "active" };
-const peer = { ...self, user_id: "1", role: GuildMemberRole.MEMBER };
+const self = { guild_id: "g", user_id: "me", role: GuildMemberRole.ADMIN, status: "active", below_me: false };
+const peer = { ...self, user_id: "1", role: GuildMemberRole.MEMBER, below_me: true };
 const fetchUsers = vi.fn();
 
 beforeEach(() => {
   useUserStore.setState({ fetchUsers });
-  useGuildStore.setState({ members: { g: [self, peer] } });
+  useGuildStore.setState({ guilds: [guildFixture(adminView)], members: { g: [self, peer] } });
   render(<GuildMembersBar guildId="g" />);
 });
 
@@ -40,14 +41,19 @@ it("drops a ban confirmation when its target disappears", () => {
 
 it("closes the dialog when the row no longer offers Manage", () => {
   fireEvent.click(screen.getByLabelText("Manage member"));
-  act(() => useGuildStore.getState().setMember({ ...peer, role: GuildMemberRole.ADMIN }));
+  act(() => useGuildStore.getState().setMember({ ...peer, role: GuildMemberRole.ADMIN, below_me: false }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("offers nothing to act on once the viewer is demoted", () => {
+  act(() => useGuildStore.setState({ guilds: [guildFixture()] }));
+  expect(screen.queryByLabelText("Manage member")).toBeNull();
 });
 
 it("a previous role edit cannot close another visit to the same member", async () => {
   let finish!: () => void;
   patchRole.mockReturnValueOnce(new Promise(resolve => {
-    finish = () => resolve({ ...peer, role: GuildMemberRole.MODERATOR });
+    finish = () => resolve({ ...peer, role: GuildMemberRole.MODERATOR, below_me: true });
   }));
   fireEvent.click(screen.getByLabelText("Manage member"));
   fireEvent.click(screen.getByText("Moderator"));

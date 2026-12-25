@@ -100,8 +100,7 @@ async def get_guild_members(
     user: user_dependency,
     guild_service: GuildService = Depends(get_guild_service),
 ):
-    await guild_service.check_guild_member(user.id, guild_id)
-    return await guild_service.get_guild_members(guild_id)
+    return await guild_service.get_guild_members(user, guild_id)
 
 
 @router.post("/", response_model=GuildResponse, status_code=status.HTTP_201_CREATED)
