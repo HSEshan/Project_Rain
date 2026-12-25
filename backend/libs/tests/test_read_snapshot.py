@@ -29,8 +29,8 @@ class ReadSnapshot(unittest.IsolatedAsyncioTestCase):
             class Reader:
                 posted = False
 
-                async def execute(self, query):
-                    result = await db.execute(query)
+                async def execute(self, query, params):
+                    result = await db.execute(query, params)
                     if not self.posted and "messages" in str(query):
                         self.posted = True
                         db.add(Message(channel_id=channel, sender_id=generate_id(),

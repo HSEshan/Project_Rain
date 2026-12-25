@@ -1,11 +1,12 @@
 # Load test: concurrent chat users
 
-Seven files:
+Eight files:
 
 | File | Runs on | Does |
 |---|---|---|
 | `seed.py` | inside the rest_api container | creates `loadtest_*` accounts in rooms (guild + text channel) straight in the database, mints access tokens, and removes it all again |
 | `ws_load.py` | any machine with `websockets` | holds N sockets, each sending a timestamped message every `--interval` s; every delivery to every room member is a latency sample |
+| `connect_wave.py` | any machine with `websockets` | everyone connects within half a second, as after a gateway restart: how long until each has its `READY` |
 | `monitor.sh` | the server | host CPU busy, memory, load and per-container CPU/memory every few seconds |
 | `cpusnap.sh` | the server | cumulative CPU per container, host Nginx and docker-proxy; diff two snapshots |
 | `fanout_bench.py` | any Linux box | server CPU per delivered frame for four ways of fanning one event out |
@@ -334,4 +335,37 @@ says whether the design is far off, not what a rented server will do.
 load, so it moves down the table by itself. More gateways with bigger batches
 wait longer for each other's channel locks: 8 x 50 is where p95 starts to climb.
 
-Not measured here: a wave of people connecting, or any of this on rented servers.
+## Everyone at once (2026-12-25, `connect_wave.py`)
+
+A restarted gateway gets all of its people back within about half a second. One
+gateway with production's command, on the same desktop; each user is in one room.
+
+| Arriving in 0.5 s | Before: last one in, without a snapshot | After: last one in, without a snapshot |
+|---|---|---|
+| 200 | 2.4 s, 0 | 1.3 s, 0 |
+| 500 | 5.3 s, 0 | 2.4 s, 0 |
+| 1,000 | 12.2 s, **867** | 4.3 s, 0 |
+| 2,000 | 25.3 s, **1,879** | 9.0 s, 0 |
+
+"Before" ran with the development log format, which costs more: with
+production's, 800 people took 5.4 s, about 150 a second. After is 190 to 250 a
+second. Someone without a snapshot asks rest_api for everything instead, so the
+slowest moment also caused the most work.
+
+What changed:
+
+- **Four people are let in at a time, in order of arrival** (`_let_in` in the
+  gateway's `router.py`). Served all together they all finished late, and most
+  passed the two seconds a snapshot may take. The number hardly matters: 2, 4, 8
+  and 16 at once took 3.9 to 4.5 s for 1,000.
+- **Postgres connections stay open** (`pool_size` 6, was 2). A wave opened and
+  closed the rest, and each login is CPU work in Python: 9% of the profile.
+- **The three snapshot queries are built once**, not per person, and the channel
+  cache takes fewer Redis calls.
+
+It is now about 4 ms of gateway CPU per person, spread thinly over the framework.
+While 1,500 people arrived, 200 others kept chatting at 100 messages/s: p95 went
+from 95 to 278 ms, and no message was lost.
+
+50,000 people on 40 gateways is 1,250 each, about 6 s if all of them reconnect
+at once. Not measured: people in many channels, or a database across a network.

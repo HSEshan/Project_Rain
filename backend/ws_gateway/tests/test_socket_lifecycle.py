@@ -203,7 +203,9 @@ class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
         websocket_manager.max_sockets_per_user = 3
         held = [ScriptedSocket() for _ in range(3)]
         tasks = [asyncio.create_task(run(s, timeout=5)) for s in held]
-        await asyncio.sleep(0.05)
+        async with asyncio.timeout(5):
+            while len(websocket_manager.clients.get(USER, ())) < 3:
+                await asyncio.sleep(0.01)
         self.assertEqual(len(websocket_manager.clients[USER]), 3)
 
         refused = ScriptedSocket()

@@ -54,18 +54,12 @@ class RedisManager:
 
     async def get_user_channel_ids(self, user_id: str) -> List[str]:
         key = RediKeys.user_channels(user_id)
-        channel_ids = []
-        if await self.redis.exists(key):
-            raw_ids = await self.redis.smembers(key)
-            if raw_ids:
-                channel_ids = [cid.decode() for cid in raw_ids]
-                logger.info(f"Redis cache for {user_id}: {channel_ids}")
-                return channel_ids
+        if cached := await self.redis.smembers(key):
+            return [channel_id.decode() for channel_id in cached]
 
         channel_ids = await self.query_user_channels_from_db(user_id)
         if channel_ids:
             await self.cache_user_channel_ids(user_id, channel_ids)
-            logger.info(f"Cached DB channels for {user_id}: {channel_ids}")
         return channel_ids
 
     async def cache_user_channel_ids(
@@ -76,8 +70,10 @@ class RedisManager:
     ):
         key = RediKeys.user_channels(user_id)
         channel_strs = [str(cid) for cid in channel_ids]
-        await self.redis.sadd(key, *channel_strs)
-        await self.redis.expire(key, ttl)
+        pipe = self.redis.pipeline(transaction=False)
+        pipe.sadd(key, *channel_strs)
+        pipe.expire(key, ttl)
+        await pipe.execute()
 
     async def delete_user_channels(self, *user_ids: str):
         await self.redis.delete(*map(RediKeys.user_channels, user_ids))

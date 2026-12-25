@@ -11,7 +11,7 @@ from typing import Optional
 
 from libs.db.models import Channel, ChannelMember, ChannelType, Message
 from pydantic import BaseModel, field_validator
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, bindparam, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -59,9 +59,53 @@ class ReadState(BaseModel):
     unread_count: int
 
 
+# Built once. Everyone who connects runs all three, and building them again each
+# time cost the gateway more than running them.
+_USER_ID = bindparam("user_id")
+_OWN_CHANNEL_IDS = select(ChannelMember.channel_id).where(ChannelMember.user_id == _USER_ID)
+
+_USER_CHANNELS = select(Channel).where(Channel.id.in_(_OWN_CHANNEL_IDS))
+
+# One statement so a post or mark-read cannot commit between the
+# newest message, read position and unread count.
+_POSITIONS = (
+    select(
+        ChannelMember.channel_id,
+        ChannelMember.last_read_seq,
+        func.max(Message.seq).label("newest"),
+        func.count(Message.seq).filter(
+            Message.sender_id != _USER_ID,
+            Message.seq > ChannelMember.last_read_seq,
+        ).label("unread"),
+    )
+    .outerjoin(
+        Message,
+        and_(
+            Message.channel_id == ChannelMember.channel_id,
+            Message.deleted_at.is_(None),
+        ),
+    )
+    .where(ChannelMember.user_id == _USER_ID)
+    .group_by(ChannelMember.id, ChannelMember.channel_id, ChannelMember.last_read_seq)
+    .subquery()
+)
+_READ_STATES = select(_POSITIONS, Message.created_at).outerjoin(
+    Message,
+    and_(
+        Message.channel_id == _POSITIONS.c.channel_id,
+        Message.seq == _POSITIONS.c.newest,
+    ),
+)
+
+_PARTICIPANTS = select(ChannelMember.channel_id, ChannelMember.user_id).where(
+    ChannelMember.channel_id.in_(bindparam("channel_ids", expanding=True)),
+    ChannelMember.channel_id.in_(_OWN_CHANNEL_IDS),
+    ChannelMember.user_id != _USER_ID,
+)
+
+
 async def get_user_channels(db: AsyncSession, user_id: str) -> list[Channel]:
-    channel_ids = select(ChannelMember.channel_id).where(ChannelMember.user_id == user_id)
-    channels = await db.execute(select(Channel).where(Channel.id.in_(channel_ids)))
+    channels = await db.execute(_USER_CHANNELS, {"user_id": user_id})
     return channels.scalars().all()
 
 
@@ -70,38 +114,7 @@ async def get_read_states(db: AsyncSession, user_id: str) -> list[dict]:
     user's channels. Grouped queries over `messages.channel_id`, which is
     indexed, rather than one per channel.
     """
-    # One statement so a post or mark-read cannot commit between the
-    # newest message, read position and unread count.
-    states = (
-        select(
-            ChannelMember.channel_id,
-            ChannelMember.last_read_seq,
-            func.max(Message.seq).label("newest"),
-            func.count(Message.seq).filter(
-                Message.sender_id != user_id,
-                Message.seq > ChannelMember.last_read_seq,
-            ).label("unread"),
-        )
-        .outerjoin(
-            Message,
-            and_(
-                Message.channel_id == ChannelMember.channel_id,
-                Message.deleted_at.is_(None),
-            ),
-        )
-        .where(ChannelMember.user_id == user_id)
-        .group_by(ChannelMember.id, ChannelMember.channel_id, ChannelMember.last_read_seq)
-        .subquery()
-    )
-    rows = await db.execute(
-        select(states, Message.created_at).outerjoin(
-            Message,
-            and_(
-                Message.channel_id == states.c.channel_id,
-                Message.seq == states.c.newest,
-            ),
-        )
-    )
+    rows = await db.execute(_READ_STATES, {"user_id": user_id})
     return [
         {
             "channel_id": str(row.channel_id),
@@ -123,17 +136,11 @@ async def get_channel_participants(
     bulk read, and "who is in that DM" is not theirs to learn. It used to
     answer for any channel id at all.
     """
-    own_channels = select(ChannelMember.channel_id).where(
-        ChannelMember.user_id == current_user_id
-    )
-    channel_members = await db.execute(
-        select(ChannelMember.channel_id, ChannelMember.user_id).where(
-            ChannelMember.channel_id.in_(channel_ids),
-            ChannelMember.channel_id.in_(own_channels),
-            ChannelMember.user_id != current_user_id,
-        )
-    )
     participants = defaultdict(list)
-    for channel_id, user_id in channel_members:
-        participants[channel_id].append(user_id)
+    if channel_ids:
+        rows = await db.execute(
+            _PARTICIPANTS, {"user_id": current_user_id, "channel_ids": channel_ids}
+        )
+        for channel_id, user_id in rows:
+            participants[channel_id].append(user_id)
     return participants
