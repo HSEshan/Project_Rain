@@ -25,7 +25,7 @@ def friend_request_received(
     return Event(
         event_type=EventType.FRIEND_REQUEST,
         sender_id=str(from_user_id),
-        target_type=TargetType.CHANNEL,
+        target_type=TargetType.USER,
         target_id=str(to_user_id),
         text=f"{from_username} sent you a friend request",
         metadata={
@@ -298,7 +298,7 @@ def message_edited(
     return Event(
         event_type=EventType.MESSAGE_UPDATE,
         sender_id=str(actor_id),
-        target_type=TargetType.USER,
+        target_type=TargetType.CHANNEL,
         target_id=str(channel_id),
         text=text,
         metadata={
