@@ -1242,6 +1242,31 @@ run_probe(
     "bus loss probe",
 )
 
+print("== the worker crashes ==")
+# Nothing arrives live without it, and nothing may be lost: what was sent
+# meanwhile is delivered, in order, when it is back
+worker_probe = subprocess.Popen(
+    ["docker", "compose", "exec", "-T", "ws_gateway", "python", "-c",
+     pathlib.Path(__file__).with_name("worker_loss_probe.py").read_text(encoding="utf-8"),
+     json.dumps({"channel_id": dm_channel_id, "sender": alice, "receiver": bob})],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+)
+try:
+    for expected, command in (("connected", "kill"), ("sent", "start")):
+        check(f"the probe got as far as: {expected}", worker_probe.stdout.readline().strip() == expected)
+        subprocess.run(["docker", "compose", command, "worker"], capture_output=True, check=True)
+        worker_probe.stdin.write("go\n")
+        worker_probe.stdin.flush()
+    print(worker_probe.communicate(timeout=60)[0].rstrip())
+    check("worker crash probe", worker_probe.returncode == 0)
+    running = subprocess.run(
+        ["docker", "compose", "ps", "--status", "running", "--services"], capture_output=True, text=True
+    ).stdout.split()
+    check("the worker came back up", "worker" in running, "see `docker compose logs worker`")
+finally:
+    worker_probe.kill()
+    subprocess.run(["docker", "compose", "start", "worker"], capture_output=True)
+
 print("== guild roles ==")
 # Fresh users and a fresh guild: this section kicks, demotes and deletes.
 owner = register("gr_owner")
@@ -2362,6 +2387,80 @@ if status == 201:
     status, _ = call("DELETE", f"/messages/{with_image['id']}", token=alice["token"])
     check("a message with an image can be deleted", status == 204, f"got {status}")
     check("its image goes with it", fetch_media(image_url)[0] == 404)
+
+print("== the demo forgets the rest of a visit too ==")
+demo_token = demo_login()
+if not demo_token:
+    print("  SKIP  demo reset (DEMO_ENABLED is off)")
+else:
+    def demo_contents():
+        """What a visitor sees besides the guild's shape. Without ids, which may
+        change, and without what only counts upwards."""
+        guild = demo_guild()
+        _, profile = call("GET", f"/users/{guild['owner_id']}/profile", token=demo_token)
+        _, friends = call("GET", "/friendship/friends/me", token=demo_token)
+        _, requests = call("GET", "/friendship/friends/request/me", token=demo_token)
+        _, log = call("GET", f"/guilds/{guild['id']}/audit-log", token=demo_token)
+        _, guilds = call("GET", "/guilds/me", token=demo_token)
+        _, channels = call("GET", "/channels/me", token=demo_token)
+        _, states = call("GET", "/channels/me/read-states", token=demo_token)
+        return {
+            "profile": (profile["bio"], profile["avatar_url"]),
+            "icon": guild["icon_url"],
+            "friends": sorted(f["username"] for f in friends),
+            "requests": len(requests),
+            "audit log": log,
+            "guilds": len(guilds),
+            "channels": sorted((c["type"], c["name"] or "") for c in channels),
+            "messages": sorted(
+                [(m["sender_id"], m["content"]) for m in newest_page({"token": demo_token}, c["id"])]
+                for c in channels
+            ),
+            "unread": sorted(s["unread_count"] for s in states),
+        }
+
+    clean = demo_contents()
+    guild = demo_guild()
+    _, friends = call("GET", "/friendship/friends/me", token=demo_token)
+    _, requests = call("GET", "/friendship/friends/request/me", token=demo_token)
+    _, channels = call("GET", "/channels/me", token=demo_token)
+    written = [
+        m["id"]
+        for c in channels
+        if c.get("guild_id") == guild["id"]
+        for m in newest_page({"token": demo_token}, c["id"])
+    ]
+    visit = {
+        "deletes a message": call("DELETE", f"/messages/{written[0]}", token=demo_token),
+        "writes a bio": call("PATCH", "/users/me", {"bio": "was here"}, token=demo_token),
+        "sets an avatar": upload("PUT", "/users/me/avatar", tiny_png(), demo_token),
+        "sets the guild icon": upload("PUT", f"/guilds/{guild['id']}/icon", tiny_png(), demo_token),
+        "accepts the request": call(
+            "POST", f"/friendship/friends/request/{requests[0]['id']}/accept", token=demo_token
+        ),
+        "makes a group": call(
+            "POST", "/channels/group", {"user_ids": [f["id"] for f in friends]}, token=demo_token
+        ),
+        "makes a guild": call("POST", "/guilds/", {"name": "Mine", "description": ""}, token=demo_token),
+        "reads everything": [
+            call("POST", f"/channels/{c['id']}/read", token=demo_token) for c in channels
+        ][0],
+    }
+    for action, (status, body) in visit.items():
+        check(f"a demo visitor {action}", status in (200, 201, 204), f"{status} {body}")
+    changed = demo_contents()
+    check(
+        "the visit changed everything that is compared",
+        all(changed[key] != clean[key] for key in clean),
+        str([key for key in clean if changed[key] == clean[key]]),
+    )
+    demo_token = demo_login()
+    after = demo_contents()
+    check(
+        "the next visitor finds none of it",
+        after == clean,
+        str({key: (after[key], clean[key]) for key in clean if after[key] != clean[key]}),
+    )
 
 print("== voice (livekit sfu) ==")
 

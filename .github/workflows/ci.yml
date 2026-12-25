@@ -147,6 +147,17 @@ jobs:
         # ws_gateway container, which is where the compose network is.
         run: python backend/tests/e2e/smoke.py
 
+      - name: Light load
+        # 100 people sending 50 messages a second for 20 seconds. A runner's
+        # speed says little, so this is about loss: every message has to reach
+        # everyone in its room once. The latency limit only catches a stall.
+        run: |
+          docker compose exec -T rest_api python - seed 100 10 < backend/tests/load/seed.py
+          docker compose exec -T rest_api python - tokens 100 < backend/tests/load/seed.py > tokens.json
+          pip install -q "websockets>=14,<16"
+          python backend/tests/load/ws_load.py --tokens tokens.json --url ws://localhost:8080/ws \
+            --users 100 --ramp 50 --hold 20 --interval 2 --check
+
       - name: Rate limits
         # The stack runs with limits off, because the suite above registers
         # dozens of accounts from one address.

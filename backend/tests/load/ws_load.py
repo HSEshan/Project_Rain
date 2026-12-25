@@ -9,6 +9,11 @@ gateway ingest, batch, Postgres, outbox, relay, Redis, gateway fan-out.
     python ws_load.py --tokens tokens.json --url wss://host/ws --users 500 \\
         --ramp 25 --hold 120 --interval 30 --out result.json
 
+`--check` turns it into a test, which is how CI runs it: exit 1 if anyone was
+refused or dropped, if a message sent while everyone was connected did not reach
+each member of its room exactly once, or if the median is over `--max-p50` ms (one
+pause of a shared machine moves p95, not the median).
+
 Tokens come from `seed.py tokens`. Needs only `websockets`.
 """
 
@@ -17,11 +22,15 @@ import asyncio
 import json
 import random
 import statistics
+import sys
 import time
+from collections import Counter
 
 import websockets
 
 TAG = "lt|"
+# For the last messages to arrive before anyone hangs up
+DRAIN_SECONDS = 3
 
 
 class Stats:
@@ -36,6 +45,9 @@ class Stats:
         self.rate_limited = 0
         self.latencies: list[float] = []
         self.errors: dict[str, int] = {}
+        # Text (unique per message) to its room, and to how often it arrived
+        self.rooms: dict[str, str] = {}
+        self.arrivals: Counter[str] = Counter()
 
     def error(self, kind: str) -> None:
         self.errors[kind] = self.errors.get(kind, 0) + 1
@@ -48,7 +60,28 @@ def pct(values: list[float], p: float) -> float | None:
     return round(ordered[min(len(ordered) - 1, int(p * len(ordered)))] * 1000, 1)
 
 
-async def user(url: str, account: dict, stats: Stats, interval: float, stop: asyncio.Event) -> None:
+def problems(stats: Stats, accounts: list[dict], everyone_since: float, max_p50: float, p50: float | None) -> list[str]:
+    """What `--check` fails on. Messages from before everyone was connected are left out."""
+    members = Counter(a["channel"] for a in accounts)
+    counted = {t: room for t, room in stats.rooms.items() if float(t.split("|")[1]) >= everyone_since}
+    missing = sum(max(0, members[room] - stats.arrivals[t]) for t, room in counted.items())
+    repeated = sum(max(0, stats.arrivals[t] - members[room]) for t, room in counted.items())
+    found = {
+        "nothing was sent": not counted,
+        f"{stats.connect_failures} of {len(accounts)} could not connect: {stats.errors}": stats.connect_failures,
+        f"{stats.closed} were disconnected: {stats.close_codes}": stats.closed,
+        f"{stats.rate_limited} messages were rate limited": stats.rate_limited,
+        f"{missing} deliveries missing, of {len(counted)} messages": missing,
+        f"{repeated} deliveries repeated": repeated,
+        f"p50 {p50} ms is over {max_p50} ms": p50 is None or p50 > max_p50,
+    }
+    return [text for text, wrong in found.items() if wrong]
+
+
+async def user(
+    url: str, account: dict, stats: Stats, interval: float, quiet: asyncio.Event, stop: asyncio.Event
+) -> None:
+    """Sends until `quiet`, and listens until `stop`."""
     # What a browser on the deployed app sends (`backend/libs/libs/cookies.py`)
     secure = url.startswith("wss://")
     origin = ("https://" if secure else "http://") + url.split("/")[2]
@@ -81,22 +114,26 @@ async def user(url: str, account: dict, stats: Stats, interval: float, stop: asy
             text = frame.get("text") or ""
             if frame.get("event_type") == "message" and text.startswith(TAG):
                 stats.received += 1
+                stats.arrivals[text] += 1
                 stats.latencies.append(time.time() - float(text.split("|")[1]))
 
     async def writer() -> None:
         # Spread first sends across the interval so a ramp does not become a
         # synchronised burst every `interval` seconds.
         await asyncio.sleep(random.uniform(0, interval))
-        while not stop.is_set():
+        while not quiet.is_set():
+            text = f"{TAG}{time.time()}|{account['id'][:8]}"
             payload = {
                 "event_type": "message",
                 "target_type": "channel",
                 "target_id": account["channel"],
-                "text": f"{TAG}{time.time()}|{account['id'][:8]}",
+                "text": text,
             }
             await ws.send(json.dumps(payload))
             stats.sent += 1
+            stats.rooms[text] = account["channel"]
             await asyncio.sleep(interval * random.uniform(0.8, 1.2))
+        await stop.wait()
 
     tasks = [asyncio.create_task(reader()), asyncio.create_task(writer())]
     stop_task = asyncio.create_task(stop.wait())
@@ -122,12 +159,14 @@ async def main() -> None:
     ap.add_argument("--hold", type=float, default=120, help="seconds at full load")
     ap.add_argument("--interval", type=float, default=30, help="seconds between a user's messages")
     ap.add_argument("--warmup", type=float, default=0, help="seconds after the ramp left out of the steady numbers")
+    ap.add_argument("--check", action="store_true", help="exit 1 on any loss, repeat, disconnect or slow median")
+    ap.add_argument("--max-p50", type=float, default=250, help="ms, for --check")
     ap.add_argument("--out")
     args = ap.parse_args()
 
     accounts = json.load(open(args.tokens))[: args.users]
     stats = Stats()
-    stop = asyncio.Event()
+    quiet, stop = asyncio.Event(), asyncio.Event()
     tasks = []
     t0 = time.time()
 
@@ -151,8 +190,10 @@ async def main() -> None:
     urls = args.url.split(",")
     for i, account in enumerate(accounts):
         url = urls[i % len(urls)]
-        tasks.append(asyncio.create_task(user(url, account, stats, args.interval, stop)))
+        tasks.append(asyncio.create_task(user(url, account, stats, args.interval, quiet, stop)))
         await asyncio.sleep(1 / args.ramp)
+    while stats.connected + stats.connect_failures < len(accounts):
+        await asyncio.sleep(0.05)
     ramp_done = time.time()
     await asyncio.sleep(args.warmup)
     # Latency samples from the ramp are kept separately: the steady state is the
@@ -160,6 +201,8 @@ async def main() -> None:
     steady_from = len(stats.latencies)
     await asyncio.sleep(args.hold)
     steady = stats.latencies[steady_from:]
+    quiet.set()
+    await asyncio.sleep(DRAIN_SECONDS)
     stop.set()
     await asyncio.gather(*tasks, return_exceptions=True)
     reporter.cancel()
@@ -193,6 +236,12 @@ async def main() -> None:
     print(json.dumps(summary, indent=2))
     if args.out:
         json.dump(summary, open(args.out, "w"), indent=2)
+    if args.check:
+        found = problems(stats, accounts, ramp_done, args.max_p50, summary["steady_ms"]["p50"])
+        if len(accounts) < args.users:
+            found.append(f"only {len(accounts)} accounts in {args.tokens}")
+        print("\n".join(f"FAIL  {p}" for p in found) or "PASS  every message reached everyone in its room once")
+        sys.exit(1 if found else 0)
 
 
 if __name__ == "__main__":

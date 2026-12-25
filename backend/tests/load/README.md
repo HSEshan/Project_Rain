@@ -40,6 +40,14 @@ Windows OpenSSH tunnel carries at most 250 channels, so pass several tunnel
 URLs comma-separated in `--url`. Add roughly 60 ms to every latency for the
 tunnel.
 
+## In CI
+
+`ws_load.py --check` exits 1 if anyone was refused or dropped, or if a message
+sent while everyone was connected did not reach each member of its room exactly
+once. CI runs it with 100 users and 50 messages a second against the dev stack
+(`ci.yml`, "Light load"). It guards against loss. The limit on the median only
+catches a stall: a shared runner's speed is not a measurement.
+
 ## Results, 2026-11-28 (droplet: 1 vCPU, 2 GB, no swap; insurance-platform stopped)
 
 Rooms of 20, client on a home connection (~55 ms round trip). Latency is send
@@ -165,7 +173,10 @@ py-spy (100 Hz, 200 s, original code, 40 messages/s), main thread only:
   Nginx 8%, event_consumer 10%, Postgres 5%, Redis 4%. **The three proxy hops
   together cost about as much as half the gateway.**
 
-### Changes that would move the ceiling further (not made)
+### Changes that would move the ceiling further
+
+Written for the delivery path of the time. Since then 2 and 3 are done, and 7 no
+longer needs routing: a gateway subscribes to what it holds.
 
 In order of payoff per effort:
 
