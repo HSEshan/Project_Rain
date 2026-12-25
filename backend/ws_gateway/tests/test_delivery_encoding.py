@@ -149,10 +149,10 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
 
         with (
             mock.patch.object(dispatcher_module, "logger") as logger,
-            mock.patch.object(self.manager, "refresh_user_channels") as refresh,
+            mock.patch.object(self.manager, "refresh_users") as refresh,
         ):
             await self.dispatcher.send_events_to_clients([before, bad, after])
-        refresh.assert_awaited_once_with(CHANNEL)
+        refresh.assert_awaited_once_with([CHANNEL])
 
         for tab in self.tabs:
             self.assertEqual([e["text"] for e in tab.sent], ["before", "after"])
@@ -185,24 +185,24 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
     async def test_refresh_only_changes_later_recipients(self):
         self.manager.user_mapping.remove_mapping(USER, CHANNEL)
         with mock.patch.object(
-            self.manager, "refresh_user_channels", wraps=self.manager.refresh_user_channels
+            self.manager, "refresh_users", wraps=self.manager.refresh_users
         ) as refresh:
             await self.dispatcher.send_events_to_clients(
                 [message("before"), self.change(USER), self.change(USER), message("after")]
             )
-        refresh.assert_awaited_once_with(USER)
+        refresh.assert_awaited_once_with([USER])
         self.assertEqual(
             [e["text"] for e in self.tabs[0].sent], ["change", "change", "after"]
         )
 
-    async def test_failed_refresh_does_not_block_other_users(self):
+    async def test_a_failed_refresh_does_not_stop_delivery(self):
         with mock.patch.object(
-            self.manager, "refresh_user_channels", side_effect=[ConnectionError(), None]
+            self.manager, "refresh_users", side_effect=ConnectionError()
         ) as refresh:
             await self.dispatcher.send_events_to_clients(
                 [message("first"), self.change(SENDER), self.change(USER), message("last")]
             )
-        self.assertEqual(refresh.await_args_list, [mock.call(SENDER), mock.call(USER)])
+        refresh.assert_awaited_once_with([SENDER, USER])
         self.assertEqual(
             [e["text"] for e in self.tabs[0].sent], ["first", "change", "last"]
         )

@@ -444,7 +444,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
                 async with setup.lifespan(None):
                     self.fail("Probe must fail before accepting sockets")
             tasks = setup.stop_tasks.await_args.args
-            self.assertEqual(len(tasks), 4)
+            self.assertEqual(len(tasks), 6)
             self.assertTrue(all(task.done() for task in tasks))
             self.assertEqual(stopped, [True])
 

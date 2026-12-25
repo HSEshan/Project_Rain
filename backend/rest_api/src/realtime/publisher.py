@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 
 import structlog
+from libs.event.bus import BusPublisher
 from libs.event.publisher import EventPublisher
 from libs.event.schema import Event
 from libs.event.shards import register_shard_count
@@ -82,7 +83,13 @@ class RealtimePublisher:
             return False
 
         self.redis = redis
-        self.publisher = EventPublisher(redis, settings.NUM_SHARDS)
+        # The one switch between the two ways to the gateways, which listen to
+        # both. rest_api and worker have to agree on it.
+        self.publisher = (
+            BusPublisher(redis)
+            if settings.FANOUT == "pubsub"
+            else EventPublisher(redis, settings.NUM_SHARDS)
+        )
         logger.info("Realtime publisher connected to Redis")
         # Diagnostics only, and it swallows its own Redis errors
         await register_shard_count(redis, "rest_api", settings.NUM_SHARDS)

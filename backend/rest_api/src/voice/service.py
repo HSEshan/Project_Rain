@@ -1,7 +1,7 @@
 import asyncio
 
 import structlog
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 from libs.db import CALLABLE_CHANNEL_TYPES, Channel, ChannelMember, User, outbox
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -74,7 +74,7 @@ class VoiceService(BaseService):
             token=token,
             url_path=settings.LIVEKIT_PUBLIC_PATH,
             identity=str(user.id),
-            participants=await voice_roster.members(room),
+            participants=await voice_roster.members(room) or [],
         )
 
     async def participants(
@@ -82,9 +82,13 @@ class VoiceService(BaseService):
     ) -> VoiceParticipants:
         channel = await self._get_voice_channel(user, channel_id)
         room = str(channel.id)
-        return VoiceParticipants(
-            channel_id=room, participants=await voice_roster.members(room)
-        )
+        members = await voice_roster.members(room)
+        if members is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Can't see who is in this call right now",
+            )
+        return VoiceParticipants(channel_id=room, participants=members)
 
     async def handle_participant_change(
         self, *, room: str, user_id: str, joined: bool,

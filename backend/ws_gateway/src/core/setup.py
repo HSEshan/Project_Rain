@@ -5,6 +5,9 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import APIRouter, FastAPI, HTTPException
+from libs.event.bus import FanoutBus, bus_client
+from libs.event.schema import Event
+from pydantic import ValidationError
 from sqlalchemy import text
 from src.api.router import router as websocket_router
 from src.core.capacity import (
@@ -38,6 +41,9 @@ REASSERT_INTERVAL_SECONDS = 30
 # this long, rather than when the token expires. Its own task, not part of the
 # reassert pass, so a slow Postgres can never delay route writes past their TTL.
 MEMBERSHIP_RECHECK_INTERVAL_SECONDS = 60
+# Events handed to the sockets at once. Bounds what one batch adds to a socket's
+# queue before other work gets a turn.
+DELIVERY_BATCH = 200
 
 
 async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
@@ -118,6 +124,24 @@ async def recheck_loop(interval: float = MEMBERSHIP_RECHECK_INTERVAL_SECONDS) ->
             )
 
 
+async def delivery_loop(bus: FanoutBus) -> None:
+    """Hand what the bus received to the sockets, until cancelled."""
+    while True:
+        raw = [await bus.messages.get()]
+        while len(raw) < DELIVERY_BATCH and not bus.messages.empty():
+            raw.append(bus.messages.get_nowait())
+        events = []
+        for data in raw:
+            try:
+                events.append(Event.model_validate_json(data))
+            except ValidationError:
+                logger.warning("Malformed event on the bus, skipping it")
+        try:
+            await event_dispatcher.send_events_to_clients(events)
+        except Exception:
+            logger.exception("Delivery failed", events=len(events))
+
+
 async def watch_grpc_server(server, heartbeat, redis_manager, endpoint):
     try:
         await server.wait_for_termination()
@@ -174,6 +198,14 @@ async def lifespan(app: FastAPI):
             explicit=bool(settings.GRPC_ADVERTISE_HOST),
         )
         websocket_manager.set_grpc_endpoint(endpoint)
+        bus = FanoutBus(
+            bus_client(settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB),
+            on_restored=websocket_manager.catch_up,
+        )
+        websocket_manager.set_bus(bus)
+        event_dispatcher.set_websocket_manager(websocket_manager)
+        tasks.append(asyncio.create_task(bus.run()))
+        tasks.append(asyncio.create_task(delivery_loop(bus)))
         configure_fd_limits(asyncio.get_running_loop())
         # Written once before accepting anything, so no socket is ever routed to an
         # endpoint the consumer could mistake for a dead one.
@@ -191,7 +223,6 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(reassert_loop()))
         tasks.append(asyncio.create_task(recheck_loop()))
         event_queue.set_event_dispatcher(event_dispatcher)
-        event_dispatcher.set_websocket_manager(websocket_manager)
         await event_queue.start_batch_processor()
         try:
             async with engine.connect() as conn:

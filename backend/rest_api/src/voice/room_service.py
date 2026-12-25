@@ -32,7 +32,8 @@ logger = structlog.get_logger()
 REQUEST_TIMEOUT_SECONDS = 3
 
 
-def _admin_token(room: str) -> str:
+def _admin_token(room: str | None = None) -> str:
+    """For one room, or without one, for listing them."""
     now = datetime.now(timezone.utc)
     return jwt.encode(
         payload={
@@ -40,7 +41,9 @@ def _admin_token(room: str) -> str:
             "nbf": int(now.timestamp()),
             "exp": int((now + timedelta(minutes=1)).timestamp()),
             # LiveKit's claim keys, see tokens.py. Scoped to the one room.
-            "video": {"room": room, "roomAdmin": True, "roomCreate": True},
+            "video": {"room": room, "roomAdmin": True, "roomCreate": True}
+            if room
+            else {"roomList": True},
         },
         key=settings.LIVEKIT_API_SECRET,
         algorithm="HS256",
@@ -95,3 +98,40 @@ async def remove_from_rooms(rooms: list[str], identity: str) -> None:
 async def close_rooms(rooms: list[str]) -> None:
     """End these rooms for everyone in them, because their channels are gone."""
     await _call_all("DeleteRoom", rooms, lambda room: {"room": room})
+
+
+async def _ask(method: str, body: dict, room: str | None = None) -> dict | None:
+    """A question rather than an order. None when LiveKit gave no answer."""
+    url = f"{settings.LIVEKIT_INTERNAL_URL}/twirp/livekit.RoomService/{method}"
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+            response = await client.post(
+                url, json=body, headers={"Authorization": f"Bearer {_admin_token(room)}"}
+            )
+        if response.status_code == 404:
+            return {}  # the room closed while we were asking
+        response.raise_for_status()
+        return response.json()
+    except (httpx.HTTPError, ValueError):
+        logger.warning("LiveKit did not answer", method=method, exc_info=True)
+        return None
+
+
+async def list_rooms() -> set[str] | None:
+    answer = await _ask("ListRooms", {})
+    return None if answer is None else {r["name"] for r in answer.get("rooms", ())}
+
+
+async def list_participants(room: str) -> dict[str, tuple[str, int]] | None:
+    """Everyone connected, each with their connection and when it started (ms)."""
+    answer = await _ask("ListParticipants", {"room": room}, room)
+    if answer is None:
+        return None
+    return {
+        p["identity"]: (
+            p["sid"],
+            int(p.get("joined_at_ms") or 0) or int(p.get("joined_at") or 0) * 1000,
+        )
+        for p in answer.get("participants", ())
+        if p.get("state") == "ACTIVE"
+    }

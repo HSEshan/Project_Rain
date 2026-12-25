@@ -1,11 +1,13 @@
 import asyncio
 import itertools
+import random
 from collections import deque
 from datetime import datetime, timezone
 from weakref import WeakValueDictionary
 
 import structlog
 from fastapi import WebSocket, status
+from libs.event.bus import FanoutBus, channel_topic, user_topic
 from libs.rate_limit import RateLimit, hit
 from libs.sessions import is_revoked, revoked_among
 from src.auth.models import CurrentUser
@@ -46,6 +48,12 @@ CONNECT_RATE = RateLimit("ws:connect", 30, 60)
 # "Try again later". Not 1008: the client answers 1008 by renewing its token
 # and reconnecting at once, while any other code gets its backoff.
 WS_1013_TRY_AGAIN_LATER = 1013
+# "Service restart": the client comes straight back, and catches up on the way
+WS_1012_SERVICE_RESTART = 1012
+# How long a connect waits for Redis to confirm its topics
+SUBSCRIBE_TIMEOUT_SECONDS = 5
+# Everyone whose socket missed events reconnects, but not in the same instant
+CATCH_UP_SPREAD_SECONDS = 5
 
 
 # Includes time waiting behind earlier frames. The consumer allows 5 s.
@@ -180,6 +188,11 @@ class WebsocketManager:
         self._stamp_counter = itertools.count(1)
         self.grpc_endpoint: str | None = None
         self.redis_manager: RedisManager | None = None
+        self.bus: FanoutBus | None = None
+        # The bus connection (`FanoutBus.epoch`) each socket has been complete
+        # since. After a loss, whoever is on an older one missed events.
+        self._epochs: dict[WebSocket, int] = {}
+        self._catching_up: asyncio.Task | None = None
         self.user_mapping: UserMapping = UserMapping()
         self.max_sockets_per_user: int = MAX_SOCKETS_PER_USER
         # Ceiling on every socket this gateway holds, whoever's; None is no
@@ -214,6 +227,41 @@ class WebsocketManager:
         """
         self.redis_manager = redis_manager
         logger.info("Redis manager set")
+
+    def set_bus(self, bus: FanoutBus):
+        self.bus = bus
+
+    def _join_topics(self, topics: list[str]) -> None:
+        """Call beside the mapping change, with no await in between: the topics
+        then always match who is here, whatever runs at the same time."""
+        if self.bus:
+            self.bus.add(*topics)
+
+    def _leave_topics(self, topics: list[str]) -> None:
+        if self.bus:
+            self.bus.discard(*topics)
+
+    async def _topics_ready(self, topics: list[str]) -> None:
+        if self.bus:
+            async with asyncio.timeout(SUBSCRIBE_TIMEOUT_SECONDS):
+                await self.bus.ready(*topics)
+
+    def catch_up(self) -> None:
+        """The bus is back, and what was sent meanwhile reached nobody here.
+        Reconnecting is the repair clients already have: `READY`, then `resume`.
+        """
+        if self._catching_up:
+            self._catching_up.cancel()
+        self._catching_up = asyncio.create_task(self._close_behind())
+
+    async def _close_behind(self) -> None:
+        behind = [s for s, epoch in self._epochs.items() if epoch != self.bus.epoch]
+        logger.warning("Events were missed, reconnecting clients", sockets=len(behind))
+        random.shuffle(behind)
+        for socket in behind:
+            if writer := self._writers.get(socket):
+                writer.close(WS_1012_SERVICE_RESTART, "Catching up")
+            await asyncio.sleep(min(CATCH_UP_SPREAD_SECONDS / len(behind), 0.05))
 
     async def add_client(
         self, current_user: CurrentUser, websocket: WebSocket, hold: bool = False
@@ -349,9 +397,16 @@ class WebsocketManager:
         # caller's `remove_client` still SREMs every channel it may have added.
         for channel_id in channel_ids:
             self.user_mapping.add_mapping(current_user.id, channel_id)
+        topics = [user_topic(current_user.id), *map(channel_topic, channel_ids)]
+        self._join_topics(topics)
         await self.redis_manager.add_grpc_endpoint_to_channels(
             channel_ids, self.grpc_endpoint
         )
+        # The caller reads the snapshot next. Whatever is sent after that read
+        # has to find this gateway subscribed, or it is lost without a trace.
+        await self._topics_ready(topics)
+        if self.bus:
+            self._epochs[websocket] = self.bus.epoch
 
         # The id only: the whole user carried the email into log retention
         logger.info(
@@ -373,6 +428,34 @@ class WebsocketManager:
         """
         async with self._lock(user_id):
             await self._refresh(user_id)
+
+    async def refresh_users(self, user_ids: list[str]) -> None:
+        """`refresh_user_channels` for many, with one Postgres query. A change in
+        a big guild names every member, and events wait behind this."""
+        user_ids = [user_id for user_id in user_ids if user_id in self.clients]
+        if len(user_ids) < 2:
+            for user_id in user_ids:
+                await self.refresh_user_channels(user_id)
+            return
+        await self.redis_manager.delete_channels_of_users(user_ids)
+        stamps = {}
+        for user_id in user_ids:
+            self._stamp(user_id)
+            stamps[user_id] = self._stamps[user_id]
+        channels = await self.redis_manager.query_channels_for_users(user_ids)
+        for user_id in user_ids:
+            try:
+                async with self._lock(user_id):
+                    # Again: a connect in progress may have saved an older list
+                    await self.redis_manager.delete_channels_of_users([user_id])
+                    if self._stamps.get(user_id) != stamps[user_id]:
+                        # Connected or refreshed since, maybe from an older read
+                        await self._refresh(user_id)
+                    elif user_id in self.clients:
+                        await self._apply_channels(user_id, channels.get(user_id, []))
+            except Exception:
+                # The others still need theirs, and the recheck covers this one
+                logger.exception("Channel refresh failed", user=user_id)
 
     async def recheck_memberships(self) -> int:
         """Re-read every connected user's channels from Postgres; returns how
@@ -445,6 +528,8 @@ class WebsocketManager:
         added_channel_ids = [c for c in channel_ids if c not in known_channel_ids]
         for channel_id in added_channel_ids:
             self.user_mapping.add_mapping(user_id, channel_id)
+        added_topics = [channel_topic(c) for c in added_channel_ids]
+        self._join_topics(added_topics)
         await self.redis_manager.add_grpc_endpoint_to_channels(
             added_channel_ids, self.grpc_endpoint
         )
@@ -455,7 +540,10 @@ class WebsocketManager:
             for channel_id in removed_channel_ids
             if self.user_mapping.remove_mapping(user_id, channel_id)
         ]
+        self._leave_topics([channel_topic(c) for c in emptied_channel_ids])
         await self._remove_empty_routes(emptied_channel_ids)
+        # Before the client hears of the change and opens the new channel
+        await self._topics_ready(added_topics)
 
         if not periodic:
             logger.info(f"Refreshed channels for {user_id}: {channel_ids}")
@@ -510,6 +598,7 @@ class WebsocketManager:
 
         for socket in sockets if websocket is None else (websocket,):
             self._sessions.pop(socket, None)
+            self._epochs.pop(socket, None)
             writer = self._writers.pop(socket, None)
             if writer:
                 writer.stop()
@@ -530,6 +619,9 @@ class WebsocketManager:
         del self.clients[client_id]
         self._stamps.pop(client_id, None)
         empty_channel_ids = self.user_mapping.remove_user_from_channels(client_id)
+        self._leave_topics(
+            [user_topic(client_id), *map(channel_topic, empty_channel_ids)]
+        )
         await self._remove_empty_routes(empty_channel_ids)
         await self.redis_manager.delete_user_grpc_endpoint(client_id)
         logger.info(f"Client {client_id} disconnected")

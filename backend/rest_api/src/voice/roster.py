@@ -100,17 +100,43 @@ class VoiceRoster:
             logger.exception("Failed to clear voice members", channel_id=channel_id)
             return []
 
-    async def members(self, channel_id: str) -> list[str]:
+    async def members(self, channel_id: str) -> list[str] | None:
+        """None when nobody can say, which is not the same as an empty room."""
         if not self._redis:
-            return []
+            return None
         try:
             raw = await self._redis.smembers(
                 RediKeys.channel_voice_members(channel_id)
             )
         except Exception:
             logger.exception("Failed to read voice members", channel_id=channel_id)
-            return []
+            return None
         return sorted(member.decode() for member in raw)
+
+    async def sessions(self) -> dict[str, dict[str, tuple[str | None, int]]] | None:
+        """Everyone in every roster, by room, each with their LiveKit connection
+        and when it started. None when Redis cannot be read."""
+        if not self._redis:
+            return None
+        found = {}
+        try:
+            async for raw_key in self._redis.scan_iter(
+                match=RediKeys.channel_voice_members("*"), count=500
+            ):
+                key = raw_key.decode()
+                pipe = self._redis.pipeline(transaction=True)
+                pipe.smembers(key)
+                pipe.hgetall(f"{key}:sessions")
+                members, connections = await pipe.execute()
+                room = key.split(":")[1]
+                found[room] = {}
+                for member in members:
+                    started, _, sid = connections.get(member, b"0:").decode().partition(":")
+                    found[room][member.decode()] = (sid or None, int(started))
+        except Exception:
+            logger.exception("Failed to read the voice rosters")
+            return None
+        return found
 
 
 voice_roster = VoiceRoster(realtime_publisher)

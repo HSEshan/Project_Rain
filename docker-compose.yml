@@ -1,6 +1,9 @@
 services:
   redis:
     image: redis:7
+    # A gateway too slow to read its events is dropped rather than buffered for.
+    # It notices, reconnects, and its clients catch up (`libs/event/bus.py`).
+    command: redis-server --client-output-buffer-limit "pubsub 16mb 4mb 30"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -36,6 +39,8 @@ services:
       # Off so the e2e suite can register dozens of accounts from one address.
       # `backend/tests/e2e/rate_limit_probe.py` sets this to true.
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
+      # How events reach the gateways; the same here and in worker
+      FANOUT: ${FANOUT:-pubsub}
     volumes:
       - ./backend/rest_api:/app
       # Uploaded images (STORAGE_BACKEND=local, the default). The edge mounts
@@ -70,6 +75,8 @@ services:
         condition: service_healthy
     env_file:
       - ./rest_api.dev.env
+    environment:
+      FANOUT: ${FANOUT:-pubsub}
     volumes:
       - ./backend/rest_api:/app
       - media_data:/data/media

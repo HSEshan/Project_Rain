@@ -1235,6 +1235,13 @@ run_probe(
     "multi socket probe",
 )
 
+print("== losing the event bus ==")
+run_probe(
+    "bus_loss_probe.py",
+    {"sender": alice, "receiver": bob, "channel_id": dm_channel_id},
+    "bus loss probe",
+)
+
 print("== guild roles ==")
 # Fresh users and a fresh guild: this section kicks, demotes and deletes.
 owner = register("gr_owner")

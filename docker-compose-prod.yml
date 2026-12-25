@@ -21,6 +21,9 @@ services:
     logging: *logging
     image: redis:7
     restart: unless-stopped
+    # A gateway too slow to read its events is dropped rather than buffered for.
+    # It notices, reconnects, and its clients catch up (`libs/event/bus.py`).
+    command: ["redis-server", "--client-output-buffer-limit", "pubsub 16mb 4mb 30"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -72,6 +75,8 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
+      # How events reach the gateways; the same in rest_api and worker
+      - FANOUT=streams
     depends_on:
       redis:
         condition: service_healthy
@@ -108,6 +113,8 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
+      # How events reach the gateways; the same in rest_api and worker
+      - FANOUT=streams
     restart: unless-stopped
     depends_on:
       redis:

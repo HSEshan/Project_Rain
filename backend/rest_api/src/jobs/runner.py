@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.auth.revocations import relist_ended_sessions
 from src.media.service import MediaService
 from src.message.purge import purge_tombstones
+from src.voice.reconcile import reconcile_rosters
 
 logger = structlog.get_logger()
 
@@ -49,6 +50,7 @@ async def sweep_orphaned_attachments(
 
 
 JOBS = (
+    Job("reconcile_call_rosters", timedelta(minutes=1), reconcile_rosters),
     Job("relist_ended_sessions", timedelta(minutes=1), relist_ended_sessions),
     Job("purge_tombstones", timedelta(hours=1), purge_tombstones),
     Job("sweep_orphaned_attachments", timedelta(hours=1), sweep_orphaned_attachments),

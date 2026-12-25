@@ -201,6 +201,11 @@ class RedisManager:
         key = RediKeys.user_channels(user_id)
         await self.redis.delete(key)
 
+    async def delete_channels_of_users(self, user_ids: Iterable[str]):
+        await self._execute_chunked(
+            ("delete", RediKeys.user_channels(user_id)) for user_id in user_ids
+        )
+
     async def query_channels_for_users(
         self, user_ids: Sequence[str]
     ) -> dict[str, List[str]]:

@@ -2,6 +2,7 @@ import logging
 import os
 from enum import Enum
 from pathlib import Path
+from typing import Literal
 
 from libs.event.shards import (
     DEFAULT_NUM_SHARDS,
@@ -56,6 +57,10 @@ class SettingsFactory(BaseSettings):
     # treated as a duplicate request rather than as theft. Two tabs waking up
     # together is the ordinary cause; see the reasoning in `rotate_session`.
     REFRESH_REUSE_GRACE_SECONDS: int = 15
+
+    # How events reach the gateways, which listen to both. Set in the compose
+    # files, the same for rest_api and worker. "streams" goes with Phase 26 E5.
+    FANOUT: Literal["streams", "pubsub"] = "pubsub"
 
     # Realtime publishing. This must equal the gateway's and the lease
     # manager's, or events land on shards nobody leases and are discarded in

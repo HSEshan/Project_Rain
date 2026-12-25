@@ -109,7 +109,7 @@ class EventDispatcher:
     async def send_events_to_clients(self, events: List[Event]):
 
         total = failed = 0
-        refreshed = set()
+        refreshed = False
         for index, event in enumerate(events):
             # Let ready writers drain even when a single batch exceeds the FIFO.
             if index and index % (MAX_PENDING_FRAMES // 2) == 0:
@@ -120,16 +120,9 @@ class EventDispatcher:
                     event.target_id, metadata.get("session_id")
                 )
                 continue
-            if metadata.get(CHANNELS_CHANGED_FLAG):
-                user_id = event.target_id
-                if user_id not in refreshed:
-                    try:
-                        await self.websocket_manager.refresh_user_channels(user_id)
-                    except Exception:
-                        # The periodic membership recheck reconciles missed changes.
-                        logger.exception("Channel refresh failed", user_id=user_id)
-                    else:
-                        refreshed.add(user_id)
+            if metadata.get(CHANNELS_CHANGED_FLAG) and not refreshed:
+                refreshed = True
+                await self._refresh_memberships(events)
             user_ids = self._resolve_recipients(event)
             if not user_ids:
                 logger.debug("No recipients on this gateway", event_id=event.event_id)
@@ -165,6 +158,21 @@ class EventDispatcher:
             logger.warning(f"{failed} / {total} sends failed")
         logger.debug("Delivered", queued=total - failed, failed=failed, total=total)
         return failed == 0
+
+    async def _refresh_memberships(self, events: List[Event]) -> None:
+        """For everyone the batch names, at the first change in it. All of them
+        were committed before any of these events was sent, so one read does."""
+        user_ids = {
+            event.target_id: None
+            for event in events
+            if (event.metadata or {}).get(CHANNELS_CHANGED_FLAG)
+        }
+        if user_ids:
+            try:
+                await self.websocket_manager.refresh_users(list(user_ids))
+            except Exception:
+                # The periodic membership recheck reconciles missed changes.
+                logger.exception("Channel refresh failed", users=len(user_ids))
 
     def _resolve_recipients(self, event: Event) -> List[str]:
         """User-addressed events name their recipient directly; channel-addressed
