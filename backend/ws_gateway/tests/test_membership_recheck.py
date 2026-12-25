@@ -1,11 +1,10 @@
 """The periodic membership recheck (authz review 2026-12-09, L1).
 
 A gateway learns that someone lost a channel only from a `channels_changed`
-event, and that event is best effort. If it is lost, a kicked or banned user
+event, which can be lost. Then a kicked or banned user
 kept receiving the channel's events until their token expired. `recheck_loop`
-now re-reads every connected user's channels from Postgres once a minute, in
-its own task, so a lost event costs at most about a minute and a slow recheck
-can never hold up the route writes in `reassert_loop`.
+re-reads every connected user's channels from Postgres once a minute, so a lost
+event costs at most about a minute.
 
     cd backend/ws_gateway && python -m unittest discover -s tests
 """
@@ -22,7 +21,6 @@ from src.core import setup  # noqa: E402
 from src.websocket import manager as manager_module  # noqa: E402
 from test_routing_race import (  # noqa: E402
     CHANNELS,
-    ENDPOINT,
     USER,
     FakeRedis,
     FakeSocket,
@@ -49,9 +47,9 @@ class DbFakeRedis(FakeRedis):
         self.hold_query: asyncio.Event | None = None
         self.query_started = asyncio.Event()
 
-    async def delete_user_channels(self, user_id):
+    async def delete_user_channels(self, *user_ids):
         self.cache_deletes += 1
-        await super().delete_user_channels(user_id)
+        await super().delete_user_channels(*user_ids)
 
     async def query_channels_for_users(self, user_ids):
         self.queries.append(list(user_ids))
@@ -76,17 +74,14 @@ class Recheck(unittest.IsolatedAsyncioTestCase):
         await manager.add_client(user(), FakeSocket())
 
         # Kicked from a guild's three channels; the event never arrived
-        kept, lost = CHANNELS[:5], CHANNELS[5:]
+        kept = CHANNELS[:5]
         redis.db[USER] = list(kept)
 
         rechecked = await manager.recheck_memberships()
 
         self.assertEqual(rechecked, 1)
         self.assertEqual(set(manager.user_mapping.get_user_channel_ids(USER)), set(kept))
-        for channel in lost:
-            self.assertNotIn(ENDPOINT, redis.channel_endpoints.get(channel, set()))
-        for channel in kept:
-            self.assertIn(ENDPOINT, redis.channel_endpoints[channel])
+        self.assertEqual(manager.bus.topics, {f"u:{USER}", *(f"ch:{c}" for c in kept)})
 
     async def test_a_recheck_also_picks_up_a_lost_join(self):
         redis = DbFakeRedis(CHANNELS[:4])
@@ -96,7 +91,7 @@ class Recheck(unittest.IsolatedAsyncioTestCase):
 
         await manager.recheck_memberships()
 
-        self.assertEqual(routing_problems(manager, redis, manager.clients[USER]), [])
+        self.assertEqual(routing_problems(manager, manager.clients[USER]), [])
 
     async def test_one_query_per_chunk_and_the_cache_is_left_alone(self):
         redis = DbFakeRedis(CHANNELS[:2])
@@ -120,7 +115,7 @@ class Recheck(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(await manager.recheck_memberships(), 0)
         self.assertEqual(redis.queries, [])
-        self.assertEqual(redis.channel_endpoints, {})
+        self.assertEqual(manager.bus.topics, set())
 
     async def test_a_refresh_after_the_query_wins_over_the_older_read(self):
         """The query runs with no lock held. A `channels_changed` refresh that
@@ -139,7 +134,7 @@ class Recheck(unittest.IsolatedAsyncioTestCase):
         redis.hold_query.set()
 
         self.assertEqual(await recheck, 0)
-        self.assertEqual(routing_problems(manager, redis, manager.clients[USER]), [])
+        self.assertEqual(routing_problems(manager, manager.clients[USER]), [])
 
     async def test_one_users_error_does_not_end_the_pass(self):
         redis = DbFakeRedis(CHANNELS)
@@ -162,7 +157,7 @@ class Recheck(unittest.IsolatedAsyncioTestCase):
             set(manager.user_mapping.get_user_channel_ids("user-2")), set(CHANNELS[:2])
         )
 
-    async def test_a_recheck_during_a_reload_and_a_reassert_keeps_every_route(self):
+    async def test_a_recheck_during_a_reload_keeps_every_route(self):
         redis = DbFakeRedis(CHANNELS)
         manager = make_manager(redis)
         old, new = FakeSocket(), FakeSocket()
@@ -172,12 +167,11 @@ class Recheck(unittest.IsolatedAsyncioTestCase):
             asyncio.gather(
                 reload(manager, old, new),
                 manager.recheck_memberships(),
-                manager.reassert_routes(),
             ),
             timeout=2,
         )
 
-        self.assertEqual(routing_problems(manager, redis, {new}), [])
+        self.assertEqual(routing_problems(manager, {new}), [])
 
 
 async def wait_for(condition, timeout=2.0):
@@ -192,7 +186,6 @@ class LoopFake:
     def __init__(self, failures=0, block=False):
         self.clients = {}
         self.rechecks = 0
-        self.reasserts = 0
         self.failures = failures
         self.release = asyncio.Event()
         if not block:
@@ -209,9 +202,6 @@ class LoopFake:
         await self.release.wait()
         return 0
 
-    async def reassert_routes(self):
-        self.reasserts += 1
-
 
 class Loop(unittest.IsolatedAsyncioTestCase):
     async def test_a_failed_recheck_does_not_end_the_loop(self):
@@ -221,17 +211,6 @@ class Loop(unittest.IsolatedAsyncioTestCase):
             await wait_for(lambda: fake.rechecks >= 5)
             self.assertFalse(task.done())
             await setup.stop_tasks(task)
-
-    async def test_a_stuck_recheck_does_not_hold_up_route_writes(self):
-        """Review of 2026-12-11, Medium: inside the reassert loop a slow
-        recheck let `user:{id}:grpc_endpoint` (90 s TTL) expire."""
-        fake = LoopFake(block=True)
-        with mock.patch.object(setup, "websocket_manager", fake):
-            recheck = asyncio.create_task(setup.recheck_loop(interval=0.005))
-            reassert = asyncio.create_task(setup.reassert_loop(interval=0.005))
-            await wait_for(lambda: fake.rechecks == 1 and fake.reasserts >= 5)
-            await setup.stop_tasks(recheck, reassert)
-        self.assertEqual(fake.rechecks, 1, "the first recheck never finished")
 
     def test_the_recheck_bounds_exposure_to_about_a_minute(self):
         self.assertLessEqual(setup.MEMBERSHIP_RECHECK_INTERVAL_SECONDS, 60)

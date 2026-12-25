@@ -56,10 +56,8 @@ class GuildService(BaseService):
             guild_id = str(new_guild.id)
             # Creating a guild also makes the creator a member of `general-text`
             # and `general-voice`. Their socket connected before those channels
-            # existed, so the gateway has no mapping for them and nothing is
-            # registered against `channel:{id}:grpc_endpoints` — a message sent to
-            # the new channel would be persisted and then dropped on the way back
-            # out. This is the same seam guild *join* has always used.
+            # existed, so the gateway is not subscribed to them for this user:
+            # a message sent to the new channel would be stored and never arrive. This is the same seam guild *join* has always used.
             await outbox.add(
                 self.db,
                 events.channels_changed(

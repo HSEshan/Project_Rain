@@ -5,14 +5,12 @@ write time, because each service reads its own env file and can only see its own
 half of the invariant. Every one of these has either bitten this project or is
 one hand edit away from doing so:
 
-- the shard count, where a mismatch silently drops events onto a stream nobody
-  leases (see `backend/libs/libs/event/shards.py`)
 - `CORS_ALLOWED_ORIGINS`, where a ws_gateway that does not list the app's own
   origin refuses every browser's websocket
 - `SECRET_KEY`, where rest_api signs the JWT and ws_gateway verifies it
 - the Postgres credentials, which three files repeat
 - the LiveKit key pair, where rest_api mints tokens the SFU has to accept
-- the Redis coordinates, which all four backend services must share
+- the Redis coordinates, which both backend services must share
 
 Stdlib only and no imports from the repo, so it runs on the VPS with nothing
 installed:
@@ -28,18 +26,6 @@ printed: the output is safe to paste into an issue.
 import os
 import re
 import sys
-
-# Canonical name first. Kept in step with libs/libs/event/shards.py by hand,
-# because this script deliberately imports nothing from the backend.
-SHARD_COUNT_ENV = "NUM_SHARDS"
-LEGACY_SHARD_COUNT_ENV = "NUM_STREAMS"
-SHARD_COUNT_ENV_NAMES = (SHARD_COUNT_ENV, LEGACY_SHARD_COUNT_ENV)
-DEFAULT_NUM_SHARDS = 16
-
-# Services that need the shard count. event_consumer is not one of them: it
-# discovers its shards from the leases hash.
-SHARD_SERVICES = ("rest_api", "ws_gateway", "lease_manager")
-REDIS_SERVICES = ("rest_api", "ws_gateway", "event_consumer", "lease_manager")
 
 FAILURES = []
 WARNINGS = []
@@ -72,57 +58,6 @@ def warn(message):
 
 def ok(message):
     print(f"  PASS  {message}")
-
-
-def shard_count(env):
-    """(value, env var it came from) for one service, or (None, None)."""
-    for name in SHARD_COUNT_ENV_NAMES:
-        raw = env.get(name)
-        if raw:
-            return raw, name
-    return None, None
-
-
-def check_shards(envs):
-    print("\nShard count")
-    found = {}
-    for service in SHARD_SERVICES:
-        env = envs.get(service)
-        if env is None:
-            continue
-        raw, source = shard_count(env)
-        if raw is None:
-            if service == "rest_api":
-                fail(
-                    f"{service} sets neither {SHARD_COUNT_ENV} nor "
-                    f"{LEGACY_SHARD_COUNT_ENV}, so it falls back to "
-                    f"{DEFAULT_NUM_SHARDS} and publishes onto shards nobody leases"
-                )
-            else:
-                fail(f"{service} sets no {SHARD_COUNT_ENV}")
-            continue
-        try:
-            found[service] = int(raw)
-        except ValueError:
-            fail(f"{service} {source} is not an integer")
-            continue
-        if source == LEGACY_SHARD_COUNT_ENV:
-            warn(
-                f"{service} still uses {LEGACY_SHARD_COUNT_ENV}; it is accepted "
-                f"but deprecated, rename it to {SHARD_COUNT_ENV}"
-            )
-
-    if len(set(found.values())) > 1:
-        fail(f"services disagree on the shard count: {found}")
-    elif len(found) == len(SHARD_SERVICES):
-        ok(f"all of {', '.join(SHARD_SERVICES)} agree on {SHARD_COUNT_ENV}")
-
-    consumer = envs.get("event_consumer")
-    if consumer is not None and shard_count(consumer)[0] is not None:
-        warn(
-            "event_consumer carries a shard count that nothing reads; it leases "
-            "its shards. Remove the line so it cannot look authoritative"
-        )
 
 
 def check_same(envs, services, keys, label):
@@ -213,7 +148,7 @@ def main(argv):
     print(f"Checking *{suffix} in {os.getcwd()}")
 
     envs = {}
-    for service in ("rest_api", "ws_gateway", "event_consumer", "lease_manager", "postgres"):
+    for service in ("rest_api", "ws_gateway", "postgres"):
         path = service + suffix
         env = read_env(path)
         if env is None:
@@ -221,7 +156,6 @@ def main(argv):
         else:
             envs[service] = env
 
-    check_shards(envs)
     check_same(envs, ("rest_api", "ws_gateway"), ("SECRET_KEY", "ALGORITHM"), "JWT")
     check_same(
         envs, ("rest_api", "ws_gateway"), ("CORS_ALLOWED_ORIGINS",), "Browser origins"
@@ -234,7 +168,7 @@ def main(argv):
     )
     check_same(
         envs,
-        REDIS_SERVICES,
+        ("rest_api", "ws_gateway"),
         ("REDIS_HOST", "REDIS_PORT", "REDIS_DB"),
         "Redis",
     )

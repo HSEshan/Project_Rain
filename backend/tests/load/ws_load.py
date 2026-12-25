@@ -4,7 +4,7 @@ Each simulated user holds one socket, as a signed-in tab does, and sends a chat
 message into its room every `--interval` seconds (jittered). Every message
 carries its send time, so each delivery to every member of the room, the
 sender's own echo included, is one latency sample for the whole path:
-gateway ingest, batch, Postgres, Redis stream, consumer, gRPC, gateway fan-out.
+gateway ingest, batch, Postgres, outbox, relay, Redis, gateway fan-out.
 
     python ws_load.py --tokens tokens.json --url wss://host/ws --users 500 \\
         --ramp 25 --hold 120 --interval 30 --out result.json

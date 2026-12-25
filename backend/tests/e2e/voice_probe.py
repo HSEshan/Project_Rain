@@ -465,14 +465,6 @@ async def main() -> int:
         room_service("DeleteRoom", {"room": room}, room)
         drain_task.cancel()
 
-    # Note: the consumer's "do not cache an empty endpoint set" rule is not
-    # asserted here. Reproducing it end to end needs the gateway to have
-    # finished tearing a channel down at the exact moment an event is
-    # published, which this probe cannot force — an attempt at it passed
-    # against the broken code, which is worse than no test. It is covered
-    # deterministically instead in
-    # backend/event_consumer/tests/test_grpc_endpoint_cache.py.
-
     # authz: a text channel is not a voice channel, and a non-member gets
     # nothing at all
     status, body = call(

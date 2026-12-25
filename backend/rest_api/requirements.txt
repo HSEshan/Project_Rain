@@ -1,5 +1,5 @@
 # Shared pins live in backend/libs/setup.py and are installed before this file
-# (pydantic, pydantic-settings, structlog, grpc, orjson; SQLAlchemy, asyncpg,
+# (pydantic, pydantic-settings, structlog, orjson; SQLAlchemy, asyncpg,
 # greenlet and alembic via the `db` extra). Do not re-pin them here — two pins
 # for one package is how the services drifted apart in the first place.
 annotated-doc==0.0.5

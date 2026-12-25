@@ -23,7 +23,7 @@ from signed_in import open_as  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.event.event_dispatcher import EventDispatcher  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 from test_socket_lifecycle import USER, no_snapshot  # noqa: E402
 from test_token_expiry import RecordingSocket  # noqa: E402
 
@@ -87,7 +87,7 @@ class SessionRevocation(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.routes = FakeRedis(CHANNELS)
         self.routes.redis = self.list = RevocationList()
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
         websocket_manager.set_redis_manager(self.routes)
         self.dispatcher = EventDispatcher()
         self.dispatcher.set_websocket_manager(websocket_manager)

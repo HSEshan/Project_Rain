@@ -23,7 +23,7 @@ from src.api import router  # noqa: E402
 from src.database import bounded  # noqa: E402
 from src.websocket import snapshot  # noqa: E402
 from src.websocket.manager import MAX_PENDING_FRAMES, websocket_manager  # noqa: E402
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 from signed_in import open_as  # noqa: E402
 from test_socket_lifecycle import USER, ScriptedSocket, token  # noqa: E402
 
@@ -54,7 +54,7 @@ class ReadyComesFirst(unittest.IsolatedAsyncioTestCase):
         patcher = mock.patch.object(router, "ready_frame", slow_snapshot)
         patcher.start()
         self.addCleanup(patcher.stop)
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
         websocket_manager.set_redis_manager(FakeRedis(CHANNELS))
         self.socket = TextSocket()
         self.task = asyncio.create_task(open_as(self.socket, token()))

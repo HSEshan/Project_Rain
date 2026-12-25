@@ -113,20 +113,11 @@ class SocketDelivery(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e["text"] for e in self.fast.sent], texts)
 
     async def test_overflow_rejects_and_closes_only_the_stalled_tab(self):
-        from libs.event.codec import EventCodec
-        from src.grpc import grpc_server
-
         deliver = self.dispatcher.send_events_to_clients
-        with (
-            mock.patch("src.websocket.manager.MAX_PENDING_FRAMES", 2),
-            mock.patch.object(grpc_server, "event_dispatcher", self.dispatcher),
-        ):
+        with mock.patch("src.websocket.manager.MAX_PENDING_FRAMES", 2):
             async with asyncio.timeout(1):
                 await deliver([message("1"), message("2")])
-                ack = await grpc_server.EventService().SendEvent(
-                    EventCodec.to_grpc(message("3")), None
-                )
-                self.assertFalse(ack.success)
+                self.assertFalse(await deliver([message("3")]))
                 await self.slow._closed.wait()
         self.assertEqual(self.slow.closed_with, 1013)
         self.assertEqual([e["text"] for e in self.fast.sent], ["1", "2", "3"])
@@ -161,15 +152,21 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
             logger.exception.call_args.kwargs["event_id"], bad.event_id
         )
 
-    async def test_bad_metadata_does_not_abort_grpc_batch(self):
-        from libs.event.codec import EventCodec
-        from libs.event.event_pb2 import EventBatch
-        from src.grpc import grpc_server
+    async def test_a_malformed_event_costs_only_itself(self):
+        from src.core import setup
 
-        events = [EventCodec.to_grpc(message(t)) for t in ("first", "bad", "last")]
-        events[1].metadata = "{"
-        with mock.patch.object(grpc_server, "event_dispatcher", self.dispatcher):
-            await grpc_server.EventService().SendEvents(EventBatch(events=events), None)
+        bus = mock.Mock(messages=asyncio.Queue())
+        for data in (message("first").model_dump_json(), "{", message("last").model_dump_json()):
+            bus.messages.put_nowait(data)
+        with (
+            mock.patch.object(setup, "event_dispatcher", self.dispatcher),
+            mock.patch.object(setup, "logger"),
+        ):
+            delivering = asyncio.create_task(setup.delivery_loop(bus))
+            async with asyncio.timeout(1):
+                while len(self.tabs[0].sent) < 2:
+                    await asyncio.sleep(0)
+            await setup.stop_tasks(delivering)
         self.assertEqual([e["text"] for e in self.tabs[0].sent], ["first", "last"])
 
     def change(self, user):

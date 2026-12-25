@@ -75,8 +75,6 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
-      # How events reach the gateways; the same in rest_api and worker
-      - FANOUT=pubsub
     depends_on:
       redis:
         condition: service_healthy
@@ -113,8 +111,6 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
-      # How events reach the gateways; the same in rest_api and worker
-      - FANOUT=pubsub
     restart: unless-stopped
     depends_on:
       redis:
@@ -164,42 +160,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  event_consumer:
-    mem_limit: 128m
-    logging: *logging
-    build:
-      context: ./backend
-      dockerfile: event_consumer/Dockerfile.prod
-    env_file:
-      - ./event_consumer.env
-    environment:
-      - ENVIRONMENT=production
-      - LOG_LEVEL=INFO
-      - LOG_FORMAT=json
-    restart: unless-stopped
-    depends_on:
-      redis:
-        condition: service_healthy
-
-  lease_manager:
-    mem_limit: 128m
-    logging: *logging
-    build:
-      context: ./backend
-      dockerfile: lease_manager/Dockerfile.prod
-    # Its Config reads REDIS_* and NUM_STREAMS with no defaults and raises on
-    # a missing one, so this file is required, not optional.
-    env_file:
-      - ./lease_manager.env
-    environment:
-      - ENVIRONMENT=production
-      - LOG_LEVEL=INFO
-      - LOG_FORMAT=json
-    restart: unless-stopped
-    depends_on:
-      redis:
-        condition: service_healthy
 
   # Voice SFU. Signalling is proxied by Caddy at /livekit; media is WebRTC over
   # UDP straight to 7882, which must be open on the host firewall AND on the

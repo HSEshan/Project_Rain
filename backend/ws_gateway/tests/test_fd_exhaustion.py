@@ -38,7 +38,7 @@ from src.websocket.manager import (  # noqa: E402
     WS_1013_TRY_AGAIN_LATER,
     websocket_manager,
 )
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 from test_socket_lifecycle import (  # noqa: E402
     USER,
     FailingRedis,
@@ -218,7 +218,7 @@ class GatewayCeiling(unittest.IsolatedAsyncioTestCase):
         # Per-user locks bind to the loop of the first contended acquire, and
         # every test here has its own loop.
         websocket_manager._locks.clear()
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
         websocket_manager.set_redis_manager(self.redis)
 
     async def asyncTearDown(self):

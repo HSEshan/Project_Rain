@@ -18,11 +18,8 @@ voice channel is the same membership that lets you call a friend.
 Browser
   HTTP  /api/*          -> Caddy -> rest_api:8000   -> Postgres
   WS    /ws (cookie)    -> Caddy -> ws_gateway:8000 -> Postgres (message persist)
-                                                    -> Redis stream_shard:{n}
-event_consumer   reads the shards it holds a lease on
-                 -> gRPC SendEvents -> ws_gateway:6000
-                 -> websocket frames to that instance's clients
-lease_manager    heartbeats + lease assignment (shard -> consumer)
+worker           sends each saved event -> Redis publish/subscribe
+                 -> every ws_gateway holding a recipient -> websocket frames
 
   WS    /livekit         -> Caddy -> livekit:7880   (voice signalling)
   UDP   :7882            -> livekit                 (voice media, direct)
@@ -34,16 +31,14 @@ to the SFU, and only presence ("X joined voice") travels the event pipeline.
 | Service | Role |
 |---------|------|
 | `backend/rest_api` | FastAPI CRUD: auth, users, guilds, channels, friends, message history. Owns the database schema. |
-| `backend/ws_gateway` | Websocket ingress, message persistence, publishes to Redis streams, gRPC server for inbound delivery. |
-| `backend/event_consumer` | Reads leased stream shards, fans events out to the gateway holding each recipient. |
-| `backend/lease_manager` | Assigns stream shards to live consumers. |
-| `backend/libs` | Shared package: event schema/proto/codec, the Redis key helpers, structlog setup, and the SQLAlchemy models (`libs.db`). |
+| `backend/ws_gateway` | Websocket ingress, message persistence, and delivery: subscribes in Redis to its own users and channels. |
+| `worker` | `rest_api` code in its own container. Sends the events other services save with their changes (a transactional outbox) and runs the housekeeping. |
+| `backend/libs` | Shared package: event schema and bus, the Redis key helpers, structlog setup, and the SQLAlchemy models (`libs.db`). |
 | `livekit` | Self-hosted SFU carrying voice channel audio. |
 | `frontend` | React 19 + Vite 7 + TypeScript + Zustand + Tailwind. |
 
 `rest_api` and `ws_gateway` import their ORM models from `libs.db` - one
-definition, one engine configuration. `event_consumer` and `lease_manager`
-install `libs` without the `db` extra and never touch Postgres.
+definition, one engine configuration.
 
 ## Running it
 
@@ -73,9 +68,8 @@ production edge and will not work with `docker-compose.yml`.
 docker compose up --build
 ```
 
-The app is on <http://localhost:8080>. Nine containers should come up:
-postgres, redis, rest_api, ws_gateway, event_consumer, lease_manager, livekit,
-frontend, edge.
+The app is on <http://localhost:8080>. Eight containers should come up:
+postgres, redis, rest_api, worker, ws_gateway, livekit, frontend, edge.
 
 ## Voice
 
@@ -143,11 +137,10 @@ docker compose run --rm --no-deps rest_api python -m pytest tests -q
 Unit tests for `rest_api`. These do not need a database.
 
 ```bash
-docker compose run --rm --no-deps event_consumer python -m unittest discover -s tests
+docker compose run --rm --no-deps -w /app ws_gateway python -m unittest discover -s tests
 ```
 
-Unit tests for the consumer's gRPC endpoint cache. Stdlib `unittest`, so that
-image needs no test dependency.
+Unit tests for the gateway. Stdlib `unittest`, with fakes for Redis and Postgres.
 
 ```bash
 python -m unittest discover -s backend/tests/unit
@@ -160,7 +153,7 @@ nothing installed at all.
 python -m unittest discover -s backend/libs/tests
 ```
 
-Shard count resolution and the startup agreement check. Needs `libs` importable
+The event bus, addressing, rate limits and sessions. Needs `libs` importable
 (`pip install ./backend/libs`), or run it in a service image.
 
 CI runs all of the above plus the frontend lint and build on every push and pull
@@ -181,17 +174,12 @@ halves of. `check_config.py` compares them:
 python check_config.py
 ```
 
-It checks the shard count (`NUM_SHARDS` in rest_api, ws_gateway and
-lease_manager), the JWT `SECRET_KEY` that rest_api signs with and ws_gateway
+It checks the JWT `SECRET_KEY` that rest_api signs with and ws_gateway
 verifies, the Postgres credentials, the LiveKit API key pair and webhook key,
 and the Redis coordinates. Values are compared, never printed, so the output is
 safe to paste into an issue. It picks `*.env` when they exist and `*.dev.env`
 otherwise; `--dev` and `--prod` force the choice. Stdlib only, so it runs on the
 VPS with nothing installed.
-
-`NUM_STREAMS` is the old name for `NUM_SHARDS`. Both still work and the new one
-wins, so an env file written before the rename keeps running; the alias will be
-dropped in a later release.
 
 ### Sessions
 

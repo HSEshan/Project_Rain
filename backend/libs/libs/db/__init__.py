@@ -5,9 +5,7 @@ this package they each carried their own copy of `Channel`, `User` and
 `Message`, which drifted (one used `datetime.now(timezone.utc)` evaluated at
 import time as a column default). There is now one definition.
 
-Importing `libs.db` requires the `db` extra (`pip install libs[db]`);
-`event_consumer` and `lease_manager` must not use it — they have no Postgres
-dependency by design.
+Importing `libs.db` requires the `db` extra (`pip install libs[db]`).
 """
 
 from libs.db.base import (

@@ -1,9 +1,6 @@
 # Mirrors setup.py `install_requires`. Services install the package itself
 # (`pip install ./libs`, or `./libs[db]` for the two that use Postgres), so
 # this file is only for working on libs standalone.
-protobuf==6.33.5
-grpcio==1.74.0
-grpcio-tools==1.74.0
 pydantic==2.11.7
 pydantic-settings==2.9.1
 pydantic_core==2.33.2

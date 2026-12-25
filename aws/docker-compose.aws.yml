@@ -50,12 +50,6 @@ services:
   ws_gateway:
     logging: *cloudwatch
 
-  event_consumer:
-    logging: *cloudwatch
-
-  lease_manager:
-    logging: *cloudwatch
-
   livekit:
     logging: *cloudwatch
 

@@ -39,8 +39,6 @@ services:
       # Off so the e2e suite can register dozens of accounts from one address.
       # `backend/tests/e2e/rate_limit_probe.py` sets this to true.
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
-      # How events reach the gateways; the same here and in worker
-      FANOUT: ${FANOUT:-pubsub}
     volumes:
       - ./backend/rest_api:/app
       # Uploaded images (STORAGE_BACKEND=local, the default). The edge mounts
@@ -75,8 +73,6 @@ services:
         condition: service_healthy
     env_file:
       - ./rest_api.dev.env
-    environment:
-      FANOUT: ${FANOUT:-pubsub}
     volumes:
       - ./backend/rest_api:/app
       - media_data:/data/media
@@ -111,32 +107,8 @@ services:
       timeout: 5s
       retries: 5
 
-  event_consumer:
-    build:
-      context: ./backend
-      dockerfile: event_consumer/Dockerfile
-    depends_on:
-      redis:
-        condition: service_healthy
-    env_file:
-      - ./event_consumer.dev.env
-    volumes:
-      - ./backend/event_consumer:/app
-
-  lease_manager:
-    build:
-      context: ./backend
-      dockerfile: lease_manager/Dockerfile
-    depends_on:
-      redis:
-        condition: service_healthy
-    env_file:
-      - ./lease_manager.dev.env
-    volumes:
-      - ./backend/lease_manager:/app
-
   # Voice SFU. Media is UDP straight from the browser to 7882 on the host — it
-  # does not go through Caddy, and it never touches the Redis/gRPC chat path.
+  # does not go through Caddy, and it never touches the chat path.
   # Only the signalling websocket (7880) is proxied, at /livekit.
   livekit:
     # Keep in step with `livekit-client` in frontend/package.json: a client

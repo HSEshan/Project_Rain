@@ -3,9 +3,7 @@ import contextlib
 
 import structlog
 from libs.event.bus import BusPublisher
-from libs.event.publisher import EventPublisher
 from libs.event.schema import Event
-from libs.event.shards import register_shard_count
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
 from src.core.config import settings
@@ -29,9 +27,8 @@ class RealtimePublisher:
     """How rest_api tells connected clients that something changed.
 
     REST owns the database; the websocket gateway owns sockets. Rather than
-    calling a specific gateway (there may be several), rest_api writes onto the
-    same Redis streams the gateway writes to, and event_consumer routes each
-    event to whichever gateway holds the recipient.
+    calling a specific gateway (there may be several), events are published to
+    the recipient's topic in Redis, which every gateway that holds them reads.
 
     Changes to the database do not come through here but through the outbox
     (`libs.db.outbox`), which the relay sends with this connection. `publish` is
@@ -42,7 +39,7 @@ class RealtimePublisher:
 
     def __init__(self):
         self.redis: Redis | None = None
-        self.publisher: EventPublisher | None = None
+        self.publisher: BusPublisher | None = None
         self._reconnect_task: asyncio.Task | None = None
 
     @property
@@ -83,16 +80,8 @@ class RealtimePublisher:
             return False
 
         self.redis = redis
-        # The one switch between the two ways to the gateways, which listen to
-        # both. rest_api and worker have to agree on it.
-        self.publisher = (
-            BusPublisher(redis)
-            if settings.FANOUT == "pubsub"
-            else EventPublisher(redis, settings.NUM_SHARDS)
-        )
+        self.publisher = BusPublisher(redis)
         logger.info("Realtime publisher connected to Redis")
-        # Diagnostics only, and it swallows its own Redis errors
-        await register_shard_count(redis, "rest_api", settings.NUM_SHARDS)
         return True
 
     async def _reconnect_until_up(self):

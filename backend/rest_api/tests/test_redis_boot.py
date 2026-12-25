@@ -42,14 +42,6 @@ def flaky(monkeypatch):
     monkeypatch.setattr(publisher_module, "Redis", FlakyRedis)
     monkeypatch.setattr(publisher_module, "RECONNECT_INITIAL_DELAY_SECONDS", 0.01)
     monkeypatch.setattr(publisher_module, "RECONNECT_MAX_DELAY_SECONDS", 0.02)
-    shard_counts = []
-
-    async def record_shard_count(redis, service, count):
-        shard_counts.append(service)
-        return {}
-
-    monkeypatch.setattr(publisher_module, "register_shard_count", record_shard_count)
-    return shard_counts
 
 
 async def until(condition, timeout=2.0):
@@ -67,7 +59,6 @@ def test_up_at_boot_connects_without_a_retry_task(flaky):
         await publisher.start()
         assert publisher.available
         assert publisher._reconnect_task is None
-        assert flaky == ["rest_api"]
         await publisher.disconnect()
 
     run(scenario())
@@ -87,7 +78,6 @@ def test_down_at_boot_comes_up_in_the_background(flaky):
         assert publisher.redis is not None
         # Every client that failed its ping was closed, not leaked
         assert FlakyRedis.closed == 3
-        assert flaky == ["rest_api"]
         await publisher.disconnect()
 
     run(scenario())
@@ -147,10 +137,6 @@ def test_the_client_is_built_with_timeouts(monkeypatch):
 
     monkeypatch.setattr(publisher_module, "Redis", RecordingRedis)
 
-    async def no_shard_check(*_args, **_kwargs):
-        return {}
-
-    monkeypatch.setattr(publisher_module, "register_shard_count", no_shard_check)
     RecordingRedis.down_for = 0
     publisher = RealtimePublisher()
     assert run(publisher.connect()) is True

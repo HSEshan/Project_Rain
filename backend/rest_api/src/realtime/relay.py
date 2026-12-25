@@ -5,9 +5,9 @@ standby that finds the lock taken. Two sending at once (`SKIP LOCKED`) could put
 a later edit out before an earlier one, and one is far faster than the traffic.
 
 A batch is sent and then deleted in one transaction. Redis being down fails the
-batch, so the rows stay and go out when it is back. That is this end only: after
-a long outage the gateways' routes in Redis have expired, and events sent before
-they are written again (30 s) reach nobody, until Phase 26 E replaces routes.
+batch, so the rows stay and go out when it is back. That is this end only: a
+gateway that is not subscribed again by then misses them, knows it does, and has
+its clients catch up (`libs.event.bus`).
 """
 
 import asyncio

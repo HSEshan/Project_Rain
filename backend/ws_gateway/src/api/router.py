@@ -31,8 +31,7 @@ async def websocket_endpoint(websocket: WebSocket):
     # `add_client` after the socket was accepted and registered, a Redis error)
     # this socket is unregistered. Before, only `WebSocketDisconnect` reached
     # `remove_client`: a single binary frame raised `KeyError` out of
-    # `receive_text()` and left a dead socket in `clients` whose routes
-    # `reassert_routes` kept alive for good. `remove_client` is a no-op for a
+    # `receive_text()` and left a dead socket in `clients` for good. `remove_client` is a no-op for a
     # socket that was never registered (the socket cap below).
     try:
         if not await websocket_manager.add_client(

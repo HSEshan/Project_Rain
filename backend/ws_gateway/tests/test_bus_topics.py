@@ -15,23 +15,6 @@ from test_delivery_encoding import RecordingSocket  # noqa: E402
 from test_routing_race import FakeRedis, make_manager  # noqa: E402
 
 
-class FakeBus:
-    def __init__(self):
-        self.epoch = 0
-        self.topics = set()
-        self.answering = asyncio.Event()
-        self.answering.set()
-
-    def add(self, *topics):
-        self.topics.update(topics)
-
-    def discard(self, *topics):
-        self.topics.difference_update(topics)
-
-    async def ready(self, *topics):
-        await self.answering.wait()
-
-
 class ManyUsers(FakeRedis):
     """Channels per user, and a count of the reads."""
 
@@ -51,9 +34,6 @@ class ManyUsers(FakeRedis):
         await self._hop()
         return found
 
-    async def delete_channels_of_users(self, user_ids):
-        await self._hop()
-
 
 def user(name):
     return CurrentUser(
@@ -65,8 +45,7 @@ class Topics(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.redis = ManyUsers({"ann": ["c1", "c2"], "bob": ["c1"]})
         self.manager = make_manager(self.redis)
-        self.bus = FakeBus()
-        self.manager.set_bus(self.bus)
+        self.bus = self.manager.bus
 
     async def connect(self, name):
         socket = RecordingSocket()
@@ -145,12 +124,12 @@ class Topics(unittest.IsolatedAsyncioTestCase):
             cached["ann"] = ["old"]
             return await query(user_ids)
 
-        async def delete(user_ids):
+        async def delete(*user_ids):
             for user_id in user_ids:
                 cached.pop(user_id, None)
 
         self.redis.query_channels_for_users = saved_meanwhile
-        self.redis.delete_channels_of_users = delete
+        self.redis.delete_user_channels = delete
         await self.manager.refresh_users(["ann", "bob"])
         self.assertEqual(cached, {})
 

@@ -34,12 +34,7 @@ class RedisTimeoutTests(unittest.TestCase):
     def test_the_client_is_built_with_timeouts(self):
         RecordingRedis.built = []
 
-        async def no_shard_check(*_args, **_kwargs):
-            return {}
-
-        with mock.patch.object(redis_manager_module, "Redis", RecordingRedis), mock.patch.object(
-            redis_manager_module, "register_shard_count", no_shard_check
-        ):
+        with mock.patch.object(redis_manager_module, "Redis", RecordingRedis):
             manager = redis_manager_module.RedisManager()
             asyncio.run(manager.connect("redis", 6379, 0))
 

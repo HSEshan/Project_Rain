@@ -158,13 +158,13 @@ async def delete_load_keys(redis, user_ids, channel_ids, chunk_size: int = REDIS
     """Delete the routing and voice keys of exactly these users and channels.
 
     Built from the ids rather than scanned for: a pattern could match a real
-    account's keys, and these four are all the app stores per user or channel.
+    account's keys, and these are all the app stores per user or channel.
     """
     keys = [
         build(str(item))
         for ids, builders in (
-            (user_ids, (RediKeys.user_grpc_endpoint, RediKeys.user_channels)),
-            (channel_ids, (RediKeys.channel_grpc_endpoints, RediKeys.channel_voice_members)),
+            (user_ids, (RediKeys.user_channels,)),
+            (channel_ids, (RediKeys.channel_voice_members,)),
         )
         for item in ids
         for build in builders

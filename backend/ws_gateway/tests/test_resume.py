@@ -22,7 +22,7 @@ from src.api import router  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.websocket import resume  # noqa: E402
 from src.websocket.manager import websocket_manager  # noqa: E402
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 from test_socket_lifecycle import (  # noqa: E402
     USER,
     ScriptedSocket,
@@ -112,7 +112,7 @@ class WhatMayBeAsked(unittest.TestCase):
 
 class OncePerSocket(unittest.IsolatedAsyncioTestCase):
     async def test_a_second_resume_is_ignored(self):
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
         websocket_manager.set_redis_manager(FakeRedis(CHANNELS))
         self.addCleanup(setattr, websocket_manager, "redis_manager", None)
         asked = mock.AsyncMock(return_value="{}")
@@ -129,7 +129,7 @@ class OncePerSocket(unittest.IsolatedAsyncioTestCase):
     async def test_it_is_not_one_of_the_users_messages(self):
         # Refused as one, it was answered "you are sending messages too quickly",
         # and the composer put back a message that had already been delivered.
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
         websocket_manager.set_redis_manager(FakeRedis(CHANNELS))
         self.addCleanup(setattr, websocket_manager, "redis_manager", None)
         asked = mock.AsyncMock(return_value="{}")

@@ -11,8 +11,6 @@ venv/
 env/
 rest_api/venv
 ws_gateway/venv
-event_consumer/venv
-lease_manager/venv
 
 
 # env files

@@ -2,15 +2,8 @@ import logging
 import os
 from enum import Enum
 from pathlib import Path
-from typing import Literal
 
-from libs.event.shards import (
-    DEFAULT_NUM_SHARDS,
-    LEGACY_SHARD_COUNT_ENV,
-    SHARD_COUNT_ENV,
-)
 from libs.origins import DEFAULT_ALLOWED_ORIGINS, parse_origins
-from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -57,25 +50,6 @@ class SettingsFactory(BaseSettings):
     # treated as a duplicate request rather than as theft. Two tabs waking up
     # together is the ordinary cause; see the reasoning in `rotate_session`.
     REFRESH_REUSE_GRACE_SECONDS: int = 15
-
-    # How events reach the gateways, which listen to both. Set in the compose
-    # files, the same for rest_api and worker. "streams" goes with Phase 26 E5.
-    FANOUT: Literal["streams", "pubsub"] = "pubsub"
-
-    # Realtime publishing. This must equal the gateway's and the lease
-    # manager's, or events land on shards nobody leases and are discarded in
-    # silence. `NUM_STREAMS` is the deprecated spelling, still accepted so an
-    # env file written before the rename keeps working (libs.event.shards).
-    #
-    # The default is the sharp edge: an env file that omits the line entirely
-    # gets 16 while the rest of the deployment runs 2, and nothing looks wrong.
-    # It stays because making it required turns a missing line into a
-    # crash-loop on deploy. `register_shard_count` catches the disagreement at
-    # startup instead, and `check_config.py` catches it before the deploy.
-    NUM_SHARDS: int = Field(
-        default=DEFAULT_NUM_SHARDS,
-        validation_alias=AliasChoices(SHARD_COUNT_ENV, LEGACY_SHARD_COUNT_ENV),
-    )
 
     # Demo account. Off by default so a fresh or private deployment does not
     # silently expose a tokenless login route; the seeder only runs when this

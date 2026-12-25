@@ -14,13 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import structlog  # noqa: E402
 from src.auth.models import CurrentUser  # noqa: E402
 from src.websocket.manager import WebsocketManager  # noqa: E402
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 
 
 class ConnectLogLine(unittest.IsolatedAsyncioTestCase):
     async def test_logs_the_id_and_not_the_email(self):
         manager = WebsocketManager()
-        manager.set_grpc_endpoint(ENDPOINT)
+        manager.set_bus(FakeBus())
         manager.set_redis_manager(FakeRedis(CHANNELS))
         user = CurrentUser(
             id=str(uuid4()),

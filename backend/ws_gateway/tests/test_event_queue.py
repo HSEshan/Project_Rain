@@ -351,27 +351,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_retries_end_with_the_budget(self):
         self.assertEqual(await self.retry_until_given_up(0), 1)
 
-    async def test_failed_grpc_start_never_advertises(self):
-        from src.core import setup
-
-        redis = mock.AsyncMock()
-        with mock.patch.multiple(
-            setup,
-            RedisManager=mock.Mock(return_value=redis),
-            websocket_manager=mock.Mock(),
-            serve_grpc_server=mock.AsyncMock(side_effect=OSError("bind")),
-            engine=mock.MagicMock(),
-            configure_fd_limits=mock.Mock(),
-            event_queue=mock.AsyncMock(),
-            event_dispatcher=mock.Mock(),
-        ):
-            with self.assertRaises(OSError):
-                async with setup.lifespan(None):
-                    self.fail("Started without gRPC")
-        redis.set_gateway_heartbeat.assert_not_awaited()
-        redis.disconnect.assert_awaited_once()
-
-    async def test_grpc_exit_withdraws_readiness_and_closes_sockets(self):
+    async def test_delivery_ending_withdraws_readiness_and_closes_sockets(self):
         from src.core import setup
         from src.websocket.manager import WebsocketManager
 
@@ -379,16 +359,16 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         socket = mock.AsyncMock()
         manager.clients["user"] = {socket}
         redis = mock.AsyncMock()
-        server = mock.AsyncMock()
-        terminated = asyncio.Event()
-        server.wait_for_termination.side_effect = terminated.wait
+        ended = asyncio.Event()
+        bus = mock.Mock(messages=asyncio.Queue())
+        bus.run = ended.wait
         closed = asyncio.Event()
         socket.close.side_effect = lambda **kw: closed.set()
         with mock.patch.multiple(
             setup,
             RedisManager=mock.Mock(return_value=redis),
             websocket_manager=manager,
-            serve_grpc_server=mock.AsyncMock(return_value=server),
+            FanoutBus=mock.Mock(return_value=bus),
             engine=mock.MagicMock(),
             configure_fd_limits=mock.Mock(),
             event_queue=mock.AsyncMock(),
@@ -398,14 +378,13 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         ):
             async with setup.lifespan(None):
                 self.assertEqual(await setup.health_check(), {"status": "ok"})
-                terminated.set()
+                ended.set()
                 await asyncio.wait_for(closed.wait(), 1)
                 await asyncio.sleep(0)
                 await asyncio.sleep(0)
                 # Docker restarts a container that exits, not an unhealthy one
                 setup.signal.raise_signal.assert_called_once_with(setup.signal.SIGTERM)
                 setup.logger.error.assert_called_once()
-                redis.delete_gateway_heartbeat.assert_awaited_once()
                 with self.assertRaises(setup.HTTPException) as error:
                     await setup.health_check()
                 self.assertEqual(error.exception.status_code, 503)
@@ -413,8 +392,20 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(await manager.add_client(None, new))
                 new.accept.assert_not_awaited()
                 new.close.assert_awaited_once()
-            server.stop.assert_awaited_once()
-            server.wait_for_termination.assert_awaited_once()
+
+    async def test_the_delivery_loop_ending_counts_too(self):
+        from src.core import setup
+        from src.websocket.manager import WebsocketManager
+
+        bus, loop = asyncio.create_task(asyncio.sleep(60)), asyncio.create_task(asyncio.sleep(0))
+        manager = WebsocketManager()
+        with mock.patch.multiple(
+            setup, websocket_manager=manager, logger=mock.Mock(), signal=mock.Mock()
+        ):
+            await asyncio.wait_for(setup.watch_delivery(bus, loop), 1)
+            setup.signal.raise_signal.assert_called_once()
+            await setup.stop_tasks(bus)
+        self.assertFalse(manager.delivery_available)
 
     async def test_failed_probe_cleans_up_before_disconnect(self):
         from src.core import setup
@@ -437,14 +428,13 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             event_dispatcher=mock.Mock(),
             websocket_manager=mock.Mock(),
             configure_fd_limits=mock.Mock(),
-            serve_grpc_server=mock.AsyncMock(),
             stop_tasks=mock.AsyncMock(wraps=setup.stop_tasks),
         ):
             with self.assertRaises(ConnectionError):
                 async with setup.lifespan(None):
                     self.fail("Probe must fail before accepting sockets")
             tasks = setup.stop_tasks.await_args.args
-            self.assertEqual(len(tasks), 6)
+            self.assertEqual(len(tasks), 4)
             self.assertTrue(all(task.done() for task in tasks))
             self.assertEqual(stopped, [True])
 

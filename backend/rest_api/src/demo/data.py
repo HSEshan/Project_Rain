@@ -110,7 +110,7 @@ DEMO = DemoDefinition(
                 "demo_ada",
                 "Welcome to the demo server. Everything here is real: the "
                 "messages go over a websocket, get written to Postgres, and "
-                "come back through Redis and gRPC.",
+                "come back through Redis.",
                 2890,
             ),
             DemoMessage(
@@ -141,19 +141,19 @@ DEMO = DemoDefinition(
                 "deploy. Looks fine.",
                 315,
             ),
-            DemoMessage("demo_ada", "It does. I watched the consumer logs.", 44),
+            DemoMessage("demo_ada", "It does. I watched the gateway logs.", 44),
         ],
         "engineering": [
             DemoMessage(
                 "demo_ada",
-                "Events are sharded across sixteen Redis streams, hashed on "
-                "the receiver id, so everything for one channel stays ordered.",
+                "Each event is saved in the same transaction as its change, and "
+                "one relay sends them in order, so none is lost or swapped.",
                 1500,
             ),
             DemoMessage(
                 "demo_linus",
-                "And a lease manager hands those shards out to whichever "
-                "consumers are alive, so they can be restarted freely.",
+                "And if a gateway drops off Redis it knows, so its clients "
+                "reconnect and ask for whatever they missed.",
                 1496,
             ),
             DemoMessage(

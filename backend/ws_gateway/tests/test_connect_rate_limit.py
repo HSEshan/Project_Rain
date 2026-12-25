@@ -29,7 +29,7 @@ from src.websocket.manager import (  # noqa: E402
     WS_1013_TRY_AGAIN_LATER,
     websocket_manager,
 )
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 from test_socket_lifecycle import USER, ScriptedSocket, client_disconnect, run  # noqa: E402
 
 
@@ -70,7 +70,7 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
         settings.RATE_LIMIT_ENABLED = True
         # The socket cap is not under test: keep it out of the way
         websocket_manager.max_sockets_per_user = CONNECT_RATE.limit * 2
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
 
     async def asyncTearDown(self):
         settings.RATE_LIMIT_ENABLED = self.enabled
@@ -96,7 +96,7 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(refused.closed_with, WS_1013_TRY_AGAIN_LATER)
         self.assertNotIn(USER, websocket_manager.clients)
-        self.assertNotIn(USER, routing.user_endpoints)
+        self.assertNotIn(f"u:{USER}", websocket_manager.bus.topics)
 
     async def test_refusal_is_logged_once_per_window(self):
         # 2026-11-30 review (R-L2): every refused attempt logged a warning, and
@@ -136,7 +136,7 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(refused.closed_with, WS_1013_TRY_AGAIN_LATER)
         self.assertEqual(websocket_manager.clients[USER], {held})
-        self.assertEqual(routing.user_endpoints.get(USER), ENDPOINT)
+        self.assertIn(f"u:{USER}", websocket_manager.bus.topics)
 
         await held.close()
         await held_task

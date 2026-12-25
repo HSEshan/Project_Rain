@@ -3,9 +3,8 @@
 Found in the 2026-11-28 review (M1). Only `WebSocketDisconnect` used to reach
 `remove_client`, so a single binary frame (Starlette's `receive_text()` raises
 `KeyError` on one) or an exception in `add_client` after `accept()` left a dead
-socket in `websocket_manager.clients`. Its routes were never torn down, because
-the user's socket set never emptied, and `reassert_routes` re-wrote them every
-30 s. Every event for that user then fanned out to every zombie. Nothing capped
+socket in `websocket_manager.clients`. It was never unsubscribed, because the
+user's socket set never emptied. Every event for that user then fanned out to every zombie. Nothing capped
 how many sockets one user could open, so a signed-in script could grow the one
 gateway without bound.
 
@@ -32,7 +31,7 @@ from src.websocket.manager import (  # noqa: E402
     WS_1013_TRY_AGAIN_LATER,
     websocket_manager,
 )
-from test_routing_race import CHANNELS, ENDPOINT, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
 
 USER = str(uuid4())
 
@@ -103,7 +102,7 @@ async def run(socket, timeout=2):
 class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.redis = FakeRedis(CHANNELS)
-        websocket_manager.set_grpc_endpoint(ENDPOINT)
+        websocket_manager.set_bus(FakeBus())
         websocket_manager.set_redis_manager(self.redis)
 
     async def asyncTearDown(self):
@@ -114,8 +113,8 @@ class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
 
     def assert_unrouted(self):
         self.assertNotIn(USER, websocket_manager.clients)
-        self.assertNotIn(USER, self.redis.user_endpoints)
-        self.assertEqual(self.redis.channel_endpoints, {})
+        self.assertNotIn(f"u:{USER}", websocket_manager.bus.topics)
+        self.assertEqual(websocket_manager.bus.topics, set())
 
     async def test_binary_frame_closes_with_1003_and_unregisters(self):
         socket = ScriptedSocket([binary_frame()])
@@ -194,7 +193,7 @@ class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
         await run(junk)
 
         self.assertEqual(websocket_manager.clients[USER], {held})
-        self.assertEqual(self.redis.user_endpoints.get(USER), ENDPOINT)
+        self.assertIn(f"u:{USER}", websocket_manager.bus.topics)
 
         await held.close()
         await held_task
@@ -214,7 +213,7 @@ class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(refused, websocket_manager.clients[USER])
         self.assertEqual(len(websocket_manager.clients[USER]), 3)
         # Refusing the extra socket must not unroute the ones still held
-        self.assertEqual(self.redis.user_endpoints.get(USER), ENDPOINT)
+        self.assertIn(f"u:{USER}", websocket_manager.bus.topics)
 
         for s in held:
             await s.close()

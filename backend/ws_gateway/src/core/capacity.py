@@ -9,7 +9,7 @@ usable when it gets close:
 - **A ceiling on open websockets** below the descriptor limit
   (`resolve_socket_cap`). Past it a new socket is closed with 1013, which the
   client answers by waiting 15 to 30 seconds, while descriptors are still left
-  for Redis, Postgres, gRPC and the refusals themselves. Sockets are the only
+  for Redis, Postgres and the refusals themselves. Sockets are the only
   thing that grows with load, so this is what keeps `accept()` from failing.
   **In prod this is the only real defence.** Prod runs uvloop, and libuv
   handles `EMFILE` on accept itself (its "emfile trick": free a spare fd,
@@ -41,7 +41,7 @@ FD_EXHAUSTION_ERRNOS = frozenset({errno.EMFILE, errno.ENFILE})
 FD_LOG_INTERVAL_SECONDS = 10.0
 
 # Descriptors kept back from the socket cap: the Redis and Postgres pools, the
-# gRPC server and its clients, log files, and sockets that are being refused
+# event bus, log files, and sockets that are being refused
 # or are still in their HTTP handshake (neither is counted against the cap;
 # after `close(1013)` uvicorn can hold one for seconds waiting for the client's
 # close frame, so a reconnect storm at the ceiling lands here). A tenth of the

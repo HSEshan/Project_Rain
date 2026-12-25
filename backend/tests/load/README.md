@@ -65,6 +65,17 @@ lost in any run.
 | 50 | 1000 | 95 ms / 769 ms | 117 ms / (cold start after restart) |
 | 100 | 2000 | **5.7 s / 12.5 s** | **437 ms / 1.0 s** |
 
+**Delivery path, 2026-12-25** (dev machine, 300 users in rooms of 20, 100 messages/s, two runs
+each; comparable with each other, not with the table above):
+
+| Path | Server CPU per delivery | p50 | p95 |
+|---|---|---|---|
+| Redis Streams, `event_consumer`, gRPC | 591 and 556 us | 13.1 and 15.0 ms | 22.6 and 66.5 ms |
+| Redis publish/subscribe (current) | 505 and 489 us | 11.5 and 11.6 ms | 20.0 and 47.7 ms |
+
+About 13% less CPU and one or two milliseconds faster. All of it came from the removed hop; writing
+to sockets is still half the cost. Nothing was dropped in any run.
+
 ### What limits it, in order
 
 1. **Host Nginx `worker_connections 768`** (1 worker on 1 vCPU). A proxied
@@ -275,7 +286,9 @@ the cost was docker-proxy, which is a setting), replacing Nginx (it terminates
 TLS for both projects on the box, and TLS is paid wherever it is terminated),
 a compiled edge in Go (10,000 does not need it; 50,000+ per box would).
 
-**An option to discuss, not a recommendation yet:** with fewer than about ten
+**Superseded:** gateways now subscribe to their own channels in Redis, and
+neither the routing table nor `event_consumer` exists any more. The thinking at
+the time: with fewer than about ten
 gateways, sending every channel event to every gateway and letting each filter
 by its in-memory mapping is cheaper than maintaining
 `channel:{id}:grpc_endpoints`. It deletes the per-channel writes on connect,

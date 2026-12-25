@@ -2,7 +2,7 @@
 
 Runs inside the ws_gateway container (needs `websockets` plus the compose
 network). Two users hold open sockets while REST mutations happen, proving that
-rest_api -> redis stream -> event_consumer -> gRPC -> socket works, and that a
+rest_api -> outbox -> worker -> Redis -> gateway -> socket works, and that a
 gateway picks up membership changes without the client reconnecting.
 
 Takes the fixture JSON as argv[1].

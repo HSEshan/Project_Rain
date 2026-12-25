@@ -38,7 +38,7 @@ class VoiceService(BaseService):
 
     This service hands out a token and reads the roster. It does not write the
     roster: LiveKit does, through `handle_participant_change`. No audio passes
-    through rest_api, the gateway, Redis or gRPC — the client talks to LiveKit
+    through rest_api, the gateway or Redis: the client talks to LiveKit
     directly once it has the token. Only presence uses our event pipeline,
     because people who are *not* in the room still need to see who is.
     """

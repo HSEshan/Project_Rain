@@ -13,23 +13,10 @@ from libs.sessions import is_revoked, revoked_among
 from src.auth.models import CurrentUser
 from src.core.capacity import FD_LOG_INTERVAL_SECONDS, RateLimitedLog
 from src.core.config import settings
-from src.redis.redis_manager import ROUTE_PIPELINE_CHUNK, RedisManager
+from src.redis.redis_manager import RedisManager
 from src.websocket.mapping import UserMapping
 
 logger = structlog.get_logger()
-
-# Lifetime of `user:{id}:grpc_endpoint`. Three reassert intervals (30 s each,
-# `core/setup.py`), so one missed reassert does not unroute anyone, and a
-# gateway that dies leaves the key behind for at most this long.
-#
-# Deliberately *not* the access token's expiry. It used to be, and the socket
-# outlives the token: after the hour the route lapsed, reassert stopped writing
-# it, and every user-addressed event was dropped while the socket stayed open,
-# `channels_changed` included. So a kicked user's gateway never learned to stop
-# fanning the guild's messages out to them. The token's expiry now bounds the
-# socket instead (`api/router.py` closes it with 1008 at `exp`), and the route
-# lives exactly as long as some socket for the user does.
-USER_ROUTE_TTL_SECONDS = 90
 
 # Sockets one user may hold on this gateway at once. Tabs and the overlap of a
 # reconnect need a handful; without a ceiling one signed-in script could open
@@ -56,7 +43,7 @@ SUBSCRIBE_TIMEOUT_SECONDS = 5
 CATCH_UP_SPREAD_SECONDS = 5
 
 
-# Includes time waiting behind earlier frames. The consumer allows 5 s.
+# Includes time waiting behind earlier frames
 FRAME_TIMEOUT_SECONDS = 2
 MAX_PENDING_FRAMES = 256
 _closing: set[asyncio.Task] = set()
@@ -157,8 +144,8 @@ class WebsocketManager:
 
     A user may hold several at once — a second browser tab, or the overlap
     while a reconnect replaces a dying socket. Every one of them gets the
-    user's events, and the user's routing (`user:{id}:grpc_endpoint`, the
-    channel endpoint sets) is only torn down when the last one goes away.
+    user's events, and the user's topics (theirs and their channels') are only
+    dropped when the last one goes away.
     """
 
     def __init__(self):
@@ -166,27 +153,21 @@ class WebsocketManager:
         # The session each socket was opened by, to close them when it ends
         self._sessions: dict[WebSocket, str] = {}
         self.clients: dict[str, set[WebSocket]] = {}
-        # One lock per user, held across every routing change for that user.
-        # Connect, disconnect and refresh each walk the user's channels with an
-        # await per Redis call, and a reload is exactly a disconnect and a
-        # connect at the same moment: interleaved, the teardown removed routes
-        # the new socket had just added and then deleted its user endpoint,
-        # leaving a connected client that silently received nothing.
-        # Both async with and the reassert pass keep a strong reference
-        # while waiting and holding. Only idle locks can disappear.
+        # One lock per user, held across every change to what they receive.
+        # Connect, disconnect and refresh each read their channels with an await
+        # in the middle, and a reload is exactly a disconnect and a connect at
+        # the same moment: interleaved, one undid the other and left a connected
+        # client that silently received nothing. Whoever waits for a lock or
+        # holds it keeps it alive. Only idle ones can disappear.
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        # Whether events can still arrive here (`core.setup.watch_delivery`)
         self.delivery_available = True
-        # One reassert pass at a time. A pass holds several users' locks at
-        # once (see `reassert_routes`); two passes taking them in different
-        # orders could deadlock each other.
-        self._reassert_lock = asyncio.Lock()
         # When each connected user's routing was last rebuilt (a connect or an
         # event refresh), from one counter. The membership recheck reads
         # Postgres with no lock held and skips anyone stamped since, so it
         # never applies a read older than what the user already has.
         self._stamps: dict[str, int] = {}
         self._stamp_counter = itertools.count(1)
-        self.grpc_endpoint: str | None = None
         self.redis_manager: RedisManager | None = None
         self.bus: FanoutBus | None = None
         # The bus connection (`FanoutBus.epoch`) each socket has been complete
@@ -214,13 +195,6 @@ class WebsocketManager:
     def _lock(self, user_id: str) -> asyncio.Lock:
         return self._locks.setdefault(user_id, asyncio.Lock())
 
-    def set_grpc_endpoint(self, grpc_endpoint: str):
-        """
-        Set the gRPC endpoint for the service.
-        """
-        self.grpc_endpoint = grpc_endpoint
-        logger.info(f"gRPC endpoint set to {grpc_endpoint}")
-
     def set_redis_manager(self, redis_manager: RedisManager):
         """
         Set the Redis manager for the service.
@@ -234,17 +208,14 @@ class WebsocketManager:
     def _join_topics(self, topics: list[str]) -> None:
         """Call beside the mapping change, with no await in between: the topics
         then always match who is here, whatever runs at the same time."""
-        if self.bus:
-            self.bus.add(*topics)
+        self.bus.add(*topics)
 
     def _leave_topics(self, topics: list[str]) -> None:
-        if self.bus:
-            self.bus.discard(*topics)
+        self.bus.discard(*topics)
 
     async def _topics_ready(self, topics: list[str]) -> None:
-        if self.bus:
-            async with asyncio.timeout(SUBSCRIBE_TIMEOUT_SECONDS):
-                await self.bus.ready(*topics)
+        async with asyncio.timeout(SUBSCRIBE_TIMEOUT_SECONDS):
+            await self.bus.ready(*topics)
 
     def catch_up(self) -> None:
         """The bus is back, and what was sent meanwhile reached nobody here.
@@ -267,7 +238,7 @@ class WebsocketManager:
         self, current_user: CurrentUser, websocket: WebSocket, hold: bool = False
     ) -> bool:
         """
-        Add a client to the service - set the user's gRPC endpoint, then add this endpoint to the user's channels
+        Register a socket and subscribe to its user's topic and channels.
 
         Returns False, having closed the socket, with 1008 when its session has
         ended, or with 1013 when the gateway already holds `max_open_sockets`, the user has
@@ -387,26 +358,16 @@ class WebsocketManager:
         self._sessions[websocket] = current_user.session_id
         self._stamp(current_user.id)
 
-        await self.redis_manager.set_user_grpc_endpoint(
-            current_user.id, self.grpc_endpoint, USER_ROUTE_TTL_SECONDS
-        )
-
         channel_ids = await self.redis_manager.get_user_channel_ids(current_user.id)
 
-        # Mapped before the write, so if the pipeline fails part way the
-        # caller's `remove_client` still SREMs every channel it may have added.
         for channel_id in channel_ids:
             self.user_mapping.add_mapping(current_user.id, channel_id)
         topics = [user_topic(current_user.id), *map(channel_topic, channel_ids)]
         self._join_topics(topics)
-        await self.redis_manager.add_grpc_endpoint_to_channels(
-            channel_ids, self.grpc_endpoint
-        )
         # The caller reads the snapshot next. Whatever is sent after that read
         # has to find this gateway subscribed, or it is lost without a trace.
         await self._topics_ready(topics)
-        if self.bus:
-            self._epochs[websocket] = self.bus.epoch
+        self._epochs[websocket] = self.bus.epoch
 
         # The id only: the whole user carried the email into log retention
         logger.info(
@@ -422,9 +383,8 @@ class WebsocketManager:
 
         REST mutations (guild invite accepted, channel created) change
         membership behind this gateway's back. The cached set is dropped so the
-        next read hits Postgres, and any new channel is registered against this
-        instance's gRPC endpoint — otherwise the user would receive nothing from
-        that channel until they reconnect.
+        next read hits Postgres, and any new channel is subscribed to, or the
+        user would receive nothing from it until they reconnect.
         """
         async with self._lock(user_id):
             await self._refresh(user_id)
@@ -437,7 +397,7 @@ class WebsocketManager:
             for user_id in user_ids:
                 await self.refresh_user_channels(user_id)
             return
-        await self.redis_manager.delete_channels_of_users(user_ids)
+        await self.redis_manager.delete_user_channels(*user_ids)
         stamps = {}
         for user_id in user_ids:
             self._stamp(user_id)
@@ -447,7 +407,7 @@ class WebsocketManager:
             try:
                 async with self._lock(user_id):
                     # Again: a connect in progress may have saved an older list
-                    await self.redis_manager.delete_channels_of_users([user_id])
+                    await self.redis_manager.delete_user_channels(user_id)
                     if self._stamps.get(user_id) != stamps[user_id]:
                         # Connected or refreshed since, maybe from an older read
                         await self._refresh(user_id)
@@ -462,16 +422,15 @@ class WebsocketManager:
         many users were brought up to date.
 
         `refresh_user_channels` normally runs only when a `channels_changed`
-        event reaches this gateway, and that event is best effort: rest_api
-        drops it during a Redis outage, and the consumer acks old notifications
-        unsent after a long outage. A kicked or banned user whose event was lost
+        event reaches this gateway, and one sent while the bus was away does
+        not. A kicked or banned user whose event was lost
         kept receiving the guild's channel events on their open socket until
         their token expired (authz review 2026-12-09, L1). Run periodically by
         `core.setup.recheck_loop`, its own task, this caps that at one interval.
 
         One Postgres query per `RECHECK_QUERY_CHUNK` users, made with no lock
         held; then each user's mapping is corrected under that user's lock, one
-        lock at a time, so it cannot deadlock with a reassert pass. The channel
+        lock at a time. The channel
         cache is not touched, so a recheck cannot put back a membership rest_api
         has just invalidated. A user whose routing changed between the query and
         their lock (an event refresh, a connect, a disconnect) is skipped: what
@@ -522,7 +481,7 @@ class WebsocketManager:
     async def _apply_channels(
         self, user_id: str, channel_ids: list[str], periodic: bool = False
     ):
-        """Make this user's mapping and channel routes match `channel_ids`."""
+        """Make this user's mapping and topics match `channel_ids`."""
         known_channel_ids = set(self.user_mapping.get_user_channel_ids(user_id))
 
         added_channel_ids = [c for c in channel_ids if c not in known_channel_ids]
@@ -530,9 +489,6 @@ class WebsocketManager:
             self.user_mapping.add_mapping(user_id, channel_id)
         added_topics = [channel_topic(c) for c in added_channel_ids]
         self._join_topics(added_topics)
-        await self.redis_manager.add_grpc_endpoint_to_channels(
-            added_channel_ids, self.grpc_endpoint
-        )
 
         removed_channel_ids = known_channel_ids - set(channel_ids)
         emptied_channel_ids = [
@@ -541,7 +497,6 @@ class WebsocketManager:
             if self.user_mapping.remove_mapping(user_id, channel_id)
         ]
         self._leave_topics([channel_topic(c) for c in emptied_channel_ids])
-        await self._remove_empty_routes(emptied_channel_ids)
         # Before the client hears of the change and opens the new channel
         await self._topics_ready(added_topics)
 
@@ -557,41 +512,21 @@ class WebsocketManager:
                 removed=len(removed_channel_ids),
             )
 
-    async def _remove_empty_routes(self, channels: list[str]):
-        # A different user can join while SREM is in flight. Repair only
-        # channels that changed, checking again in case the new member left
-        # during the repair. Each retry requires another membership change.
-        # Ordinary SADDs already hold the joining user's lock through the write.
-        present = False
-        while channels:
-            write = (
-                self.redis_manager.add_grpc_endpoint_to_channels
-                if present
-                else self.redis_manager.remove_grpc_endpoint_from_channels
-            )
-            await write(channels, self.grpc_endpoint)
-            channels = [
-                channel for channel in channels
-                if bool(self.user_mapping.get_channel_user_ids(channel)) != present
-            ]
-            present = not present
-
     async def remove_client(self, client_id: str, websocket: WebSocket | None = None):
         """
         Remove one of a client's sockets.
 
         `websocket` identifies which socket is going away. Only the last one
-        tears down the user's routing — otherwise closing one tab would unroute
+        drops the user's topics: otherwise closing one tab would silence
         the tab that is still open.
         """
-        # Its place under the ceiling is given back at once, whatever the Redis
-        # teardown below does; the socket itself is already closed.
+        # Its place under the ceiling is given back at once; the socket itself is already closed.
         if websocket is not None:
             self._admitted.discard(websocket)
         async with self._lock(client_id):
-            await self._unregister(client_id, websocket)
+            self._unregister(client_id, websocket)
 
-    async def _unregister(self, client_id: str, websocket: WebSocket | None):
+    def _unregister(self, client_id: str, websocket: WebSocket | None):
         sockets = self.clients.get(client_id)
         if not sockets:
             return
@@ -622,80 +557,7 @@ class WebsocketManager:
         self._leave_topics(
             [user_topic(client_id), *map(channel_topic, empty_channel_ids)]
         )
-        await self._remove_empty_routes(empty_channel_ids)
-        await self.redis_manager.delete_user_grpc_endpoint(client_id)
         logger.info(f"Client {client_id} disconnected")
-
-    async def reassert_routes(self):
-        """Write this gateway's routes again, for every user it holds.
-
-        Routes are otherwise written only on connect and on a membership refresh,
-        so anything that removed one behind the gateway's back (the consumer
-        pruning an endpoint it believed dead, a Redis restart that lost keys)
-        would leave a connected user silently unreachable until they reconnect.
-        Run periodically by `core.setup.reassert_loop`, its own task, so a slow
-        pass cannot starve the heartbeat.
-
-        Each user's routes are written under that user's lock, so a pass cannot
-        put back a route that a concurrent teardown is removing. It used to be
-        one round trip per channel; now users are gathered, each with its lock
-        held, until about ROUTE_PIPELINE_CHUNK commands are queued, and the
-        batch goes out in one pipeline before the locks are released. A lock
-        that is already taken (a connect, a disconnect, a refresh) flushes the
-        batch first, so the locks held are never kept waiting on someone else's
-        Postgres query. Only this method holds more than one user lock, and
-        `_reassert_lock` keeps it to one pass at a time, so nothing can wait in
-        a cycle.
-
-        A Redis error ends the pass and is raised, the locks released; the
-        users already written stay written, and the next pass covers the rest.
-        """
-        async with self._reassert_lock:
-            await self._reassert_all()
-
-    async def _reassert_all(self):
-        held: list[asyncio.Lock] = []
-        routes: list[tuple[str, list[str]]] = []
-        queued = 0
-
-        async def flush(keep: asyncio.Lock | None = None):
-            """Write the batch, then release every held lock but `keep`."""
-            nonlocal queued
-            try:
-                if routes:
-                    await self.redis_manager.write_routes(
-                        routes, self.grpc_endpoint, USER_ROUTE_TTL_SECONDS
-                    )
-            finally:
-                routes.clear()
-                queued = 0
-                for lock in held:
-                    if lock is not keep:
-                        lock.release()
-                held[:] = [keep] if keep in held else []
-
-        try:
-            for user_id in list(self.clients):
-                lock = self._lock(user_id)
-                if held and lock.locked():
-                    await flush()
-                await lock.acquire()
-                held.append(lock)
-                if user_id not in self.clients:
-                    continue
-                channel_ids = list(self.user_mapping.get_user_channel_ids(user_id))
-                cost = 1 + len(channel_ids)
-                if routes and queued + cost > ROUTE_PIPELINE_CHUNK:
-                    # What is queued fits one pipeline; this user starts the
-                    # next batch, its lock kept so its channels stay current.
-                    await flush(keep=lock)
-                routes.append((user_id, channel_ids))
-                queued += cost
-            await flush()
-        finally:
-            # Cancelled or failed between flushes: never leave a user locked.
-            while held:
-                held.pop().release()
 
     def close_session(self, user_id: str, session_id: str | None) -> None:
         """Close the sockets one session opened, and not the user's others.

@@ -41,7 +41,7 @@ from it, and nothing on the VPS depends on this.
                                             | PutObject   |  docker compose:           |
                                             +-------------|   edge (Caddy :80)         |
                                               (instance   |   rest_api  ws_gateway     |
-                                               role)      |   event_consumer  lease_mgr|
+                                               role)      |   worker                   |
                                                           |   redis  livekit           |
      browser ==== WebRTC UDP 7882 (voice) ==============> |   postgres (or RDS below)  |
                                                           +----------------------------+
@@ -380,9 +380,8 @@ value, with what each costs to learn:
    building on it. This is Phase 12's missing CD, and it would make every
    deploy a pull.
 2. **ECS on Fargate, or an Auto Scaling group behind an ALB**, for more than one
-   instance. Needs everything in AGENTS.md's replica list first
-   (`GRPC_ADVERTISE_HOST`, gateway deregistration, endpoint expiry), and
-   LiveKit then needs its own host or its Redis-backed multi-node mode.
+   instance. Gateways already run side by side, each subscribed to its own
+   users and channels; LiveKit then needs its own host or its Redis-backed multi-node mode.
 3. **ElastiCache for Redis** and **RDS Multi-AZ**, so the stateful pieces
    survive an instance or an availability zone.
 4. **A domain in Route 53** with an ACM certificate (the variables already

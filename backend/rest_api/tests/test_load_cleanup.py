@@ -25,14 +25,12 @@ class LoadCleanup(unittest.IsolatedAsyncioTestCase):
         redis = AsyncMock()
         await load_seed().delete_load_keys(redis, [1, 2], [3, 4], chunk_size=3)
         batches = [call.args for call in redis.delete.await_args_list]
-        self.assertEqual([len(batch) for batch in batches], [3, 3, 2])
+        self.assertEqual([len(batch) for batch in batches], [3, 1])
         self.assertCountEqual(
             [key for batch in batches for key in batch],
             [
-                "user:1:grpc_endpoint", "user:1:channels",
-                "user:2:grpc_endpoint", "user:2:channels",
-                "channel:3:grpc_endpoints", "channel:3:voice_members",
-                "channel:4:grpc_endpoints", "channel:4:voice_members",
+                "user:1:channels", "user:2:channels",
+                "channel:3:voice_members", "channel:4:voice_members",
             ],
         )
 

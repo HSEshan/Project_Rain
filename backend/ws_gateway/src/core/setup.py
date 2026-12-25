@@ -20,89 +20,25 @@ from src.core.config import settings
 from src.database.config import engine
 from src.event.event_dispatcher import event_dispatcher
 from src.event.event_queue import event_queue
-from src.grpc.grpc_server import serve_grpc_server
 from src.redis.redis_manager import RedisManager
 from src.websocket.manager import websocket_manager
 
 logger = structlog.get_logger()
 
-# A gateway proves it is alive by keeping this key fresh. Short enough that a
-# crashed gateway's routes are pruned on the first failed delivery after about
-# fifteen seconds; the refresh is a third of it, so one slow Redis round trip
-# does not make a live gateway look dead.
-HEARTBEAT_TTL_SECONDS = 15
-HEARTBEAT_INTERVAL_SECONDS = 5
-# Pause between two passes of writing this gateway's routes again. A route the
-# consumer pruned by mistake, or that a Redis restart lost, comes back within
-# it (plus the length of a pass). `USER_ROUTE_TTL_SECONDS` is three of these.
-REASSERT_INTERVAL_SECONDS = 30
 # Pause between two membership rechecks (`WebsocketManager.recheck_memberships`):
 # a removal whose `channels_changed` event was lost stops delivering within about
-# this long, rather than when the token expires. Its own task, not part of the
-# reassert pass, so a slow Postgres can never delay route writes past their TTL.
+# this long, rather than when the token expires.
 MEMBERSHIP_RECHECK_INTERVAL_SECONDS = 60
 # Events handed to the sockets at once. Bounds what one batch adds to a socket's
 # queue before other work gets a turn.
 DELIVERY_BATCH = 200
 
 
-async def heartbeat_loop(redis_manager: RedisManager, endpoint: str) -> None:
-    """Refresh this gateway's heartbeat until cancelled. Never raises.
-
-    Only the heartbeat: one SET per beat, so its period does not depend on how
-    many users this gateway holds. Reassert used to run in here every sixth
-    beat, and at 10,000 users with 30 channels each a pass outlived the TTL,
-    so a busy gateway could look dead to the consumer (Phase 23). It is
-    `reassert_loop` now.
-
-    A detached task, which AGENTS.md warns about, and the reason it catches and
-    logs every failure itself: there is nobody awaiting it to hear one. A Redis
-    outage costs the heartbeat, which only matters if a delivery to this gateway
-    also fails, and the next refresh after the outage restores it.
-    """
-    while True:
-        try:
-            await redis_manager.set_gateway_heartbeat(endpoint, HEARTBEAT_TTL_SECONDS)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("Gateway heartbeat failed", endpoint=endpoint)
-        await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
-
-
-async def reassert_loop(interval: float = REASSERT_INTERVAL_SECONDS) -> None:
-    """Re-write this gateway's routes every `interval` seconds until cancelled.
-    Never raises; see `WebsocketManager.reassert_routes`.
-
-    Waits first: every route was written moments ago, by its connect. The pause
-    is measured from the end of a pass, so passes never overlap however slow
-    one is. Same failure rule as the heartbeat: a Redis error (a 5 s socket
-    timeout included) is logged and the next pass tries again.
-    """
-    while True:
-        await asyncio.sleep(interval)
-        started = time.monotonic()
-        try:
-            await websocket_manager.reassert_routes()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("Route reassert failed")
-            continue
-        elapsed = time.monotonic() - started
-        if elapsed > interval:
-            logger.warning(
-                "Route reassert took longer than its interval",
-                seconds=round(elapsed, 1),
-                users=len(websocket_manager.clients),
-            )
-
-
 async def recheck_loop(interval: float = MEMBERSHIP_RECHECK_INTERVAL_SECONDS) -> None:
     """Close ended sessions' sockets and re-read every connected user's channels,
-    every `interval` seconds until cancelled. Never raises; same failure rule as
-    `reassert_loop`: an error is logged and the next pass tries again. Waits
-    first, like the reassert."""
+    every `interval` seconds until cancelled. Never raises: nobody awaits it to
+    hear one, so an error is logged and the next pass tries again. Waits first:
+    every connect has just read what this would."""
     while True:
         await asyncio.sleep(interval)
         started = time.monotonic()
@@ -142,27 +78,18 @@ async def delivery_loop(bus: FanoutBus) -> None:
             logger.exception("Delivery failed", events=len(events))
 
 
-async def watch_grpc_server(server, heartbeat, redis_manager, endpoint):
-    try:
-        await server.wait_for_termination()
-    except asyncio.CancelledError:
-        if not websocket_manager.delivery_available:
-            raise
-        logger.error("gRPC server wait cancelled unexpectedly")
-    except Exception:
-        logger.exception("gRPC server failed")
-    else:
-        if not websocket_manager.delivery_available:
-            return  # Normal shutdown.
-        logger.error("gRPC server terminated unexpectedly")
-
+async def watch_delivery(*tasks: asyncio.Task) -> None:
+    """Neither the bus nor the delivery loop ends by itself, whatever Redis does.
+    If one has, nothing arrives here any more, so stop rather than look alive."""
+    done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    if not websocket_manager.delivery_available:
+        return  # Normal shutdown.
+    for task in done:
+        logger.error(
+            "Delivery stopped unexpectedly",
+            exc_info=None if task.cancelled() else task.exception(),
+        )
     websocket_manager.delivery_available = False
-    heartbeat.cancel()
-    await asyncio.gather(heartbeat, return_exceptions=True)
-    try:
-        await redis_manager.delete_gateway_heartbeat(endpoint)
-    except Exception:
-        logger.exception("Could not remove the failed gateway heartbeat")
     # Clients reconnect, to another gateway or to this one once it is back.
     await asyncio.gather(
         *(
@@ -184,20 +111,9 @@ async def lifespan(app: FastAPI):
         settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB
     )
     tasks = []
-    server = None
     websocket_manager.delivery_available = False
     try:
         websocket_manager.set_redis_manager(redis_manager)
-        endpoint = settings.GRPC_ENDPOINT
-        server = await serve_grpc_server(settings.GRPC_PORT)
-        # Say out loud what this instance thinks other services should reach it on.
-        # It is the first thing to check when a replica's events go missing.
-        logger.info(
-            "Advertising gRPC endpoint",
-            endpoint=endpoint,
-            explicit=bool(settings.GRPC_ADVERTISE_HOST),
-        )
-        websocket_manager.set_grpc_endpoint(endpoint)
         bus = FanoutBus(
             bus_client(settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB),
             on_restored=websocket_manager.catch_up,
@@ -206,21 +122,9 @@ async def lifespan(app: FastAPI):
         event_dispatcher.set_websocket_manager(websocket_manager)
         tasks.append(asyncio.create_task(bus.run()))
         tasks.append(asyncio.create_task(delivery_loop(bus)))
-        configure_fd_limits(asyncio.get_running_loop())
-        # Written once before accepting anything, so no socket is ever routed to an
-        # endpoint the consumer could mistake for a dead one.
-        await redis_manager.set_gateway_heartbeat(
-            endpoint, HEARTBEAT_TTL_SECONDS
-        )
         websocket_manager.delivery_available = True
-        heartbeat = asyncio.create_task(heartbeat_loop(redis_manager, endpoint))
-        tasks.append(heartbeat)
-        tasks.append(
-            asyncio.create_task(
-                watch_grpc_server(server, heartbeat, redis_manager, endpoint)
-            )
-        )
-        tasks.append(asyncio.create_task(reassert_loop()))
+        tasks.append(asyncio.create_task(watch_delivery(*tasks)))
+        configure_fd_limits(asyncio.get_running_loop())
         tasks.append(asyncio.create_task(recheck_loop()))
         event_queue.set_event_dispatcher(event_dispatcher)
         await event_queue.start_batch_processor()
@@ -232,7 +136,7 @@ async def lifespan(app: FastAPI):
             raise e
 
         if not websocket_manager.delivery_available:
-            raise RuntimeError("gRPC server stopped during startup")
+            raise RuntimeError("Delivery stopped during startup")
         yield
     finally:
         websocket_manager.delivery_available = False
@@ -240,17 +144,10 @@ async def lifespan(app: FastAPI):
         deadline = asyncio.get_running_loop().time() + 8
         try:
             async with asyncio.timeout_at(deadline):
-                if server is not None:
-                    try:
-                        await asyncio.gather(
-                            server.stop(None), event_queue.stop_batch_processor()
-                        )
-                    finally:
-                        await stop_tasks(*tasks)
-                    try:
-                        await redis_manager.delete_gateway_heartbeat(endpoint)
-                    except Exception:
-                        logger.exception("Could not remove the gateway heartbeat on shutdown")
+                try:
+                    await event_queue.stop_batch_processor()
+                finally:
+                    await stop_tasks(*tasks)
         except TimeoutError:
             logger.error("Gateway shutdown timed out")
         finally:

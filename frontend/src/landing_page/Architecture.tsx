@@ -10,27 +10,27 @@ const PIPELINE = [
   },
   {
     step: "02",
-    title: "Persist and publish",
-    detail: "Postgres, XADD",
-    body: "The message is stored, then appended to a Redis stream chosen by hashing its channel, so one channel stays in order.",
+    title: "Store",
+    detail: "Postgres, outbox",
+    body: "The message and the event announcing it are saved in one transaction, so neither exists without the other.",
   },
   {
     step: "03",
-    title: "Lease the shards",
-    detail: "lease_manager",
-    body: "Heartbeats assign every shard to exactly one live consumer.",
+    title: "Relay",
+    detail: "worker",
+    body: "One relay sends saved events in the order they happened, and keeps them while Redis is away.",
   },
   {
     step: "04",
     title: "Fan out",
-    detail: "event_consumer, gRPC",
-    body: "Consumers read their shards and route by whether the event addresses a user or a channel.",
+    detail: "Redis publish/subscribe",
+    body: "Each gateway subscribes to its own users and channels, so an event goes only where someone is listening.",
   },
   {
     step: "05",
     title: "Deliver",
     detail: "ws_gateway to browser",
-    body: "The gateway holding that socket pushes the frame. Membership changes re-register live.",
+    body: "The gateway pushes the frame. A client that missed one sees the gap in the numbering and asks for it.",
   },
 ];
 
@@ -110,8 +110,8 @@ export default function Architecture() {
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-300">
                 Audio. Media is WebRTC over UDP between the browser and the SFU,
-                so it never touches Redis or gRPC. The two paths are kept
-                separate on purpose, and each one scales on its own terms.
+                so it never touches Redis. The two paths are kept separate on
+                purpose, and each one scales on its own terms.
               </p>
             </div>
           </Reveal>

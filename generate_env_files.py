@@ -38,7 +38,6 @@ DEMO_ENABLED=true
 REDIS_HOST=redis
 REDIS_PORT=6379
 REDIS_DB=0
-NUM_SHARDS=2
 LIVEKIT_API_KEY={livekit_api_key}
 LIVEKIT_API_SECRET={livekit_api_secret.strip()}
 LIVEKIT_PUBLIC_PATH=/livekit
@@ -68,50 +67,8 @@ CORS_ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080
 REDIS_HOST=redis
 REDIS_PORT=6379
 REDIS_DB=0
-NUM_SHARDS=2
 BATCH_SIZE=100
 BATCH_INTERVAL_MS=5
-DEFAULT_TTL_SECONDS=300
-GRPC_HOST=ws_gateway
-GRPC_PORT=6000
-# Address other services reach THIS gateway on. Only needed with more
-# than one replica, where the service name above would load-balance and
-# events would land on a gateway that does not hold the socket. On
-# Kubernetes set it from status.podIP via the downward API.
-GRPC_ADVERTISE_HOST=
-            """.strip()
-        )
-    with open("event_consumer.dev.env", "w") as f:
-        f.write(
-            f"""
-ENVIRONMENT=development
-LOG_LEVEL=DEBUG
-LOG_FORMAT=pretty
-REDIS_HOST=redis
-REDIS_PORT=6379
-REDIS_DB=0
-# No shard count here on purpose: event_consumer discovers its shards from the
-# leases hash, so it never needs one. NUM_SHARDS belongs to rest_api,
-# ws_gateway and lease_manager, and all three must carry the same value.
-REDIS_XREAD_COUNT=100
-REDIS_XREAD_BLOCK=25
-CONSUMER_GROUP=grpc_group
-HEARTBEAT_TTL=15
-GRPC_TIMEOUT=5
-MAX_GRPC_CONNECTIONS=100
-
-            """.strip()
-        )
-    with open("lease_manager.dev.env", "w") as f:
-        f.write(
-            f"""
-ENVIRONMENT=development
-LOG_LEVEL=DEBUG
-LOG_FORMAT=pretty
-REDIS_HOST=redis
-REDIS_PORT=6379
-REDIS_DB=0
-NUM_SHARDS=2
             """.strip()
         )
     write_frontend_env()
@@ -193,7 +150,6 @@ DEMO_ENABLED=true
 REDIS_HOST=redis
 REDIS_PORT=6379
 REDIS_DB=0
-NUM_SHARDS=2
 LIVEKIT_API_KEY={livekit_api_key}
 LIVEKIT_API_SECRET={livekit_api_secret}
 LIVEKIT_PUBLIC_PATH=/livekit
@@ -208,38 +164,11 @@ ALGORITHM=HS256
 REDIS_HOST=redis
 REDIS_PORT=6379
 REDIS_DB=0
-NUM_SHARDS=2
 BATCH_SIZE=100
 BATCH_INTERVAL_MS=5
-DEFAULT_TTL_SECONDS=300
 # Where browsers load the app from. Must match rest_api.env; any other
 # page's websocket is refused.
-CORS_ALLOWED_ORIGINS={app_origin}
-GRPC_HOST=ws_gateway
-GRPC_PORT=6000
-# Address other services reach THIS gateway on. Only needed with more
-# than one replica, where the service name above would load-balance and
-# events would land on a gateway that does not hold the socket. On
-# Kubernetes set it from status.podIP via the downward API.
-GRPC_ADVERTISE_HOST=""",
-        "event_consumer.env": f"""{common}
-REDIS_HOST=redis
-REDIS_PORT=6379
-REDIS_DB=0
-# No shard count here on purpose: event_consumer discovers its shards from the
-# leases hash, so it never needs one. NUM_SHARDS belongs to rest_api,
-# ws_gateway and lease_manager, and all three must carry the same value.
-REDIS_XREAD_COUNT=100
-REDIS_XREAD_BLOCK=25
-CONSUMER_GROUP=grpc_group
-HEARTBEAT_TTL=15
-GRPC_TIMEOUT=5
-MAX_GRPC_CONNECTIONS=100""",
-        "lease_manager.env": f"""{common}
-REDIS_HOST=redis
-REDIS_PORT=6379
-REDIS_DB=0
-NUM_SHARDS=2""",
+CORS_ALLOWED_ORIGINS={app_origin}""",
         "postgres.env": f"""POSTGRES_USER=rain
 POSTGRES_PASSWORD={postgres_password}
 POSTGRES_DB=raindb""",
@@ -253,9 +182,7 @@ POSTGRES_DB=raindb""",
     write_frontend_env()
 
     print(
-        "\nNUM_SHARDS must stay equal across rest_api, ws_gateway and "
-        "lease_manager - all three are 2 above. Run `python check_config.py` "
-        "after any hand edit.\n"
+        "\nRun `python check_config.py` after any hand edit.\n"
         "Next: copy livekit.example.yaml to livekit.yaml and set its "
         f"`webhook.api_key` to {livekit_api_key}."
     )

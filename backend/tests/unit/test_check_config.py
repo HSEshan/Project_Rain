@@ -27,12 +27,8 @@ def load_checker():
     return module
 
 
-SHARDS = {"rest_api": 2, "ws_gateway": 2, "lease_manager": 2}
-
-
-def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk",
-                     gateway_origin="https://app.example"):
-    shards = SHARDS if shards is None else shards
+def write_deployment(directory, secret="s3cret", livekit_secret="lk",
+                     gateway_origin="https://app.example", gateway_redis="redis"):
     files = {
         "rest_api": [
             f"SECRET_KEY={secret}",
@@ -53,13 +49,11 @@ def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk
             "POSTGRES_USER=rain",
             "POSTGRES_PASSWORD=pw",
             "POSTGRES_DB=raindb",
-            "REDIS_HOST=redis",
+            f"REDIS_HOST={gateway_redis}",
             "REDIS_PORT=6379",
             "REDIS_DB=0",
             f"CORS_ALLOWED_ORIGINS={gateway_origin}",
         ],
-        "event_consumer": ["REDIS_HOST=redis", "REDIS_PORT=6379", "REDIS_DB=0"],
-        "lease_manager": ["REDIS_HOST=redis", "REDIS_PORT=6379", "REDIS_DB=0"],
         "postgres": [
             "POSTGRES_USER=rain",
             "POSTGRES_PASSWORD=pw",
@@ -68,21 +62,14 @@ def write_deployment(directory, shards=None, secret="s3cret", livekit_secret="lk
         "livekit": ["LIVEKIT_KEYS=rainkey: lk"],
     }
     for service, lines in files.items():
-        if service in shards:
-            name, value = shards[service]  # type: ignore[misc]
-            lines = lines + [f"{name}={value}"]
         (directory / f"{service}.env").write_text("\n".join(lines) + "\n")
 
 
 class CheckConfig(unittest.TestCase):
-    def run_checker(self, shards=None, **kwargs):
+    def run_checker(self, **kwargs):
         with tempfile.TemporaryDirectory() as tmp:
             directory = pathlib.Path(tmp)
-            if shards is not None:
-                shards = {k: ("NUM_SHARDS", v) for k, v in shards.items()}
-            else:
-                shards = {k: ("NUM_SHARDS", v) for k, v in SHARDS.items()}
-            write_deployment(directory, shards, **kwargs)
+            write_deployment(directory, **kwargs)
             cwd = os.getcwd()
             os.chdir(directory)
             try:
@@ -98,45 +85,16 @@ class CheckConfig(unittest.TestCase):
         code, output, _ = self.run_checker()
         self.assertEqual(code, 0, output)
 
-    def test_a_shard_mismatch_fails(self):
-        """The one this exists for: rest_api publishing onto unleased shards."""
-        code, output, checker = self.run_checker(
-            {"rest_api": 16, "ws_gateway": 2, "lease_manager": 2}
-        )
+    def test_different_redis_servers_fail(self):
+        """Events would be published where no gateway listens."""
+        code, output, checker = self.run_checker(gateway_redis="elsewhere")
         self.assertEqual(code, 1)
-        self.assertTrue(any("disagree" in f for f in checker.FAILURES), output)
+        self.assertTrue(any("REDIS_HOST" in f for f in checker.FAILURES), output)
 
     def test_different_browser_origins_fail(self):
         code, output, checker = self.run_checker(gateway_origin="https://old.example")
         self.assertEqual(code, 1)
         self.assertTrue(any("CORS_ALLOWED_ORIGINS" in f for f in checker.FAILURES), output)
-
-    def test_a_missing_shard_count_in_rest_api_fails(self):
-        code, output, checker = self.run_checker({"ws_gateway": 2, "lease_manager": 2})
-        self.assertEqual(code, 1)
-        self.assertTrue(any("rest_api" in f for f in checker.FAILURES), output)
-
-    def test_the_legacy_name_passes_with_a_warning(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = pathlib.Path(tmp)
-            write_deployment(
-                directory,
-                {
-                    "rest_api": ("NUM_SHARDS", 2),
-                    "ws_gateway": ("NUM_SHARDS", 2),
-                    "lease_manager": ("NUM_STREAMS", 2),
-                },
-            )
-            cwd = os.getcwd()
-            os.chdir(directory)
-            try:
-                checker = load_checker()
-                with redirect_stdout(io.StringIO()):
-                    code = checker.main(["--prod"])
-            finally:
-                os.chdir(cwd)
-        self.assertEqual(code, 0)
-        self.assertTrue(any("deprecated" in w for w in checker.WARNINGS))
 
     def test_a_mismatched_jwt_secret_fails(self):
         code, output, checker = self.run_checker(secret="different")

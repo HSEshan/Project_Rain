@@ -33,9 +33,7 @@ class EventType(str, Enum):
     def is_user_addressed(cls, event_type: "EventType | str") -> bool:
         """Whether `receiver_id` holds a user id rather than a channel id.
 
-        Delivery differs by addressing: user-addressed events resolve through
-        `user:{id}:grpc_endpoint`, channel-addressed ones through
-        `channel:{id}:grpc_endpoints`. Keep this the only place that knows.
+        They go out on different topics (`libs.event.bus`). Keep this the only place that knows.
         """
         return cls(event_type) in USER_ADDRESSED_EVENT_TYPES
 
@@ -50,12 +48,9 @@ class TargetType(str, Enum):
 
     This is the field `receiver_id` never had. `receiver_id` is a pun: a channel
     id for `message` and `voice_state`, a user id for `notification` and
-    `friend_request`, with nothing on the wire saying which. Reading a raw entry
-    out of `stream_shard:7` told you nothing without also holding this module.
+    `friend_request`, with nothing on the wire saying which.
 
-    Delivery still differs the same way it always did: USER resolves through
-    `user:{id}:grpc_endpoint`, CHANNEL through `channel:{id}:grpc_endpoints`.
-    The difference is that the event now says so itself.
+    USER goes out on `u:{id}`, CHANNEL on `ch:{id}` (`libs.event.bus`).
 
     Adding a third member (GUILD is the likely one) is the point of the exercise:
     a guild-wide event is neither channel- nor single-user-addressed, and today
@@ -119,7 +114,7 @@ class EventAction(str, Enum):
     # Only ever sent to the reader themselves.
     READ_STATE_UPDATED = "read_state_updated"
     # This socket is sending too fast. Written straight to it by the gateway and
-    # never published, so it does not reach the stream or any other connection.
+    # never published, so it does not reach any other connection.
     RATE_LIMITED = "rate_limited"
     # A session of the recipient's has ended (signed out, or a stolen refresh
     # token was noticed). For the gateway, which closes the sockets opened by
@@ -156,8 +151,7 @@ class Event(BaseModel):
 
     This is the *expand* half of an expand-and-contract migration. The contract
     half, deleting `receiver_id`, waits until nothing in flight still speaks the
-    old shape: no entry left in a stream shard, and no browser still running
-    JavaScript from before the deploy. See devnotes.md, Appendix A1.
+    old shape: no browser still running JavaScript from before the deploy.
     """
 
     event_id: str = Field(default_factory=generate_id)
