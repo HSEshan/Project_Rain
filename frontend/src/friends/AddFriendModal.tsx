@@ -4,14 +4,14 @@ import Modal from "../shared/Modal";
 import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { errorText } from "../shared/errors";
-import { useFriendStore } from "./friendStore";
+import { useUiStore } from "../shared/uiStore";
 import { createFriendRequest } from "./apiClient";
 
 type Result = { ok: boolean; text: string } | null;
 
 export default function AddFriendModal() {
   const usernameRef = useRef<HTMLInputElement>(null);
-  const { isModalOpen, setIsModalOpen } = useFriendStore();
+  const { addFriendOpen, setAddFriendOpen } = useUiStore();
   const [result, setResult] = useState<Result>(null);
   const [sending, setSending] = useState(false);
 
@@ -41,12 +41,12 @@ export default function AddFriendModal() {
   const handleClose = () => {
     setSending(false);
     setResult(null);
-    setIsModalOpen(false);
+    setAddFriendOpen(false);
   };
 
   return (
     <Modal
-      isOpen={isModalOpen}
+      isOpen={addFriendOpen}
       onClose={handleClose}
       title="Add a friend"
       description="Send a request by username. A DM channel opens as soon as they accept."

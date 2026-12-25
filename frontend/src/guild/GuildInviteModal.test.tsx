@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import GuildInviteModal from "./GuildInviteModal";
 import { useGuildStore } from "./guildStore";
-import { useFriendStore } from "../friends/friendStore";
+import { queryClient } from "../shared/queryClient";
+import { Queries } from "../test/queries";
 
 const invite = vi.fn();
 const list = vi.fn();
@@ -15,11 +16,12 @@ vi.mock("./apiClient", () => ({
   postInviteLink: () => create(),
 }));
 
+vi.mock("../friends/apiClient", () => ({ getFriends: async () => [] }));
+
 const open = useGuildStore.getState().setInviteModalGuildId;
 function showForm() {
-  useFriendStore.setState({ fetchFriends: async () => {} });
   open("a");
-  render(<GuildInviteModal />);
+  render(<GuildInviteModal />, { wrapper: Queries });
 }
 
 function typeName(value: string) {
@@ -98,6 +100,8 @@ it("clears copy feedback timers when the dialog closes", async () => {
     await act(async () => showForm());
     await act(async () => { fireEvent.click(screen.getByLabelText("Copy link")); });
     act(() => open(null));
+    // The friends list's own clean-up timer is not the dialog's
+    queryClient.clear();
     // jsdom reports a focus change through a zero-delay timer of its own
     vi.advanceTimersByTime(0);
     expect(vi.getTimerCount()).toBe(0);

@@ -2,8 +2,9 @@ import { useChannelStore } from "./channelStore";
 import { useMessageStore } from "./messageStore";
 import { useReadStore } from "./readStore";
 import { useUserStore } from "./userStore";
+import { useUiStore } from "./uiStore";
 import { useGuildStore } from "../guild/guildStore";
-import { useFriendStore } from "../friends/friendStore";
+import { queryClient } from "./queryClient";
 import { useVoiceStore } from "../voice/voiceStore";
 import { useIncomingCallStore } from "../voice/incomingCall";
 import { useGroupDMStore } from "../messages/groupDMStore";
@@ -19,8 +20,10 @@ export function resetAllStores() {
   useReadStore.getState().reset();
   useUserStore.getState().clearUsers();
   useGuildStore.getState().reset();
-  useFriendStore.getState().reset();
+  queryClient.clear();
   useGroupDMStore.getState().reset();
+  // A dialog left open would be waiting for the next account
+  useUiStore.setState({ addFriendOpen: false, groupCreateOpen: false });
   // Also disconnects the SFU room — signing out must not leave a live mic
   useVoiceStore.getState().reset();
   useIncomingCallStore.getState().reset();

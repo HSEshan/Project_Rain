@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import AddFriendModal from "./AddFriendModal";
-import { useFriendStore } from "./friendStore";
+import { useUiStore } from "../shared/uiStore";
 
 const request = vi.fn();
 vi.mock("./apiClient", () => ({ createFriendRequest: () => request() }));
@@ -9,7 +9,7 @@ vi.mock("./apiClient", () => ({ createFriendRequest: () => request() }));
 it("does not clear a new username when an earlier request completes", async () => {
   let finish!: () => void;
   request.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
-  const open = () => useFriendStore.getState().setIsModalOpen(true);
+  const open = () => useUiStore.getState().setAddFriendOpen(true);
   open();
   const view = render(<AddFriendModal />);
   const input = () => screen.getByLabelText("Username") as HTMLInputElement;

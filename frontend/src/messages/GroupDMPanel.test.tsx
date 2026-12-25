@@ -9,9 +9,7 @@ vi.mock("./groupDMStore", () => ({
 vi.mock("../shared/channelStore", () => ({
   useChannelStore: () => ({ getChannel: () => ({ name: "Weekend" }) }),
 }));
-vi.mock("../friends/friendStore", () => ({
-  useFriendStore: () => ({ friends: [], fetchFriends: vi.fn() }),
-}));
+vi.mock("../friends/queries", () => ({ useFriends: () => ({ data: [] }) }));
 
 it("discards a cancelled group rename", () => {
   render(<MemoryRouter><GroupDMPanel channelId="g" onClose={vi.fn()} /></MemoryRouter>);

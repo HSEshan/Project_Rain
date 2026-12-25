@@ -5,7 +5,7 @@ import { create } from "zustand";
  *
  * It lives in a store rather than in each layout because the button that opens
  * a panel sits in the view header, which is a sibling of the panel, not a
- * parent. Nothing here needs resetting on logout.
+ * parent. Logout closes the dialogs (`resetStores.ts`); the rest can stay.
  */
 interface UiStore {
   /** Secondary sidebar (DM list, channel list) as a drawer below `lg`. */
@@ -24,6 +24,9 @@ interface UiStore {
   /** "New group" modal, opened from the messages sidebar. */
   groupCreateOpen: boolean;
   setGroupCreateOpen: (open: boolean) => void;
+  /** "Add a friend" modal, opened from the messages sidebar, Friends and Home. */
+  addFriendOpen: boolean;
+  setAddFriendOpen: (open: boolean) => void;
   closeAll: () => void;
 }
 
@@ -36,5 +39,7 @@ export const useUiStore = create<UiStore>((set) => ({
   setMembersOpen: (membersOpen) => set({ membersOpen }),
   groupCreateOpen: false,
   setGroupCreateOpen: (groupCreateOpen) => set({ groupCreateOpen }),
+  addFriendOpen: false,
+  setAddFriendOpen: (addFriendOpen) => set({ addFriendOpen }),
   closeAll: () => set({ panelOpen: false, membersOpen: false }),
 }));

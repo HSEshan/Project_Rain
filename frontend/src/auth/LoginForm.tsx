@@ -1,7 +1,6 @@
 import { useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { FiEye, FiEyeOff, FiLock, FiMail } from "react-icons/fi";
-import type { AxiosResponse } from "axios";
 import { useAuth } from "../auth/AuthContext";
 import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
@@ -28,21 +27,24 @@ export default function LoginForm() {
     e.preventDefault();
     setError("");
     setLoggingIn(true);
-    await postLogin(
-      usernameRef.current?.value || "",
-      passwordRef.current?.value || ""
-    )
-      .then((res: AxiosResponse) => {
-        if (res.status === 200) {
-          login(res.data);
-          // Back should not land on a sign-in form while signed in
-          navigate(takeInvitePath() ?? "/home", { replace: true });
-        }
-      })
-      .catch((err: unknown) => {
-        setError(loginErrorText(err));
-      })
-      .finally(() => setLoggingIn(false));
+    try {
+      // Loaded here so the public pages do not carry every store in the app
+      const { resetAllStores } = await import("../shared/resetStores");
+      const res = await postLogin(
+        usernameRef.current?.value || "",
+        passwordRef.current?.value || ""
+      );
+      // Someone else may still be signed in here: going back to the landing
+      // page and signing in again never passes through a sign-out.
+      resetAllStores();
+      login(res.data);
+      // Back should not land on a sign-in form while signed in
+      navigate(takeInvitePath() ?? "/home", { replace: true });
+    } catch (err) {
+      setError(loginErrorText(err));
+    } finally {
+      setLoggingIn(false);
+    }
   };
 
   return (

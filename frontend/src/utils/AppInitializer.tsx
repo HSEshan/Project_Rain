@@ -2,8 +2,13 @@ import { useEffect } from "react";
 import { useChannelStore } from "../shared/channelStore";
 import { useGuildStore } from "../guild/guildStore";
 import { useUserStore } from "../shared/userStore";
-import { useFriendStore } from "../friends/friendStore";
+import {
+  useFriends,
+  useIncomingRequests,
+  useOutgoingRequests,
+} from "../friends/queries";
 import { useAuth } from "../auth/AuthContext";
+import { ON_ENTRY } from "../shared/queryClient";
 import { useReadStore } from "../shared/readStore";
 import { waitForSnapshot } from "../shared/snapshot";
 
@@ -12,14 +17,10 @@ export default function AppInitializer() {
   const { participants, fetchUserChannels, fetchDMChannelParticipants } =
     useChannelStore();
   const { fetchUsers, mergeUsers } = useUserStore();
-  const {
-    fetchFriends,
-    fetchFriendRequests,
-    fetchOutgoingRequests,
-    friends,
-    friendRequests,
-    outgoingRequests,
-  } = useFriendStore();
+  // Mounted for the whole session, so these stay loaded on every page
+  const { data: friends } = useFriends(ON_ENTRY);
+  const { data: friendRequests } = useIncomingRequests(ON_ENTRY);
+  const { data: outgoingRequests } = useOutgoingRequests(ON_ENTRY);
 
   const selfId = useAuth().getCurrentUser()?.id;
   const { setSelfId, fetchReadStates } = useReadStore();
@@ -54,9 +55,6 @@ export default function AppInitializer() {
           loadConversations(),
           fetchUserGuilds(),
           fetchInvites(),
-          fetchFriends(),
-          fetchFriendRequests(),
-          fetchOutgoingRequests(),
         ]);
       } catch (error) {
         console.error("Failed to initialize app:", error);
@@ -72,16 +70,13 @@ export default function AppInitializer() {
     fetchInvites,
     fetchUserChannels,
     fetchDMChannelParticipants,
-    fetchFriends,
-    fetchFriendRequests,
-    fetchOutgoingRequests,
     fetchReadStates,
   ]);
 
   // The friends endpoint already returns usernames; seed the user store with
   // them so friend rows never flash "Loading...".
   useEffect(() => {
-    if (friends.length > 0) mergeUsers(friends);
+    if (friends) mergeUsers(friends);
   }, [friends, mergeUsers]);
 
   // Everyone else we only know by id has to be looked up in bulk.
@@ -89,8 +84,8 @@ export default function AppInitializer() {
     const users_to_load = Array.from(
       new Set([
         ...Object.values(participants).flat(),
-        ...friendRequests.map((friendRequest) => friendRequest.from_user_id),
-        ...outgoingRequests.map((friendRequest) => friendRequest.to_user_id),
+        ...(friendRequests ?? []).map((friendRequest) => friendRequest.from_user_id),
+        ...(outgoingRequests ?? []).map((friendRequest) => friendRequest.to_user_id),
       ])
     );
     if (users_to_load.length > 0) {

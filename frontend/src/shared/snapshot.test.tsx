@@ -1,6 +1,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppInitializer from "../utils/AppInitializer";
+import { Queries } from "../test/queries";
 import { useVoiceStore } from "../voice/voiceStore";
 import { useChannelStore } from "./channelStore";
 import { useReadStore } from "./readStore";
@@ -92,7 +93,7 @@ describe("a snapshot", () => {
 
 describe("the first load", () => {
   it("asks rest_api for none of it once a snapshot arrives", async () => {
-    render(<AppInitializer />);
+    render(<AppInitializer />, { wrapper: Queries });
     await tick(500);
     applySnapshot(snapshot);
     await tick(10_000);
@@ -101,8 +102,20 @@ describe("the first load", () => {
     expect(api.get).toHaveBeenCalled();
   });
 
+  it("reads the friends lists again on every entry, however new they are", async () => {
+    const friendReads = () =>
+      api.get.mock.calls.filter(([url]) => url === "/friendship/friends/me").length;
+    const { unmount } = render(<AppInitializer />, { wrapper: Queries });
+    await tick(100);
+    expect(friendReads()).toBe(1);
+    unmount();
+    render(<AppInitializer />, { wrapper: Queries });
+    await tick(100);
+    expect(friendReads()).toBe(2);
+  });
+
   it("asks at once when the gateway has no snapshot", async () => {
-    render(<AppInitializer />);
+    render(<AppInitializer />, { wrapper: Queries });
     await tick();
     expect(conversationRequests()).toEqual([]);
     snapshotUnavailable();
@@ -114,7 +127,7 @@ describe("the first load", () => {
   });
 
   it("asks for nothing after signing out while it waits", async () => {
-    const { unmount } = render(<AppInitializer />);
+    const { unmount } = render(<AppInitializer />, { wrapper: Queries });
     await tick(500);
     unmount();
     await tick(10_000);
@@ -122,7 +135,7 @@ describe("the first load", () => {
   });
 
   it("asks after 3 s when no socket ever answers", async () => {
-    render(<AppInitializer />);
+    render(<AppInitializer />, { wrapper: Queries });
     await tick(2999);
     expect(conversationRequests()).toEqual([]);
     await tick(1);

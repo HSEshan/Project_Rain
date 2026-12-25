@@ -1,8 +1,9 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { FiMessageCircle, FiUserPlus, FiUsers } from "react-icons/fi";
-import { useFriendStore } from "./friendStore";
+import { useFriends, useIncomingRequests, useOutgoingRequests } from "./queries";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
+import { useUiStore } from "../shared/uiStore";
 import FriendRequestList from "./FriendRequestList";
 import Avatar from "../shared/Avatar";
 import ProfileTrigger from "../profile/ProfileTrigger";
@@ -16,18 +17,12 @@ const TABS: Tab[] = ["all", "incoming", "sent"];
 
 /** Landing panel for /dm — friends, incoming requests and outgoing requests. */
 export default function FriendsPage() {
-  const {
-    friends,
-    outgoingRequests,
-    friendRequests,
-    setIsModalOpen,
-    friendsStatus,
-    fetchFriends,
-    incomingStatus,
-    outgoingStatus,
-    fetchFriendRequests,
-    fetchOutgoingRequests,
-  } = useFriendStore();
+  const friendList = useFriends();
+  const incoming = useIncomingRequests();
+  const outgoing = useOutgoingRequests();
+  const { data: friends = [] } = friendList;
+  const { data: outgoingRequests = [] } = outgoing;
+  const setAddFriendOpen = useUiStore((state) => state.setAddFriendOpen);
   const { getDMChannelWithUser } = useChannelStore();
   const { getUser: getUserFromStore } = useUserStore();
   const navigate = useNavigate();
@@ -36,8 +31,7 @@ export default function FriendsPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab") as Tab | null;
   const tab: Tab = requested && TABS.includes(requested) ? requested : "all";
-  const requestStatus = tab === "incoming" ? incomingStatus : outgoingStatus;
-  const retry = tab === "incoming" ? fetchFriendRequests : fetchOutgoingRequests;
+  const requests = tab === "incoming" ? incoming : outgoing;
   const setTab = (next: Tab) =>
     setParams(next === "all" ? {} : { tab: next }, { replace: false });
 
@@ -48,7 +42,7 @@ export default function FriendsPage() {
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "all", label: "All", count: friends.length },
-    { id: "incoming", label: "Incoming", count: friendRequests.length },
+    { id: "incoming", label: "Incoming", count: incoming.data?.length ?? 0 },
     { id: "sent", label: "Sent", count: outgoingRequests.length },
   ];
 
@@ -63,7 +57,7 @@ export default function FriendsPage() {
             variant="primary"
             icon={<FiUserPlus size={14} />}
             aria-label="Add friend"
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => setAddFriendOpen(true)}
           >
             <span className="hidden sm:inline">Add friend</span>
           </Button>
@@ -98,7 +92,7 @@ export default function FriendsPage() {
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
           {tab === "all" &&
-            (friends.length === 0 && friendsStatus === "loading" ? (
+            (friendList.isPending ? (
               <div role="status" aria-label="Loading friends" className="space-y-1.5">
                 {[0, 1, 2].map((i) => (
                   <div
@@ -107,13 +101,13 @@ export default function FriendsPage() {
                   />
                 ))}
               </div>
-            ) : friends.length === 0 && friendsStatus === "error" ? (
+            ) : friendList.isLoadingError ? (
               <EmptyState
                 icon={<FiUsers size={22} />}
                 title="Couldn't load your friends"
                 hint="The server didn't answer. Nothing has been lost."
                 action={
-                  <Button onClick={() => void fetchFriends()}>Try again</Button>
+                  <Button onClick={() => void friendList.refetch()}>Try again</Button>
                 }
               />
             ) : friends.length === 0 ? (
@@ -125,7 +119,7 @@ export default function FriendsPage() {
                   <Button
                     variant="primary"
                     icon={<FiUserPlus size={14} />}
-                    onClick={() => setIsModalOpen(true)}
+                    onClick={() => setAddFriendOpen(true)}
                   >
                     Add a friend
                   </Button>
@@ -164,20 +158,20 @@ export default function FriendsPage() {
               </ul>
             ))}
 
-          {tab !== "all" && requestStatus === "loading" && (
+          {tab !== "all" && requests.isPending && (
             <p role="status">Loading friend requests...</p>
           )}
-          {tab !== "all" && requestStatus === "error" && (
+          {tab !== "all" && requests.isError && (
             <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
               Could not load friend requests.
-              <Button size="sm" onClick={() => void retry()}>Try again</Button>
+              <Button size="sm" onClick={() => void requests.refetch()}>Try again</Button>
             </div>
           )}
-          {tab === "incoming" && (friendRequests.length > 0 || requestStatus === "ready") && (
+          {tab === "incoming" && incoming.data && (
             <FriendRequestList />
           )}
 
-          {tab === "sent" && (outgoingRequests.length > 0 || requestStatus === "ready") &&
+          {tab === "sent" && outgoing.data &&
             (outgoingRequests.length === 0 ? (
               <EmptyState
                 icon={<FiUserPlus size={22} />}

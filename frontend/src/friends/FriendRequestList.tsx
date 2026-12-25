@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FiCheck, FiUserPlus, FiX } from "react-icons/fi";
-import { useFriendStore } from "./friendStore";
+import { requestAnswered, useIncomingRequests } from "./queries";
 import { useUserStore } from "../shared/userStore";
 import { useChannelStore } from "../shared/channelStore";
 import { acceptFriendRequest, rejectFriendRequest } from "./apiClient";
@@ -9,7 +9,7 @@ import Avatar from "../shared/Avatar";
 import EmptyState from "../shared/EmptyState";
 
 export default function FriendRequestList() {
-  const { friendRequests, removeFriendRequest, fetchFriends } = useFriendStore();
+  const { data: friendRequests = [] } = useIncomingRequests();
   const { getUser: getUserFromStore, fetchUsers } = useUserStore();
   const { fetchUserChannels, setParticipants } = useChannelStore();
   const [busy, setBusy] = useState<string | null>(null);
@@ -20,14 +20,14 @@ export default function FriendRequestList() {
     setError("");
     try {
       const res = await acceptFriendRequest(id);
-      removeFriendRequest(id);
+      const lists = requestAnswered(id);
 
       // The new DM has to show up without a page reload
       const { friend_id, dm_channel_id } = res.data;
       await fetchUserChannels();
       setParticipants(dm_channel_id, [friend_id]);
       await fetchUsers([friend_id]);
-      await fetchFriends();
+      await lists;
     } catch (err) {
       setError(errorText(err, "Could not accept that request."));
     } finally {
@@ -40,7 +40,7 @@ export default function FriendRequestList() {
     setError("");
     try {
       await rejectFriendRequest(id);
-      removeFriendRequest(id);
+      await requestAnswered(id);
     } catch (err) {
       setError(errorText(err, "Could not reject that request."));
     } finally {

@@ -4,8 +4,11 @@ import { MemoryRouter } from "react-router-dom";
 import { useChannelStore } from "../shared/channelStore";
 import { useReadStore } from "../shared/readStore";
 import { useUiStore } from "../shared/uiStore";
+import { Queries } from "../test/queries";
 import { ChannelType } from "../shared/types";
 import { MessageSidebar } from "./MessageSidebar";
+
+vi.mock("../friends/apiClient", () => ({ getUserFriendRequests: async () => [] }));
 
 afterEach(() => {
   cleanup();
@@ -24,7 +27,7 @@ function renderSidebar() {
     channels: Object.fromEntries(channels.map((channel) => [channel.id, channel])),
   });
   const participants = vi.spyOn(useChannelStore.getState(), "getParticipants");
-  render(<MemoryRouter><MessageSidebar /></MemoryRouter>);
+  render(<MemoryRouter><MessageSidebar /></MemoryRouter>, { wrapper: Queries });
   return participants.mockClear();
 }
 

@@ -13,7 +13,7 @@ import {
   leaveGroupDM,
   renameGroupDM,
 } from "../shared/channelApiClient";
-import { useFriendStore } from "../friends/friendStore";
+import { useFriends } from "../friends/queries";
 import ProfileTrigger from "../profile/ProfileTrigger";
 import { useGroupDMStore } from "./groupDMStore";
 
@@ -36,7 +36,7 @@ export default function GroupDMPanel({
   const { getMembers, fetchMembers, setMembers, forget } = useGroupDMStore();
   const { getChannel, addChannel, removeChannel, refreshChannel } =
     useChannelStore();
-  const { friends, fetchFriends } = useFriendStore();
+  const { data: friends = [] } = useFriends();
   const navigate = useNavigate();
 
   // From `xl` up this is a column beside the chat, not a drawer over it
@@ -56,8 +56,7 @@ export default function GroupDMPanel({
 
   useEffect(() => {
     void fetchMembers(channelId);
-    void fetchFriends();
-  }, [channelId, fetchMembers, fetchFriends]);
+  }, [channelId, fetchMembers]);
 
   useEffect(() => {
     setName(channel?.name ?? "");

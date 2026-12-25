@@ -9,7 +9,8 @@ import {
   FiUsers,
   FiVolume2,
 } from "react-icons/fi";
-import { useFriendStore } from "../friends/friendStore";
+import { useIncomingRequests } from "../friends/queries";
+import { useUiStore } from "../shared/uiStore";
 import { useGuildStore } from "../guild/guildStore";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
@@ -63,7 +64,8 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  * The shortcuts are now only the first-run screen, where they are the point.
  */
 export default function HomePage() {
-  const { setIsModalOpen: openAddFriend, friendRequests } = useFriendStore();
+  const { data: friendRequests = [] } = useIncomingRequests();
+  const openAddFriend = useUiStore((state) => state.setAddFriendOpen);
   const {
     setModalOpen: openCreateGuild,
     invites,

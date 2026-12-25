@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.10",
     "axios": "^1.21.1",
     "livekit-client": "^2.21.0",
     "ogl": "^1.0.11",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FiAtSign, FiUserPlus } from "react-icons/fi";
 import Modal from "../shared/Modal";
 import Avatar from "../shared/Avatar";
@@ -6,7 +6,7 @@ import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { errorText } from "../shared/errors";
 import { useGuildStore } from "./guildStore";
-import { useFriendStore } from "../friends/friendStore";
+import { useFriends } from "../friends/queries";
 import { postGuildInvite } from "./apiClient";
 import GuildInviteLinks from "./GuildInviteLinks";
 
@@ -19,7 +19,7 @@ export default function GuildInviteModal() {
 
 function InviteForm({ guildId }: { guildId: string }) {
   const { setInviteModalGuildId, getGuild, getMembers } = useGuildStore();
-  const { friends, fetchFriends } = useFriendStore();
+  const { data: friends = [] } = useFriends();
   const [username, setUsername] = useState("");
   const [result, setResult] = useState<Result>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -28,10 +28,6 @@ function InviteForm({ guildId }: { guildId: string }) {
   const memberIds = new Set(getMembers(guildId).map((m) => m.user_id));
   // Someone already in the guild cannot be invited again, so do not offer it
   const invitable = friends.filter((friend) => !memberIds.has(friend.id));
-
-  useEffect(() => {
-    void fetchFriends();
-  }, [guildId, fetchFriends]);
 
   const invite = async (
     target: { username: string } | { user_id: string },

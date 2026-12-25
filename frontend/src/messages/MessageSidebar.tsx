@@ -4,7 +4,7 @@ import { FiPlus, FiUserPlus, FiUsers } from "react-icons/fi";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
 import { useUiStore } from "../shared/uiStore";
-import { useFriendStore } from "../friends/friendStore";
+import { useIncomingRequests } from "../friends/queries";
 import { ChannelType } from "../shared/types";
 import { useVoiceStore } from "../voice/voiceStore";
 import { useReadStore } from "../shared/readStore";
@@ -26,7 +26,8 @@ export function MessageSidebar() {
     await fetchDMChannelParticipants();
   };
   const channelsStatus = useChannelStore((state) => state.channelsStatus);
-  const { setIsModalOpen, friendRequests } = useFriendStore();
+  const { data: friendRequests = [] } = useIncomingRequests();
+  const setAddFriendOpen = useUiStore((state) => state.setAddFriendOpen);
   const { getUser: getUserFromStore } = useUserStore();
   const setGroupCreateOpen = useUiStore((state) => state.setGroupCreateOpen);
   const rosters = useVoiceStore((state) => state.rosters);
@@ -88,7 +89,7 @@ export function MessageSidebar() {
             <FiUsers size={14} />
           </button>
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => setAddFriendOpen(true)}
             aria-label="Add friend"
             title="Add friend"
             className="flex h-8 w-8 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-white/5 hover:text-white"

@@ -4,7 +4,7 @@ import { FiHome, FiLogOut, FiMessageCircle, FiUsers } from "react-icons/fi";
 import { useAuth } from "../auth/AuthContext";
 import { useWebSocket } from "../utils/WebsocketProvider";
 import { useGuildStore } from "../guild/guildStore";
-import { useFriendStore } from "../friends/friendStore";
+import { useIncomingRequests } from "../friends/queries";
 import { resetAllStores } from "../shared/resetStores";
 import { useChannelStore } from "../shared/channelStore";
 import { useReadStore } from "../shared/readStore";
@@ -28,7 +28,7 @@ export function Sidebar() {
   const navigate = useNavigate();
 
   const invites = useGuildStore((state) => state.invites);
-  const friendRequests = useFriendStore((state) => state.friendRequests);
+  const { data: friendRequests = [] } = useIncomingRequests();
   // Conversations with something unread, plus requests waiting: both are
   // answered from the Messages page. It used to count requests alone, so it
   // read as an unread message that was not there.

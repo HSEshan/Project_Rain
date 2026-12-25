@@ -1,26 +1,29 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
+import { Queries } from "../test/queries";
 import FriendsPage from "./FriendsPage";
-import { useFriendStore } from "./friendStore";
 
-vi.mock("./apiClient", () => ({
-  getUserFriendRequests: vi.fn().mockRejectedValue(new Error("offline")),
-  getOutgoingFriendRequests: vi.fn().mockRejectedValue(new Error("offline")),
+const api = vi.hoisted(() => ({
+  getFriends: vi.fn(),
+  getUserFriendRequests: vi.fn(),
+  getOutgoingFriendRequests: vi.fn(),
 }));
+vi.mock("./apiClient", () => api);
+vi.mock("../shared/ViewHeader", () => ({ default: () => null }));
 
-it.each(["incoming", "sent"])("shows a failed %s load instead of an empty list", async tab => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  const store = useFriendStore.getState();
-  store.reset();
-  await Promise.allSettled([store.fetchFriendRequests(), store.fetchOutgoingRequests()]);
+it.each(["all", "incoming", "sent"])("shows a failed %s load instead of an empty list, and can retry", async (tab) => {
+  for (const read of Object.values(api)) read.mockReset().mockRejectedValue(new Error("offline"));
   render(
     <MemoryRouter initialEntries={["/dm?tab=" + tab]}>
       <FriendsPage />
-    </MemoryRouter>
+    </MemoryRouter>,
+    { wrapper: Queries }
   );
-  expect(screen.getByRole("alert").textContent).toContain("Could not load");
-  expect(screen.queryByText(/Nothing pending|No incoming requests/)).toBeNull();
+  const retry = await screen.findByText("Try again");
+  const empty = /Nothing pending|No incoming requests|No friends yet/;
+  expect(screen.queryByText(empty)).toBeNull();
+  for (const read of Object.values(api)) read.mockResolvedValue([]);
+  fireEvent.click(retry);
+  expect(await screen.findByText(empty)).toBeDefined();
 });
-
-vi.mock("../shared/ViewHeader", () => ({ default: () => null }));

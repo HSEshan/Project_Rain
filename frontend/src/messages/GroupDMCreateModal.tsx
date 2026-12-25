@@ -6,7 +6,7 @@ import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { errorText } from "../shared/errors";
-import { useFriendStore } from "../friends/friendStore";
+import { useFriends } from "../friends/queries";
 import { useChannelStore } from "../shared/channelStore";
 import { createGroupDM } from "../shared/channelApiClient";
 import { useUiStore } from "../shared/uiStore";
@@ -23,7 +23,7 @@ const MAX_MEMBERS = 10;
  */
 export default function GroupDMCreateModal() {
   const { groupCreateOpen, setGroupCreateOpen } = useUiStore();
-  const { friends, friendsStatus, fetchFriends } = useFriendStore();
+  const { data: friends = [], isPending, isLoadingError, refetch } = useFriends();
   const { addChannel, refreshChannel } = useChannelStore();
   const navigate = useNavigate();
 
@@ -33,9 +33,10 @@ export default function GroupDMCreateModal() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 
+  // Always mounted, so opening it does not read the list by itself
   useEffect(() => {
-    if (groupCreateOpen) void fetchFriends();
-  }, [groupCreateOpen, fetchFriends]);
+    if (groupCreateOpen) void refetch();
+  }, [groupCreateOpen, refetch]);
 
   const close = () => {
     setCreating(false);
@@ -95,11 +96,14 @@ export default function GroupDMCreateModal() {
           maxLength={80}
         />
 
-        {friends.length === 0 ? (
+        {isLoadingError ? (
+          <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
+            Could not load friends.
+            <Button size="sm" onClick={() => void refetch()}>Try again</Button>
+          </div>
+        ) : friends.length === 0 ? (
           <p className="rounded-xl border border-white/[0.06] px-4 py-6 text-center text-sm text-ink-400">
-            {friendsStatus === "error"
-              ? "Could not load friends. Reopen this dialog to try again."
-              : friendsStatus === "loading"
+            {isPending
               ? "Loading friends..."
               : "You need friends before you can start a group. Add someone first."}
           </p>

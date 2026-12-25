@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { expect, it, vi } from "vitest";
+import { queryClient } from "../shared/queryClient";
+import { useUserStore } from "../shared/userStore";
 import LoginForm from "./LoginForm";
 
 vi.mock("./AuthContext", () => ({ useAuth: () => ({ login: vi.fn() }) }));
@@ -13,7 +15,7 @@ function Home() {
   return <button onClick={() => navigate(-1)}>Back</button>;
 }
 
-it("does not leave the sign-in form behind the Back button", async () => {
+const renderLogin = () =>
   render(
     <MemoryRouter initialEntries={["/", "/login"]}>
       <Routes>
@@ -23,7 +25,20 @@ it("does not leave the sign-in form behind the Back button", async () => {
       </Routes>
     </MemoryRouter>
   );
-  await act(async () => { fireEvent.click(screen.getByText("Sign in")); });
-  fireEvent.click(screen.getByText("Back"));
+
+it("does not leave the sign-in form behind the Back button", async () => {
+  renderLogin();
+  fireEvent.click(screen.getByText("Sign in"));
+  fireEvent.click(await screen.findByText("Back"));
   expect(screen.getByText("Landing")).toBeTruthy();
+});
+
+it("drops the previous account's data when no sign-out came first", async () => {
+  queryClient.setQueryData(["friends", "list"], [{ id: "1", username: "Sam" }]);
+  useUserStore.getState().mergeUsers([{ id: "1", username: "Sam" }]);
+  renderLogin();
+  fireEvent.click(screen.getByText("Sign in"));
+  await screen.findByText("Back");
+  expect(queryClient.getQueryData(["friends", "list"])).toBeUndefined();
+  expect(useUserStore.getState().users).toEqual({});
 });

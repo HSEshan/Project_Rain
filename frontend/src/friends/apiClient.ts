@@ -1,6 +1,6 @@
 import { type AxiosResponse } from "axios";
 import apiClient from "../utils/apiClientBase";
-import type { FriendRequest } from "./friendStore";
+import type { FriendRequest } from "./queries";
 import type { User } from "../shared/userStore";
 
 /**
@@ -11,9 +11,10 @@ import type { User } from "../shared/userStore";
  * already pending" and "User not found"; nothing here needs to guess.
  */
 
-export const getUserFriendRequests = async (): Promise<
-  AxiosResponse<FriendRequest[]>
-> => apiClient.get("/friendship/friends/request/me");
+export const getUserFriendRequests = async (): Promise<FriendRequest[]> => {
+  const response = await apiClient.get("/friendship/friends/request/me");
+  return response.data;
+};
 
 export const getOutgoingFriendRequests = async (): Promise<FriendRequest[]> => {
   const response = await apiClient.get("/friendship/friends/request/outgoing");
