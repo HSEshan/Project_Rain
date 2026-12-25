@@ -76,7 +76,7 @@ services:
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
       # How events reach the gateways; the same in rest_api and worker
-      - FANOUT=streams
+      - FANOUT=pubsub
     depends_on:
       redis:
         condition: service_healthy
@@ -114,7 +114,7 @@ services:
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
       # How events reach the gateways; the same in rest_api and worker
-      - FANOUT=streams
+      - FANOUT=pubsub
     restart: unless-stopped
     depends_on:
       redis:
