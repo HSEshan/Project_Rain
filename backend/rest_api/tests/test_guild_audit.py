@@ -207,17 +207,6 @@ def test_a_deleted_account_is_no_longer_named(side_effects):
     run(scenario())
 
 
-def test_deleting_the_guild_deletes_its_log(side_effects):
-    async def scenario():
-        async with world() as w:
-            guild_id, p = await a_guild(w)
-            await w.call(GuildService, "remove_guild_member", p["owner"], guild_id, p["mem"].id)
-            await w.call(GuildService, "delete_guild", p["owner"], guild_id)
-            assert await w.scalars(select(GuildAuditEntry.id)) == []
-
-    run(scenario())
-
-
 def test_old_entries_are_purged(side_effects):
     async def scenario():
         async with world() as w:

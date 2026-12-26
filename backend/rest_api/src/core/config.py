@@ -56,6 +56,10 @@ class SettingsFactory(BaseSettings):
     # is on. See src/demo/.
     DEMO_ENABLED: bool = False
 
+    # Remove deleted guilds and channels for good after a week (see
+    # src/channel/purge.py). Off by default: what it removes cannot come back.
+    PURGE_DELETED: bool = False
+
     # Voice (LiveKit SFU). The key/secret pair must match the one the livekit
     # container is started with — rest_api mints the join tokens. Defaulted so
     # that an env file written before voice existed still boots; the voice

@@ -17,6 +17,7 @@ from typing import Awaitable, Callable
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.auth.revocations import relist_ended_sessions
+from src.channel.purge import purge_deleted
 from src.guild.audit import purge_audit_log
 from src.media.service import MediaService
 from src.message.purge import purge_tombstones
@@ -54,6 +55,7 @@ JOBS = (
     Job("reconcile_call_rosters", timedelta(minutes=1), reconcile_rosters),
     Job("relist_ended_sessions", timedelta(minutes=1), relist_ended_sessions),
     Job("purge_tombstones", timedelta(hours=1), purge_tombstones),
+    Job("purge_deleted", timedelta(hours=1), purge_deleted),
     Job("purge_audit_log", timedelta(hours=1), purge_audit_log),
     Job("sweep_orphaned_attachments", timedelta(hours=1), sweep_orphaned_attachments),
 )

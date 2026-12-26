@@ -150,8 +150,8 @@ def test_channel_and_roster(action, side_effects):
 
             if action == "delete":
                 await race(w, change, create, NotFoundException)
-                assert not await w.scalars(select(Channel.id))
-                assert not await w.scalars(select(Guild.id))
+                assert not await w.scalars(select(Channel.id).where(Channel.deleted_at.is_(None)))
+                assert not await w.scalars(select(Guild.id).where(Guild.deleted_at.is_(None)))
             else:
                 channel = await race(w, create, change)
                 members = await w.scalars(
@@ -175,9 +175,8 @@ def test_final_leaves(side_effects):
                 lambda db: ChannelService(db).leave_group_dm(a, group),
                 lambda db: ChannelService(db).leave_group_dm(b, group),
             )
-            assert not await w.scalars(select(Channel.id))
+            assert not await w.scalars(select(Channel.id).where(Channel.deleted_at.is_(None)))
             assert not await w.scalars(select(ChannelMember.id))
-            assert not await w.scalars(select(Message.id))
 
     run(scenario())
 

@@ -98,7 +98,7 @@ class ChannelService(BaseService):
     async def delete_guild_channel(
         self, user: CurrentUser, channel_id: str
     ) -> None:
-        """Delete a guild channel and its messages.
+        """Delete a guild channel. Its messages follow with the purge.
 
         Guild channels only. A DM has no one with the standing to delete it for
         the other person, and a group DM ends when its last member leaves.
@@ -106,7 +106,9 @@ class ChannelService(BaseService):
         async with self.db.begin():
             # Resolve only the lock key. The channel may disappear while we wait.
             result = await self.db.execute(
-                select(Channel.guild_id).where(Channel.id == channel_id)
+                select(Channel.guild_id).where(
+                    Channel.id == channel_id, Channel.deleted_at.is_(None)
+                )
             )
             row = result.one_or_none()
             if row is None or row.guild_id is None:
@@ -338,9 +340,8 @@ class ChannelService(BaseService):
             )
             emptied = not remaining
             if emptied:
-                # Nobody can ever reach this channel again, and its messages
-                # are unreachable with it. Leaving the rows behind would be an
-                # unbounded, permanently orphaned table.
+                # Nobody can ever reach this channel again, so the purge takes
+                # it and its messages.
                 await ChannelRepository.delete_channels(self.db, [channel_id])
             else:
                 await self._reassign_owner_if_needed(channel, remaining)

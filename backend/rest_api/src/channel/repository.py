@@ -1,6 +1,6 @@
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from libs.db import Channel, ChannelMember, ChannelType, Message, User
+from libs.db import Channel, ChannelMember, ChannelType, Message, User, generate_timestamp
 from src.channel.schemas import DMChannelCreate
 from src.utils.exceptions import NotFoundException
 
@@ -11,7 +11,7 @@ class ChannelRepository:
     async def lock_channel(db: AsyncSession, channel_id: str, missing: str) -> Channel:
         result = await db.execute(
             select(Channel)
-            .where(Channel.id == channel_id)
+            .where(Channel.id == channel_id, Channel.deleted_at.is_(None))
             .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         )
@@ -25,7 +25,7 @@ class ChannelRepository:
         # Guild deletion holds the guild first. Match other multi-channel writers.
         result = await db.execute(
             select(Channel)
-            .where(Channel.guild_id == guild_id)
+            .where(Channel.guild_id == guild_id, Channel.deleted_at.is_(None))
             .order_by(Channel.id)
             .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
@@ -34,7 +34,27 @@ class ChannelRepository:
 
     @staticmethod
     async def delete_channels(db: AsyncSession, channel_ids: list[str]) -> None:
-        """Drop channels and everything that points at them.
+        """Take channels away from everyone, now. Their messages stay until the
+        purge (`src/channel/purge.py`).
+
+        What hides them is having no members: every read, send and call checks
+        for a membership. Only a lookup that does not needs `deleted_at`.
+        """
+        if not channel_ids:
+            return
+        await db.execute(
+            delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids))
+        )
+        await db.execute(
+            update(Channel)
+            .where(Channel.id.in_(channel_ids))
+            .values(deleted_at=generate_timestamp())
+        )
+
+    @staticmethod
+    async def erase_channels(db: AsyncSession, channel_ids: list[str]) -> None:
+        """Remove channels for good, with everything that points at them. For
+        the demo reset, whose channels are small and nobody's to miss.
 
         Memberships go by cascade. Messages do not, on purpose, so they go
         first. Attachments need nothing here: their foreign key sets null, and
@@ -42,6 +62,13 @@ class ChannelRepository:
         """
         if not channel_ids:
             return
+        # Channels before messages, the order the purges lock them in
+        await db.execute(
+            select(Channel.id)
+            .where(Channel.id.in_(channel_ids))
+            .order_by(Channel.id)
+            .with_for_update()
+        )
         await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))
         await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
 
@@ -131,18 +158,6 @@ class ChannelRepository:
             .order_by(ChannelMember.joined_at)
         )
         return [(str(user_id), username) for user_id, username in members.all()]
-
-    @staticmethod
-    async def get_channels_by_guild_ids(
-        db: AsyncSession, guild_ids: list[str]
-    ) -> list[Channel]:
-        channel = await db.execute(
-            select(Channel).where(Channel.guild_id.in_(guild_ids))
-        )
-        result = channel.scalars().all()
-        if not result:
-            raise NotFoundException("No channels found for these guilds")
-        return result
 
     @staticmethod
     async def mark_read(

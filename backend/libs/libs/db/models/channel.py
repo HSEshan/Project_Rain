@@ -70,6 +70,11 @@ class Channel(Base):
     purged_seq: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+    # As `Guild.deleted_at`: nobody is a member any more, and the messages wait
+    # for the purge.
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class ChannelMember(Base):

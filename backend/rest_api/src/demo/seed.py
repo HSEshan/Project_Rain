@@ -186,7 +186,9 @@ async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
     guild_result = await db.execute(
         # IDs are random UUIDs. Only use them to break timestamp ties.
         select(Guild).where(
-            Guild.name == DEMO_GUILD_NAME, Guild.owner_id == demo_user.id
+            Guild.name == DEMO_GUILD_NAME,
+            Guild.owner_id == demo_user.id,
+            Guild.deleted_at.is_(None),
         ).order_by(Guild.created_at, Guild.id).limit(1)
     )
     guild = guild_result.scalar_one_or_none()
@@ -240,6 +242,7 @@ async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
                 Channel.guild_id == guild.id,
                 Channel.name == definition.name,
                 Channel.type == definition.type,
+                Channel.deleted_at.is_(None),
             ).order_by(Channel.created_at, Channel.id).limit(1)
         )
         channel = existing.scalar_one_or_none()
@@ -365,7 +368,8 @@ async def reset_demo_state(
     # --- guilds the visitor created --------------------------------------
     # Owned by anyone in the cast rather than by the visitor, because the visitor
     # can transfer a guild to one of them, the demo guild included. The lookup
-    # above then builds a fresh one, and the old one is caught here.
+    # above then builds a fresh one, and the old one is caught here. So is one the
+    # visitor deleted: the demo does not wait for the purge.
     stray_guilds = await db.execute(
         select(Guild.id, Guild.icon_key).where(
             Guild.owner_id.in_(seed_user_ids), Guild.id != demo_guild.id
@@ -379,7 +383,7 @@ async def reset_demo_state(
             .scalars()
             .all()
         )
-        await ChannelRepository.delete_channels(db, list(channel_ids))
+        await ChannelRepository.erase_channels(db, list(channel_ids))
         await db.execute(delete(GuildInvite).where(GuildInvite.guild_id == guild_id))
         await db.execute(delete(GuildMember).where(GuildMember.guild_id == guild_id))
         await db.execute(delete(Guild).where(Guild.id == guild_id))
@@ -458,7 +462,7 @@ async def reset_demo_state(
             ),
         )
     )
-    await ChannelRepository.delete_channels(db, list(stray_channels))
+    await ChannelRepository.erase_channels(db, list(stray_channels))
 
     # --- friendships but the seeded ones, and every request ---------------
     await db.execute(

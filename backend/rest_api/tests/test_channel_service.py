@@ -261,7 +261,7 @@ def test_the_owner_leaving_hands_the_room_to_the_longest_standing_member(side_ef
     run(scenario())
 
 
-def test_the_last_one_out_deletes_the_channel_and_its_messages(side_effects):
+def test_the_last_one_out_leaves_the_channel_to_the_purge(side_effects):
     async def scenario():
         async with world() as w:
             a, b, c = [await w.user(n) for n in "abc"]
@@ -271,8 +271,7 @@ def test_the_last_one_out_deletes_the_channel_and_its_messages(side_effects):
                 await db.commit()
             for person in (a, b, c):
                 await w.call(ChannelService, "leave_group_dm", person, group)
-            assert await w.scalar(select(Channel.id).where(Channel.id == group)) is None
-            assert await w.scalars(select(Message.id)) == []
+            assert await w.scalar(select(Channel.deleted_at).where(Channel.id == group))
 
     run(scenario())
 
@@ -318,7 +317,8 @@ def test_deleting_a_guild_channel_is_for_admins_and_never_a_dm(side_effects):
             with pytest.raises(NotFoundException):
                 await w.call(ChannelService, "delete_guild_channel", p["out"], str(channel.id))
             await w.call(ChannelService, "delete_guild_channel", p["admin"], str(channel.id))
-            assert await w.scalar(select(Channel.id).where(Channel.id == channel.id)) is None
+            assert await members_of(w, channel.id) == set()
+            assert channel.id not in [c.id for c in await w.guild_channels(guild_id)]
             assert side_effects.closed_rooms == [str(channel.id)]
 
             dm = await w.channel(ChannelType.DM, p["mem"], p["out"])

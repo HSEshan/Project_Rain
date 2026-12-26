@@ -46,8 +46,9 @@ async def allocate_seqs(
     `{A: [n, n+1, n+2], B: [m]}`. Pop from the front of each list in the same
     order to keep the numbers in arrival order.
 
-    A channel that does not exist gets no entry. The insert for it will fail
-    on its foreign key, which is the caller's existing error path.
+    A channel that does not exist, or was deleted, gets no entry. The insert
+    for it will fail on its missing number, which is the caller's existing
+    error path.
     """
     counts = Counter(str(channel_id) for channel_id in channel_ids)
     if not counts:
@@ -60,14 +61,14 @@ async def allocate_seqs(
         # it locks rows in whatever order its plan reads them.
         await session.execute(
             select(Channel.id)
-            .where(Channel.id.in_(ids))
+            .where(Channel.id.in_(ids), Channel.deleted_at.is_(None))
             .order_by(Channel.id)
             .with_for_update(key_share=True)
         )
     taken = case(*((Channel.id == channel_id, n) for channel_id, n in counts.items()))
     result = await session.execute(
         update(Channel)
-        .where(Channel.id.in_(ids))
+        .where(Channel.id.in_(ids), Channel.deleted_at.is_(None))
         .values(last_seq=Channel.last_seq + taken)
         .returning(Channel.id, Channel.last_seq)
     )

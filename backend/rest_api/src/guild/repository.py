@@ -96,7 +96,9 @@ class GuildRepository:
         only reference the guild by foreign key. SQLite ignores it.
         """
         result = await db.execute(
-            select(Guild.id).where(Guild.id == guild_id).with_for_update(key_share=True)
+            select(Guild.id)
+            .where(Guild.id == guild_id, Guild.deleted_at.is_(None))
+            .with_for_update(key_share=True)
         )
         if result.scalar_one_or_none() is None:
             raise NotFoundException("Guild not found")
@@ -204,7 +206,7 @@ class GuildRepository:
     async def get_guild_channels(db: AsyncSession, guild_id: str) -> list[Channel]:
         channels = await db.execute(
             select(Channel)
-            .where(Channel.guild_id == guild_id)
+            .where(Channel.guild_id == guild_id, Channel.deleted_at.is_(None))
             .execution_options(populate_existing=True)
         )
         return channels.scalars().all()

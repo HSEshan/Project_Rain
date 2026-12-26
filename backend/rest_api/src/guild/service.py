@@ -17,6 +17,7 @@ from libs.db import (
     GuildMember,
     GuildMemberRole,
     User,
+    generate_timestamp,
     outbox,
 )
 from src.auth.utils import CurrentUser
@@ -647,11 +648,11 @@ class GuildService(BaseService):
         return GuildResponse.seen_by(standing, guild)
 
     async def delete_guild(self, user: CurrentUser, guild_id: str) -> None:
-        """Remove the guild and everything under it.
+        """Take the guild away from everyone, now, and leave its content for the
+        purge (`src/channel/purge.py`).
 
-        Invites and member rows go by cascade. Channels do not: `channels` has
-        no cascade from `guilds`, so they are deleted here first, or this fails
-        on the foreign key.
+        Nobody is a member and no invite is left, so there is no way to it or
+        into it. `lock_guild`, which every change takes, no longer finds it.
         """
         async with self.db.begin():
             await GuildRepository.lock_member_guild(self.db, guild_id)
@@ -659,14 +660,16 @@ class GuildService(BaseService):
                 self.db, guild_id, user.id, GuildPermission.DELETE_GUILD
             )
             guild = await self.get_guild_by_id(guild_id)
-            name, icon_key = guild.name, guild.icon_key
+            name = guild.name
             members = await self._member_ids(guild_id)
             channels = await ChannelRepository.lock_guild_channels(self.db, guild_id)
             rooms = self._rooms_of(channels)
             await ChannelRepository.delete_channels(
                 self.db, [channel.id for channel in channels]
             )
-            await self.db.delete(guild)
+            for model in (GuildMember, GuildInvite, GuildInviteLink):
+                await self.db.execute(delete(model).where(model.guild_id == guild_id))
+            guild.deleted_at = generate_timestamp()
             # Membership changed for every one of them, the owner included: their
             # sockets are still mapped to channels that no longer exist.
             await outbox.add(
@@ -681,7 +684,6 @@ class GuildService(BaseService):
                     for member_id in members
                 ),
             )
-        await delete_quietly([icon_key])
         await close_rooms(rooms)
 
     async def update_member_role(
@@ -831,10 +833,6 @@ class GuildService(BaseService):
             GuildMemberResponse.of(member, below_me=outranks(viewer, standing))
             for member, standing in members
         ]
-
-    async def get_guild_channels(self, guild_id: str) -> list[Channel]:
-        guild_channels = await GuildRepository.get_guild_channels(self.db, guild_id)
-        return guild_channels
 
 
 def get_guild_service(db: AsyncSession = Depends(get_db)):

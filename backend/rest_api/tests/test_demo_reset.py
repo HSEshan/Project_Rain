@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from libs.db import (
     Channel, ChannelMember, ChannelType, FriendRequest, Friendship, Guild,
-    GuildBan, GuildMember, Message, User,
+    GuildBan, GuildMember, Message, User, generate_timestamp,
 )
 from sqlalchemy import delete, select
 
@@ -79,7 +79,9 @@ def test_reset(change, side_effects):
                         guild.owner_id = friend.id
                 elif change == "delete_guild":
                     await ChannelRepository.delete_channels(db, [c.id for c in channels])
-                    await db.delete(guild)
+                    await db.execute(delete(GuildMember))
+                    db.add(guild)
+                    guild.deleted_at = generate_timestamp()
                 elif change in ("ban", "kick"):
                     await db.delete(await db.get(GuildMember, (guild.id, friend.id)))
                     await db.execute(delete(ChannelMember).where(
@@ -93,12 +95,17 @@ def test_reset(change, side_effects):
                 await seed.reset_demo_state(db)
             restored = await w.scalar(select(Guild))
             assert (restored.name, restored.owner_id) == (DEMO_GUILD_NAME, demo.id)
+            assert restored.deleted_at is None
             if change == "guild":
                 assert restored.id == guild.id
             current = await w.guild_channels(restored.id)
             assert sorted((c.name, c.type.value, c.description) for c in current) == sorted(
                 (c.name, c.type.value, c.description) for c in DEMO.channels
             )
+            # Unfiltered: nothing deleted is left for the purge either
+            assert len(await w.scalars(
+                select(Channel.id).where(Channel.guild_id.is_not(None))
+            )) == len(current)
             if change == "channel":
                 assert channel.id in {c.id for c in current}
             assert not await w.scalars(select(GuildBan))

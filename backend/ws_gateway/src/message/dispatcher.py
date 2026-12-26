@@ -112,8 +112,8 @@ class MessageEventDispatcher:
         seqs = await allocate_seqs(session, [e.channel_id for e in events])
         rows = []
         for e in events:
-            # No entry means the channel is gone; the row then fails its
-            # foreign key and takes the per-event path below
+            # No entry means the channel is gone; the row then fails for
+            # want of a number and takes the per-event path below
             seq = seqs[e.channel_id].pop(0) if e.channel_id in seqs else None
             rows.append(
                 {

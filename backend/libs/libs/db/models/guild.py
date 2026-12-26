@@ -32,6 +32,11 @@ class Guild(Base):
         default=generate_timestamp,
         onupdate=generate_timestamp,
     )
+    # Deleted, and waiting for `src/channel/purge.py` in rest_api. Its members
+    # went at once, and every read goes through a membership.
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     @property
     def icon_url(self) -> Optional[str]:
