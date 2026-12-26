@@ -13,7 +13,7 @@ from libs.db import (
     GuildMemberRole,
     GuildMemberStatus,
 )
-from src.guild.permissions import DENIED, GuildPermission, Standing, allows
+from libs.permissions import DENIED, GuildPermission, Standing, allows
 from src.guild.schemas import GuildCreate
 from src.utils.exceptions import ForbiddenException, NotFoundException
 
@@ -182,25 +182,6 @@ class GuildRepository:
         await db.flush()
         await db.refresh(new_channel)
         return new_channel
-
-    @staticmethod
-    async def get_user_guilds(
-        db: AsyncSession, user_id: str, guild_id: str | None = None
-    ) -> list[tuple[Guild, Standing]]:
-        """The guilds this user is in, or only `guild_id`, with their standing."""
-        query = (
-            select(Guild, GuildMember.role)
-            .join(GuildMember, GuildMember.guild_id == Guild.id)
-            .where(GuildMember.user_id == user_id)
-            # The same list every time, or it moves around between page loads
-            .order_by(Guild.created_at, Guild.id)
-        )
-        if guild_id is not None:
-            query = query.where(Guild.id == guild_id)
-        return [
-            (guild, Standing(role, is_owner=str(guild.owner_id) == str(user_id)))
-            for guild, role in await db.execute(query)
-        ]
 
     @staticmethod
     async def get_guild_channels(db: AsyncSession, guild_id: str) -> list[Channel]:

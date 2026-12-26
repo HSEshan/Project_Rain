@@ -5,7 +5,6 @@ from fastapi import Depends, UploadFile
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 from libs.db import (
     CALLABLE_CHANNEL_TYPES,
     Channel,
@@ -20,6 +19,12 @@ from libs.db import (
     generate_timestamp,
     outbox,
 )
+from libs.db.people_guilds import (
+    GuildInviteSummary,
+    GuildResponse,
+    get_guild_invites,
+    get_user_guilds,
+)
 from src.auth.utils import CurrentUser
 from src.database.core import get_db
 from src.database.service import BaseService
@@ -27,14 +32,12 @@ from src.channel.repository import ChannelRepository
 from src.demo.limits import refuse_demo_contact
 from src.guild import audit
 from src.guild.audit import AuditAction
-from src.guild.permissions import GuildPermission, Standing, can_assign, outranks
+from libs.permissions import GuildPermission, Standing, can_assign, outranks
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
     GuildBanResponse,
     GuildCreate,
-    GuildInviteSummary,
     GuildMemberResponse,
-    GuildResponse,
     GuildUpdate,
 )
 from src.media.images import ImageKind
@@ -79,8 +82,7 @@ class GuildService(BaseService):
         )
 
     async def get_user_guilds(self, user: CurrentUser) -> list[GuildResponse]:
-        guilds = await GuildRepository.get_user_guilds(self.db, user.id)
-        return [GuildResponse.seen_by(standing, guild) for guild, standing in guilds]
+        return await get_user_guilds(self.db, user.id)
 
     async def get_guild_by_id(self, guild_id: str) -> Guild:
         guild = await self.db.execute(
@@ -96,58 +98,15 @@ class GuildService(BaseService):
     async def get_guild_for_user(
         self, user: CurrentUser, guild_id: str
     ) -> GuildResponse:
-        found = await GuildRepository.get_user_guilds(self.db, user.id, guild_id)
+        found = await get_user_guilds(self.db, user.id, guild_id)
         if not found:
             raise NotFoundException("You are not a member of this guild")
-        guild, standing = found[0]
-        return GuildResponse.seen_by(standing, guild)
+        return found[0]
 
     async def get_user_guild_invites(
         self, user: CurrentUser
     ) -> list[GuildInviteSummary]:
-        """Invites waiting for this user.
-
-        Without this the only way to learn about an invite is the realtime
-        event, which a reload throws away — an invite sent while you were
-        offline would never be seen.
-        """
-        # Outer join on the inviter: the column is nullable, and an inner join
-        # would silently hide every invite that predates it.
-        inviter = aliased(User)
-        result = await self.db.execute(
-            select(
-                GuildInvite.invite_id,
-                GuildInvite.guild_id,
-                Guild.name,
-                GuildInvite.inviter_id,
-                inviter.username,
-                GuildInvite.expires_at,
-            )
-            .join(Guild, Guild.id == GuildInvite.guild_id)
-            .outerjoin(inviter, inviter.id == GuildInvite.inviter_id)
-            .where(
-                GuildInvite.user_id == user.id,
-                GuildInvite.expires_at > datetime.now(timezone.utc),
-            )
-        )
-        return [
-            GuildInviteSummary(
-                invite_id=str(invite_id),
-                guild_id=str(guild_id),
-                guild_name=guild_name,
-                inviter_id=str(inviter_id) if inviter_id else None,
-                inviter_username=inviter_username,
-                expires_at=expires_at,
-            )
-            for (
-                invite_id,
-                guild_id,
-                guild_name,
-                inviter_id,
-                inviter_username,
-                expires_at,
-            ) in result.all()
-        ]
+        return await get_guild_invites(self.db, user.id)
 
     async def create_guild_invite(
         self,

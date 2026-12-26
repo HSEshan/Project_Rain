@@ -70,7 +70,7 @@ def test_directory_reads(path):
                     if path == "guild":
                         guild_id = await w.guild(me, f"guild{i}")
 
-                # Compare with the original unordered reads on this same database.
+                # Compare with the plain reads on this same database.
                 if path == "friends":
                     expected = await w.scalars(
                         select(User)
@@ -80,6 +80,7 @@ def test_directory_reads(path):
                         .where(or_(
                             Friendship.user_1_id == me.id, Friendship.user_2_id == me.id
                         ), User.id != me.id)
+                        .order_by(Friendship.created_at, User.id)
                     )
                 elif path == "bulk":
                     expected = await w.scalars(select(User).where(User.id.in_(ids)))

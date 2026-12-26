@@ -1,13 +1,13 @@
 """The guild permission policy, walked exhaustively.
 
-No database and no server: `src/guild/permissions.py` is pure so that this file
+No database and no server: `libs/permissions.py` is pure so that this file
 can check every role against every permission rather than the handful of pairs
 an end-to-end test has the patience for.
 """
 
 import pytest
 from libs.db import GuildMemberRole
-from src.guild.permissions import (
+from libs.permissions import (
     DENIED,
     ROLE_PERMISSIONS,
     ROLE_RANK,

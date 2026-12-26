@@ -19,7 +19,7 @@ from libs.db import (
     GuildMemberRole,
 )
 from sqlalchemy import select, update
-from src.guild.permissions import Standing, assignable_roles, permissions_of
+from libs.permissions import Standing, assignable_roles, permissions_of
 from src.guild.schemas import GuildCreate, GuildUpdate, InviteLinkCreate
 from src.utils.exceptions import (
     AlreadyExistsException,

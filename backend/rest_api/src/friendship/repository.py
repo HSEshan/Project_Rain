@@ -1,10 +1,8 @@
 from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
 from libs.db import FriendRequest, Friendship
 from src.friendship.schemas import FriendRequestCreate
-from libs.db import User
 from src.user.repository import UserRepository
 from src.utils.exceptions import AlreadyExistsException, NotFoundException
 
@@ -60,24 +58,6 @@ class FriendshipRepository:
         return new_friend_request
 
     @staticmethod
-    async def get_friend_requests_by_user_id(
-        db: AsyncSession, user_id: str
-    ) -> list[FriendRequest]:
-        request = await db.execute(
-            select(FriendRequest).where(FriendRequest.to_user_id == user_id)
-        )
-        return request.scalars().all()
-
-    @staticmethod
-    async def get_outgoing_friend_requests(
-        db: AsyncSession, user_id: str
-    ) -> list[FriendRequest]:
-        request = await db.execute(
-            select(FriendRequest).where(FriendRequest.from_user_id == user_id)
-        )
-        return request.scalars().all()
-
-    @staticmethod
     async def get_friend_request_by_id(
         db: AsyncSession, friend_request_id: str, *, for_update: bool = False
     ) -> FriendRequest:
@@ -130,26 +110,6 @@ class FriendshipRepository:
         await db.delete(friend_request)
         await db.flush()
         return sender_id
-
-    @staticmethod
-    async def get_user_friends(db: AsyncSession, user_id: str) -> list[User]:
-        result = await db.execute(
-            select(User)
-            .options(load_only(User.id, User.username, User.avatar_key))
-            .join(
-                Friendship,
-                or_(Friendship.user_1_id == User.id, Friendship.user_2_id == User.id),
-            )
-            .where(
-                or_(
-                    Friendship.user_1_id == user_id,
-                    Friendship.user_2_id == user_id,
-                ),
-                User.id != user_id,  # exclude self
-            )
-        )
-        friends = result.scalars().all()
-        return friends
 
     @staticmethod
     async def all_friends(db: AsyncSession, actor_id: str, member_ids: list[str]) -> bool:

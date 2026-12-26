@@ -27,7 +27,7 @@ from src.database.service import BaseService
 from src.friendship.repository import FriendshipRepository
 from src.guild import audit
 from src.guild.audit import AuditAction
-from src.guild.permissions import GuildPermission
+from libs.permissions import GuildPermission
 from src.guild.repository import GuildRepository
 from src.realtime import events
 from src.voice.room_service import close_rooms, remove_from_rooms

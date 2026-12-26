@@ -1206,11 +1206,22 @@ status, _ = call("POST", f"/channels/{dm_channel_id}/voice/join", token=dave["to
 check("a non-member cannot call", status == 404, f"got {status}")
 
 print("== websocket round trip ==")
+# Someone with a row in every list, so that `READY` has something to get wrong
+listed, l_friend, l_asker, l_asked = (register(f"li_{n}") for n in ("me", "friend", "asker", "asked"))
+for sender, to in ((l_friend, listed), (l_asker, listed), (listed, l_asked)):
+    call("POST", f"/friendship/friends/request?to_username={to['username']}", token=sender["token"])
+_, waiting = call("GET", "/friendship/friends/request/me", token=listed["token"])
+from_friend = next(r["id"] for r in waiting if r["from_user_id"] == l_friend["id"])
+call("POST", f"/friendship/friends/request/{from_friend}/accept", token=listed["token"])
+call("POST", "/guilds/", {"name": "Mine", "description": ""}, token=listed["token"])
+_, theirs = call("POST", "/guilds/", {"name": "Theirs", "description": ""}, token=l_asker["token"])
+call("POST", f"/guilds/{theirs['id']}/invite", {"user_id": listed["id"]}, token=l_asker["token"])
 run_probe(
     "ws_probe.py",
     {
         "sender": alice,
         "receiver": bob,
+        "listed": listed,
         "channel_id": dm_channel_id,
         "text": f"smoke test {uuid.uuid4().hex[:6]}",
     },

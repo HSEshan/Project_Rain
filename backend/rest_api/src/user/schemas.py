@@ -4,37 +4,13 @@ from enum import Enum
 from typing import Optional
 
 from libs.db import BIO_MAX_LENGTH
+from libs.db.people_guilds import UserResponse
 from pydantic import BaseModel, Field, field_validator
 from src.utils.ids import MAX_BULK_IDS, Id
 
 
 class BulkUserRequest(BaseModel):
     ids: list[Id] = Field(max_length=MAX_BULK_IDS)
-
-
-class UserResponse(BaseModel):
-    """A user as anyone else is allowed to see them.
-
-    **Every route that returns a `User` must declare a response model.** The ORM
-    object carries `email` and `password_hash`, and FastAPI serialises whatever
-    it is handed: without this, `GET /users/` returned both to any authenticated
-    caller. Fixed 2026-08-25; do not remove a `response_model` from these routes.
-    """
-
-    id: str
-    username: str
-    # Null for most people, who have never uploaded one. The client falls back
-    # to the letter avatar, which is the common path rather than the edge case.
-    avatar_url: Optional[str] = None
-
-    model_config = {"from_attributes": True}
-
-    # `User.id` is a SQLAlchemy UUID column, so the attribute is a `uuid.UUID`
-    # and pydantic will not narrow that to `str` on its own.
-    @field_validator("id", mode="before")
-    @classmethod
-    def _as_str(cls, value):
-        return str(value)
 
 
 class BulkUserResponse(BaseModel):

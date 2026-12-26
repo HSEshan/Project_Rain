@@ -8,8 +8,9 @@ import {
   type GuildInvite,
 } from "./apiClient";
 import type { Guild, GuildMember } from "./types";
-import { queryClient, readAgain } from "../shared/queryClient";
+import { queryClient, readAgain, setFromSnapshot } from "../shared/queryClient";
 import { onResync } from "../shared/resync";
+import { fromSnapshot, onSnapshot } from "../shared/snapshot";
 import { eventBus } from "../utils/EventBus";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 
@@ -17,21 +18,24 @@ export const guildKeys = {
   all: ["guilds"],
   list: ["guilds", "list"],
   invites: ["guilds", "invites"],
+  everyMembers: ["guilds", "members"],
   members: (guildId: string | undefined) => ["guilds", "members", guildId],
 };
+
+const readGuilds = fromSnapshot((lists) => lists.guilds, () => getUserGuilds());
 
 /**
  * Until `data` is there, "not in this guild" means "not known yet".
  * Ask `data`, not `isSuccess`: a failed refresh clears that and keeps the list.
  */
 export const useGuilds = () =>
-  useQuery({ queryKey: guildKeys.list, queryFn: getUserGuilds });
+  useQuery({ queryKey: guildKeys.list, queryFn: readGuilds });
 
 /** One guild. Renders again only when that guild changes. */
 export const useGuild = (guildId: string | null | undefined) =>
   useQuery({
     queryKey: guildKeys.list,
-    queryFn: getUserGuilds,
+    queryFn: readGuilds,
     select: (guilds) => guilds.find((guild) => guild.id === guildId),
   }).data;
 
@@ -44,7 +48,10 @@ export const useGuildMembers = (guildId: string | undefined) =>
 
 /** Guild invitations waiting for this user. */
 export const useGuildInvites = () =>
-  useQuery({ queryKey: guildKeys.invites, queryFn: getMyGuildInvites });
+  useQuery({
+    queryKey: guildKeys.invites,
+    queryFn: fromSnapshot((lists) => lists.guild_invites, getMyGuildInvites),
+  });
 
 /**
  * Our own change: show it at once, then ask what is true now. The promise is
@@ -139,4 +146,17 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
   }
 });
 
-onResync(() => void readAgain(guildKeys.all));
+// The snapshot has no member lists
+onResync((snapshotApplied) => {
+  void readAgain(snapshotApplied ? guildKeys.everyMembers : guildKeys.all);
+});
+
+onSnapshot(({ lists }) => {
+  if (!lists) {
+    void readGuildsAgain();
+    void readAgain(guildKeys.invites);
+    return;
+  }
+  setFromSnapshot(guildKeys.list, lists.guilds);
+  setFromSnapshot(guildKeys.invites, lists.guild_invites);
+});

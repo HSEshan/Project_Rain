@@ -1,14 +1,8 @@
 from datetime import datetime
 from typing import Optional
 
-from libs.db import Guild, GuildMember, GuildMemberRole, GuildMemberStatus
+from libs.db import GuildMember, GuildMemberRole, GuildMemberStatus
 from pydantic import BaseModel, Field, field_validator, model_validator
-from src.guild.permissions import (
-    GuildPermission,
-    Standing,
-    assignable_roles,
-    permissions_of,
-)
 
 GUILD_NAME_MAX_LENGTH = 100
 # Well under what the index on the column can hold: a btree entry past about
@@ -175,23 +169,6 @@ class GuildMemberInvite(BaseModel):
         return self
 
 
-class GuildInviteSummary(BaseModel):
-    """A pending invite, as the invited user needs to see it.
-
-    Carries the guild name so the list does not need a second round trip, and
-    the guild id because accepting is scoped to the guild's route. The inviter
-    is optional: invites created before the column existed have none, and the
-    inviter may have deleted their account since.
-    """
-
-    invite_id: str
-    guild_id: str
-    guild_name: str
-    inviter_id: Optional[str] = None
-    inviter_username: Optional[str] = None
-    expires_at: datetime
-
-
 class GuildInviteResponse(BaseModel):
     invite_id: str
     guild_id: str
@@ -210,42 +187,3 @@ class GuildInviteResponse(BaseModel):
 class GuildMemberRemove(BaseModel):
     guild_id: str
     member_id: str
-
-
-class GuildResponse(BaseModel):
-    """A guild as one of its members sees it, with what that member may do.
-
-    Added with the icon (Phase 19). These routes used to return the ORM row
-    with no response model, which was harmless only while every column was
-    public; a response model is the allowlist, and the icon added the first
-    column (`icon_key`) that should not leave the server as-is.
-    """
-
-    id: str
-    name: str
-    description: str
-    owner_id: Optional[str] = None
-    icon_url: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
-    my_permissions: list[GuildPermission]
-    assignable_roles: list[GuildMemberRole]
-
-    @classmethod
-    def seen_by(cls, viewer: Standing, guild: Guild) -> "GuildResponse":
-        return cls(
-            id=guild.id,
-            name=guild.name,
-            description=guild.description,
-            owner_id=guild.owner_id,
-            icon_url=guild.icon_url,
-            created_at=guild.created_at,
-            updated_at=guild.updated_at,
-            my_permissions=permissions_of(viewer),
-            assignable_roles=assignable_roles(viewer),
-        )
-
-    @field_validator("id", "owner_id", mode="before")
-    @classmethod
-    def _as_str(cls, value):
-        return str(value) if value is not None else None

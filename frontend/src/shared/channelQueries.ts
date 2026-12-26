@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getChannelParticipants, getUserChannels } from "./channelApiClient";
-import { queryClient, readAgain } from "./queryClient";
+import { queryClient, readAgain, setFromSnapshot } from "./queryClient";
 import { onResync } from "./resync";
 import { onSnapshot } from "./snapshot";
 import { ChannelType, DIRECT_CHANNEL_TYPES, type Channel } from "./types";
@@ -129,8 +129,5 @@ onResync((snapshotApplied) => {
 });
 
 onSnapshot(({ channels, participants }) => {
-  queryClient.setQueryData<ChannelLists>(channelsKey, { channels, participants });
-  // A read still running was asked for before the snapshot and would undo it.
-  // Nothing is lost: a change too late for the snapshot has an event following.
-  void queryClient.cancelQueries({ queryKey: channelsKey });
+  setFromSnapshot<ChannelLists>(channelsKey, { channels, participants });
 });

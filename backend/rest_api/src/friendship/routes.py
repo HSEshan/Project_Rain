@@ -1,9 +1,8 @@
 from fastapi import APIRouter, Depends, status
+from libs.db.people_guilds import FriendRequestResponse, UserResponse
 from src.auth.utils import user_dependency
 from src.core.rate_limit import FRIEND_REQUEST_USER, limit_user
-from src.friendship.schemas import FriendRequestResponse
 from src.friendship.service import FriendshipService, get_friendship_service
-from src.user.schemas import UserResponse
 from src.utils.ids import PathId
 
 router = APIRouter(prefix="/friendship", tags=["friendship"])

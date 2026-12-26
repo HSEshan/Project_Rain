@@ -31,3 +31,13 @@ export async function readAgain(queryKey: QueryKey): Promise<void> {
   await queryClient.cancelQueries({ queryKey });
   await queryClient.invalidateQueries({ queryKey });
 }
+
+/**
+ * A list from the gateway's snapshot. A read still running was asked for before
+ * the snapshot and would undo it, so it is dropped. Nothing is lost: a change
+ * too late for the snapshot has an event following.
+ */
+export function setFromSnapshot<T>(queryKey: QueryKey, data: T): void {
+  queryClient.setQueryData<T>(queryKey, data);
+  void queryClient.cancelQueries({ queryKey, exact: true });
+}

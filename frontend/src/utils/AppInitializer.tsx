@@ -14,9 +14,12 @@ import { waitForSnapshot } from "../shared/snapshot";
 
 export default function AppInitializer() {
   // First, so it runs before any list below or on the page is subscribed to
-  useEffect(() => void distrustCache(), []);
+  useEffect(() => {
+    void distrustCache();
+    void waitForSnapshot();
+  }, []);
 
-  // The gateway's first frame carries the channels and read states. rest_api
+  // The gateway's first frame carries every list and the read states. rest_api
   // answers when it does not: the socket was refused, is slow, or had none.
   const [snapshotDue, setSnapshotDue] = useState(true);
   useLoadChannels(!snapshotDue);
@@ -45,11 +48,11 @@ export default function AppInitializer() {
 
   useEffect(() => {
     let unmounted = false;
-    void waitForSnapshot().then((applied) => {
+    void waitForSnapshot().then((snapshot) => {
       // Signed out while waiting: asking now would fail
       if (unmounted) return;
       setSnapshotDue(false);
-      if (!applied) void fetchReadStates();
+      if (!snapshot) void fetchReadStates();
     });
     return () => {
       unmounted = true;

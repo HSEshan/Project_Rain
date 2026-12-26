@@ -4,6 +4,7 @@ import AppInitializer from "../utils/AppInitializer";
 import { Queries } from "../test/queries";
 import { useVoiceStore } from "../voice/voiceStore";
 import { channelLists, seedChannels } from "../test/channels";
+import { queryClient } from "./queryClient";
 import { useReadStore } from "./readStore";
 import { resetAllStores } from "./resetStores";
 import { emitResync } from "./resync";
@@ -29,7 +30,37 @@ const snapshot = {
   ],
   participants: { dm: ["ada"] },
   voice_rosters: { dm: ["ada"] },
+  lists: {
+    friends: [{ id: "ada", username: "Ada" }],
+    incoming_requests: [{ id: "in" }],
+    outgoing_requests: [{ id: "out" }],
+    guilds: [{ id: "guild", name: "Guild" }],
+    guild_invites: [{ invite_id: "invite" }],
+  },
 } as unknown as Snapshot;
+const olderGateway: Snapshot = { ...snapshot, lists: undefined };
+
+const LIST_ROUTES = [
+  "/friendship/friends/me",
+  "/friendship/friends/request/me",
+  "/friendship/friends/request/outgoing",
+  "/guilds/invites/me",
+  "/guilds/me",
+];
+const listRequests = () =>
+  api.get.mock.calls
+    .map(([url]) => url as string)
+    .filter((url) => LIST_ROUTES.includes(url))
+    .sort();
+
+/** The five lists as the hooks hold them. */
+const lists = () => ({
+  friends: queryClient.getQueryData(["friends", "list"]),
+  incoming_requests: queryClient.getQueryData(["friends", "incoming"]),
+  outgoing_requests: queryClient.getQueryData(["friends", "outgoing"]),
+  guilds: queryClient.getQueryData(["guilds", "list"]),
+  guild_invites: queryClient.getQueryData(["guilds", "invites"]),
+});
 
 const CONVERSATION_ROUTES = [
   "/channels/me",
@@ -97,20 +128,31 @@ describe("the first load", () => {
     applySnapshot(snapshot);
     await tick(10_000);
     expect(conversationRequests()).toEqual([]);
-    // Friends and guilds are not in the snapshot
-    expect(api.get).toHaveBeenCalled();
+    expect(listRequests()).toEqual([]);
+    expect(lists()).toEqual(snapshot.lists);
   });
 
-  it("reads the friends lists again on every entry, however new they are", async () => {
-    const friendReads = () =>
-      api.get.mock.calls.filter(([url]) => url === "/friendship/friends/me").length;
+  it.each([
+    ["an older gateway sends no lists", () => applySnapshot(olderGateway)],
+    ["the gateway has no snapshot", () => snapshotUnavailable()],
+  ])("asks rest_api for each list once when %s", async (_, answer) => {
+    render(<AppInitializer />, { wrapper: Queries });
+    await tick(500);
+    expect(listRequests()).toEqual([]);
+    answer();
+    await tick(10_000);
+    expect(listRequests()).toEqual(LIST_ROUTES);
+  });
+
+  it("does not trust lists from an earlier entry, however new they are", async () => {
     const { unmount } = render(<AppInitializer />, { wrapper: Queries });
+    applySnapshot(snapshot);
     await tick(100);
-    expect(friendReads()).toBe(1);
     unmount();
     render(<AppInitializer />, { wrapper: Queries });
+    snapshotUnavailable();
     await tick(100);
-    expect(friendReads()).toBe(2);
+    expect(listRequests()).toEqual(LIST_ROUTES);
   });
 
   it("asks at once when the gateway has no snapshot", async () => {
@@ -131,6 +173,7 @@ describe("the first load", () => {
     unmount();
     await tick(10_000);
     expect(conversationRequests()).toEqual([]);
+    expect(listRequests()).toEqual([]);
   });
 
   it("asks after 3 s when no socket ever answers", async () => {
@@ -183,6 +226,7 @@ describe("a REST answer older than the snapshot", () => {
     await tick(10);
     expect(channelLists()?.channels).toEqual(snapshot.channels);
     expect(channelLists()?.participants).toEqual({ dm: ["ada"] });
+    expect(lists()).toEqual(snapshot.lists);
   });
 });
 
@@ -197,6 +241,14 @@ describe("a reconnect", () => {
     emitResync(true);
     await tick();
     expect(conversationRequests()).toEqual([]);
+    expect(listRequests()).toEqual([]);
+  });
+
+  it("asks again for the lists an older gateway leaves out", async () => {
+    applySnapshot(olderGateway);
+    emitResync(true);
+    await tick();
+    expect(listRequests()).toEqual(LIST_ROUTES);
   });
 
   it("fetches all of it without a snapshot", async () => {

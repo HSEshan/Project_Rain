@@ -21,7 +21,7 @@ from src.database.core import get_db
 from src.database.service import BaseService
 from src.guild import audit
 from src.guild.audit import AuditAction
-from src.guild.permissions import GuildPermission, outranks
+from libs.permissions import GuildPermission, outranks
 from src.guild.repository import GuildRepository
 from src.media.service import MediaService
 from src.message.schemas import (

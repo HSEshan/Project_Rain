@@ -1,10 +1,10 @@
 /**
  * "Your state may be stale, refetch", after a reconnect.
  *
- * For state that has no change number to resume from: friends, guilds, invites
- * and group rosters. Everything else is told what it missed: messages by
- * `resumeChannels` (`messageStore.ts`), and channels, read states and calls by
- * the gateway's snapshot (`snapshot.ts`), refetching here only without one.
+ * For state that has no change number to resume from: guild members and group
+ * rosters. Everything else is told what it missed: messages by `resumeChannels`
+ * (`messageStore.ts`), and the lists, read states and calls by the gateway's
+ * snapshot (`snapshot.ts`), refetching here only without one.
  *
  * Stores subscribe at module scope, the same way they subscribe to the event
  * bus, so a refetch happens whether or not the relevant view is mounted.

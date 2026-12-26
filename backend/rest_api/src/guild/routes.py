@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query, UploadFile, status
+from libs.db.people_guilds import GuildInviteSummary, GuildResponse
 from src.auth.utils import user_dependency
 from src.core.rate_limit import (
     GUILD_INVITE_USER,
@@ -19,11 +20,9 @@ from src.guild.schemas import (
     GuildBanResponse,
     GuildCreate,
     GuildInviteResponse,
-    GuildInviteSummary,
     GuildMemberInvite,
     GuildMemberResponse,
     GuildMemberRoleUpdate,
-    GuildResponse,
     GuildTransfer,
     GuildUpdate,
     InviteLinkAccepted,

@@ -77,6 +77,17 @@ async def ready_matches_rest(user: dict) -> bool:
             snapshot.get("voice_rosters", {})
         )
         == sorted(callable_ids),
+        **{
+            name: bool(answer := rest(user, path))
+            and snapshot.get("lists", {}).get(name) == answer
+            for name, path in {
+                "friends": "/friendship/friends/me",
+                "incoming_requests": "/friendship/friends/request/me",
+                "outgoing_requests": "/friendship/friends/request/outgoing",
+                "guilds": "/guilds/me",
+                "guild_invites": "/guilds/invites/me",
+            }.items()
+        },
     }
     for name, ok in checks.items():
         report(f"READY matches rest_api: {name}", ok and bool(channels), snapshot)
@@ -127,7 +138,7 @@ async def main() -> int:
         url_token_refused = e.response.status_code == 403
     report("a token in the URL opens nothing", url_token_refused)
 
-    snapshot_matches = await ready_matches_rest(ctx["receiver"])
+    snapshot_matches = await ready_matches_rest(ctx["listed"])
 
     async with connect(ctx["receiver"]) as receiver:
         async with connect(ctx["sender"]) as sender:

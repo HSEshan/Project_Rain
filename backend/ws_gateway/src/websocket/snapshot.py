@@ -1,8 +1,9 @@
 """The `READY` frame: what a client needs to draw its conversation list.
 
 Always the first frame on a socket. It answers what the client otherwise asks
-rest_api for (channels, who is in each DM, read states) plus who is in each
-call, using the same queries (`libs.db.conversations`).
+rest_api for (channels, who is in each DM, read states, friends, requests, guilds
+and invites) plus who is in each call, using the same queries
+(`libs.db.conversations`, `libs.db.people_guilds`).
 
 The socket is registered before the snapshot is read and its events are held
 until the snapshot is sent, so every change is in the snapshot, in an event
@@ -17,8 +18,17 @@ from libs.db.conversations import (
     get_read_states,
     get_user_channels,
 )
+from libs.db.people_guilds import (
+    FriendRequestResponse,
+    UserResponse,
+    get_friend_requests,
+    get_friends,
+    get_guild_invites,
+    get_user_guilds,
+)
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.bounded import read_in_time
 from src.database.config import AsyncSessionLocal
 
@@ -44,6 +54,7 @@ async def _read(user_id: str, redis: Redis) -> dict:
         participants = await get_channel_participants(
             db, user_id, _ids(rows, DIRECT_CHANNEL_TYPES)
         )
+        lists = await _lists(db, user_id)
     return {
         "channels": [
             ChannelResponse.model_validate(row).model_dump(mode="json") for row in rows
@@ -54,6 +65,23 @@ async def _read(user_id: str, redis: Redis) -> dict:
             for channel_id, members in participants.items()
         },
         "voice_rosters": await _rosters(redis, _ids(rows, CALLABLE_CHANNEL_TYPES)),
+        "lists": lists,
+    }
+
+
+async def _lists(db: AsyncSession, user_id: str) -> dict[str, list[dict]]:
+    """Together, because a client either has all of them or asks rest_api."""
+    incoming, outgoing = await get_friend_requests(db, user_id)
+    answers = {
+        "friends": [UserResponse.model_validate(u) for u in await get_friends(db, user_id)],
+        "incoming_requests": [FriendRequestResponse.model_validate(r) for r in incoming],
+        "outgoing_requests": [FriendRequestResponse.model_validate(r) for r in outgoing],
+        "guilds": await get_user_guilds(db, user_id),
+        "guild_invites": await get_guild_invites(db, user_id),
+    }
+    return {
+        name: [row.model_dump(mode="json") for row in rows]
+        for name, rows in answers.items()
     }
 
 

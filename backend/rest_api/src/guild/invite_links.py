@@ -23,7 +23,7 @@ from src.auth.utils import CurrentUser
 from src.database.core import get_db
 from src.guild import audit
 from src.guild.audit import AuditAction
-from src.guild.permissions import GuildPermission, allows
+from libs.permissions import GuildPermission, allows
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
     InviteLinkAccepted,

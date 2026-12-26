@@ -6,6 +6,7 @@ from src.channel.schemas import DMChannelCreate
 from src.database.core import get_db
 from src.database.service import BaseService
 from libs.db import FriendRequest, outbox
+from libs.db.people_guilds import get_friend_requests, get_friends
 from src.demo.limits import refuse_demo_contact
 from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestAccept, FriendRequestCreate
@@ -44,14 +45,12 @@ class FriendshipService(BaseService):
         )
 
     async def get_friend_requests_by_user_id(self, user_id: str) -> list[FriendRequest]:
-        return await FriendshipRepository.get_friend_requests_by_user_id(
-            self.db, user_id
-        )
+        incoming, _ = await get_friend_requests(self.db, user_id)
+        return incoming
 
     async def get_outgoing_friend_requests(self, user_id: str) -> list[FriendRequest]:
-        return await FriendshipRepository.get_outgoing_friend_requests(
-            self.db, user_id
-        )
+        _, outgoing = await get_friend_requests(self.db, user_id)
+        return outgoing
 
     async def accept_friend_request(
         self, user: CurrentUser, friend_request_id: str
@@ -112,7 +111,7 @@ class FriendshipService(BaseService):
         return True
 
     async def get_user_friends(self, user_id: str) -> list[User]:
-        return await FriendshipRepository.get_user_friends(self.db, user_id)
+        return await get_friends(self.db, user_id)
 
 
 def get_friendship_service(db: AsyncSession = Depends(get_db)):
