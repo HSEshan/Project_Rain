@@ -61,8 +61,6 @@ class VoiceService(BaseService):
             room=room,
             user_id=str(user.id),
             username=user.name,
-            # The demo user is anyone at all, unnamed
-            may_share_screen=not user.is_demo,
         )
 
         # Deliberately no roster write here. A token is not a connection: the

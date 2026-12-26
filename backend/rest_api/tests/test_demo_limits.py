@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock
 
+import jwt
 import pytest
 from libs.db import User
 from libs.demo import DEMO_EMAIL
@@ -90,16 +91,15 @@ def test_two_demo_visitors_do_not_share_a_limit():
     assert real.limit_key == "u"
 
 
-@pytest.mark.parametrize("user, may_share", [(demo_user(), False), (CurrentUser(id="u", name="a", email="a@x.test"), True)])
-def test_only_the_demo_user_cannot_share_a_screen(monkeypatch, user, may_share):
-    issued = {}
-    monkeypatch.setattr(voice.settings, "LIVEKIT_API_SECRET", "secret")
-    monkeypatch.setattr(voice, "create_join_token", lambda **kw: issued.update(kw) or "t")
+def test_the_demo_user_may_share_a_screen(monkeypatch):
+    """Only the seeded cast can be in a call with it, so there is nobody to protect."""
+    monkeypatch.setattr(voice.settings, "LIVEKIT_API_SECRET", "secret" * 8)
     monkeypatch.setattr(voice.voice_roster, "members", AsyncMock(return_value=[]))
     service = voice.VoiceService(AsyncMock())
     service._get_voice_channel = AsyncMock(return_value=type("C", (), {"id": GUILD}))
-    run(service.join(user, GUILD))
-    assert issued["may_share_screen"] is may_share
+    joined = run(service.join(demo_user(), GUILD))
+    grant = jwt.decode(joined.token, options={"verify_signature": False})["video"]
+    assert "screen_share" in grant["canPublishSources"]
 
 
 def test_a_username_is_taken_whatever_its_case(side_effects):

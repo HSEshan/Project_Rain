@@ -31,7 +31,6 @@ def create_join_token(
     room: str,
     user_id: str,
     username: str,
-    may_share_screen: bool = True,
     ttl: timedelta | None = None,
 ) -> str:
     if ttl is None:
@@ -39,9 +38,7 @@ def create_join_token(
     # Everything a member may publish, enforced by LiveKit, so a modified client
     # cannot publish anything else. `screen_share_audio` is the sound of a shared
     # tab or screen, a track of its own.
-    sources = ["microphone", "camera"]
-    if may_share_screen:
-        sources += ["screen_share", "screen_share_audio"]
+    sources = ["microphone", "camera", "screen_share", "screen_share_audio"]
     now = datetime.now(timezone.utc)
     claims = {
         "iss": api_key,
