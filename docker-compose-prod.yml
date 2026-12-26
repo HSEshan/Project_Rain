@@ -111,6 +111,8 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
+      # Guilds and channels go for good a week after they were deleted
+      - PURGE_DELETED=true
     restart: unless-stopped
     depends_on:
       redis:
