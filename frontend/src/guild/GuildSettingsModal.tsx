@@ -21,12 +21,12 @@ import {
 } from "./apiClient";
 import GuildAuditLog from "./GuildAuditLog";
 import { ErrorNote, SectionTitle } from "./SettingsParts";
-import { useGuildStore } from "./guildStore";
+import { useGuildDialogs } from "./guildDialogs";
+import { dropGuild, saveGuild, useGuild } from "./queries";
 import { can } from "./permissions";
 import { GuildPermission, type Guild } from "./types";
 
 function OverviewForm({ guild }: { guild: Guild }) {
-  const replaceGuild = useGuildStore((state) => state.replaceGuild);
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description);
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ function OverviewForm({ guild }: { guild: Guild }) {
     setSaved(false);
     setError("");
     try {
-      replaceGuild(await patchGuild(guild.id, { name, description }));
+      void saveGuild(await patchGuild(guild.id, { name, description }));
       setSaved(true);
     } catch (err) {
       setError(errorText(err, "Could not save those changes."));
@@ -95,7 +95,6 @@ function OverviewForm({ guild }: { guild: Guild }) {
 }
 
 function RemoveIcon({ guild }: { guild: Guild }) {
-  const replaceGuild = useGuildStore((state) => state.replaceGuild);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -103,7 +102,7 @@ function RemoveIcon({ guild }: { guild: Guild }) {
     setBusy(true);
     setError("");
     try {
-      replaceGuild(await deleteGuildIcon(guild.id));
+      void saveGuild(await deleteGuildIcon(guild.id));
     } catch (err) {
       setError(errorText(err, "Could not remove the icon."));
     } finally {
@@ -310,7 +309,6 @@ function BanList({ guildId }: { guildId: string }) {
 }
 
 function DeleteGuild({ guild, onDone }: { guild: Guild; onDone: () => void }) {
-  const removeGuild = useGuildStore((state) => state.removeGuild);
   const navigate = useNavigate();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -322,7 +320,7 @@ function DeleteGuild({ guild, onDone }: { guild: Guild; onDone: () => void }) {
     try {
       await deleteGuild(guild.id);
       navigate("/guild");
-      removeGuild(guild.id);
+      void dropGuild(guild.id);
       onDone();
     } catch (err) {
       setError(errorText(err, "Could not delete this guild."));
@@ -362,10 +360,8 @@ function DeleteGuild({ guild, onDone }: { guild: Guild; onDone: () => void }) {
 
 /** Rename, channels, and the owner's way out. Opened from the channel bar. */
 export default function GuildSettingsModal() {
-  const { settingsModalGuildId, setSettingsModalGuildId } = useGuildStore();
-  const guild = useGuildStore((state) =>
-    state.guilds.find((g) => g.id === settingsModalGuildId)
-  );
+  const { settingsModalGuildId, setSettingsModalGuildId } = useGuildDialogs();
+  const guild = useGuild(settingsModalGuildId);
   const channels = useChannelStore((state) => state.channels);
   const close = () => setSettingsModalGuildId(null);
 

@@ -7,7 +7,7 @@ import { useReadStore } from "../shared/readStore";
 import { useChannelStore } from "../shared/channelStore";
 import { deleteMessage, patchMessage } from "../shared/messageApiClient";
 import { errorText } from "../shared/errors";
-import { useGuildStore } from "../guild/guildStore";
+import { useGuild, useGuildMembers } from "../guild/queries";
 import { can } from "../guild/permissions";
 import { GuildPermission } from "../guild/types";
 import { eventBus } from "../utils/EventBus";
@@ -474,12 +474,8 @@ export function MessageView({
   const guildId = useChannelStore(
     (state) => state.channels[channelId]?.guild_id ?? undefined
   );
-  const guild = useGuildStore((state) =>
-    state.guilds.find((g) => g.id === guildId)
-  );
-  const guildMembers = useGuildStore((state) =>
-    guildId ? state.members[guildId] : undefined
-  );
+  const guild = useGuild(guildId);
+  const { data: guildMembers } = useGuildMembers(guildId);
   const canModerate = (authorId: string) => {
     if (!guildMembers || !can(guild, GuildPermission.MANAGE_MESSAGES)) return false;
     const author = guildMembers.find((m) => m.user_id === authorId);

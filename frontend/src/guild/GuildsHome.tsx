@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { FiArrowRight, FiPlus, FiUsers } from "react-icons/fi";
-import { useGuildStore } from "./guildStore";
+import { useGuildDialogs } from "./guildDialogs";
+import { useGuildInvites, useGuilds } from "./queries";
 import { useChannelStore } from "../shared/channelStore";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
@@ -10,15 +11,9 @@ import GuildInviteList from "./GuildInviteList";
 
 /** Route element for /guild — the guild picker with nothing selected yet. */
 export default function GuildsHome() {
-  const {
-    guilds,
-    setModalOpen,
-    invites,
-    invitesStatus,
-    guildsLoaded,
-    guildsError,
-    fetchUserGuilds,
-  } = useGuildStore();
+  const { data: guilds = [], isPending, isLoadingError, refetch } = useGuilds();
+  const { data: invites = [], isError: invitesFailed } = useGuildInvites();
+  const setModalOpen = useGuildDialogs((state) => state.setModalOpen);
   const { getGuildChannels } = useChannelStore();
   const navigate = useNavigate();
 
@@ -42,22 +37,22 @@ export default function GuildsHome() {
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-          {(invites.length > 0 || invitesStatus === "error") && (
+          {(invites.length > 0 || invitesFailed) && (
             <div className="mb-8">
               <GuildInviteList />
             </div>
           )}
 
-          {guilds.length === 0 && guildsError ? (
+          {isLoadingError ? (
             <EmptyState
               icon={<FiUsers size={22} />}
               title="Couldn't load your guilds"
               hint="The server didn't answer. Nothing has been lost."
               action={
-                <Button onClick={() => void fetchUserGuilds()}>Try again</Button>
+                <Button onClick={() => void refetch()}>Try again</Button>
               }
             />
-          ) : guilds.length === 0 && !guildsLoaded ? (
+          ) : isPending ? (
             <div role="status" aria-label="Loading guilds" className="grid gap-3 sm:grid-cols-2">
               {[0, 1].map((i) => (
                 <div

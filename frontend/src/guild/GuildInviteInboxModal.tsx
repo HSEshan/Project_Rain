@@ -1,7 +1,7 @@
 import Modal from "../shared/Modal";
 import { Button } from "../shared/Button";
 import GuildInviteList from "./GuildInviteList";
-import { useGuildStore } from "./guildStore";
+import { useGuildDialogs } from "./guildDialogs";
 
 /**
  * The receiving half of guild invites, reachable from anywhere.
@@ -12,7 +12,7 @@ import { useGuildStore } from "./guildStore";
  * modal.
  */
 export default function GuildInviteInboxModal() {
-  const { inviteInboxOpen, setInviteInboxOpen } = useGuildStore();
+  const { inviteInboxOpen, setInviteInboxOpen } = useGuildDialogs();
 
   return (
     <Modal

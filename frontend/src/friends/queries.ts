@@ -4,7 +4,7 @@ import {
   getOutgoingFriendRequests,
   getUserFriendRequests,
 } from "./apiClient";
-import { queryClient, readAgain, type ReadOptions } from "../shared/queryClient";
+import { queryClient, readAgain } from "../shared/queryClient";
 import { onResync } from "../shared/resync";
 import { useUserStore } from "../shared/userStore";
 import { eventBus } from "../utils/EventBus";
@@ -20,18 +20,14 @@ export interface FriendRequest {
 const ALL = ["friends"];
 const INCOMING = [...ALL, "incoming"];
 
-export const useFriends = (options?: ReadOptions) =>
-  useQuery({ queryKey: [...ALL, "list"], queryFn: getFriends, ...options });
+export const useFriends = () =>
+  useQuery({ queryKey: [...ALL, "list"], queryFn: getFriends });
 
-export const useIncomingRequests = (options?: ReadOptions) =>
-  useQuery({ queryKey: INCOMING, queryFn: getUserFriendRequests, ...options });
+export const useIncomingRequests = () =>
+  useQuery({ queryKey: INCOMING, queryFn: getUserFriendRequests });
 
-export const useOutgoingRequests = (options?: ReadOptions) =>
-  useQuery({
-    queryKey: [...ALL, "outgoing"],
-    queryFn: getOutgoingFriendRequests,
-    ...options,
-  });
+export const useOutgoingRequests = () =>
+  useQuery({ queryKey: [...ALL, "outgoing"], queryFn: getOutgoingFriendRequests });
 
 export const readFriendsAgain = () => readAgain(ALL);
 

@@ -11,7 +11,6 @@ import {
   postAcceptInviteLink,
   type InviteLinkPreview,
 } from "./apiClient";
-import { useGuildStore } from "./guildStore";
 import { rememberInvite } from "./pendingInvite";
 
 /**
@@ -66,9 +65,12 @@ function Invite({ code }: { code: string }) {
     setJoining(true);
     setError("");
     try {
+      // Loaded on demand: this page is public and does not need the query library
+      const { readGuildsAgain } = await import("./queries");
       const { guild_id } = await postAcceptInviteLink(code);
-      // Before navigating: `GuildLayout` sends away anyone not in the guild
-      await useGuildStore.getState().fetchUserGuilds();
+      // Before navigating: `GuildLayout` sends away anyone not in the guild,
+      // unless its list is known to be out of date
+      await readGuildsAgain();
       if (onScreen.current) navigate(`/guild/${guild_id}`, { replace: true });
     } catch (err) {
       setError(errorText(err, "Could not join this guild."));

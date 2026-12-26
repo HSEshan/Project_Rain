@@ -1,8 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+import { Queries } from "../test/queries";
 import TourOverlay from "./TourOverlay";
 import { useTourStore } from "./tourStore";
+
+vi.mock("../guild/apiClient", () => ({ getUserGuilds: async () => [] }));
 
 const tour = useTourStore.getState;
 
@@ -24,7 +27,8 @@ function showTour() {
       <div data-tour="nav-home" />
       <div data-tour="nav-messages" />
       <TourOverlay />
-    </MemoryRouter>
+    </MemoryRouter>,
+    { wrapper: Queries }
   );
 }
 

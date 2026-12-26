@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FiMoreVertical, FiX } from "react-icons/fi";
-import { useGuildStore } from "./guildStore";
+import { useGuild, useGuildMembers } from "./queries";
 import { useUserStore } from "../shared/userStore";
 import { useDrawer } from "../shared/useDrawer";
 import { useUiStore } from "../shared/uiStore";
@@ -28,12 +28,11 @@ function RoleBadge({ label, accent }: { label: string; accent?: boolean }) {
  * laptop, let alone a phone.
  */
 export default function GuildMembersBar({ guildId }: { guildId: string }) {
-  const { getMembers, getGuild } = useGuildStore();
   const { getUser: getUserFromStore, fetchUsers } = useUserStore();
   const { membersOpen, setMembersOpen } = useUiStore();
   const drawer = useDrawer<HTMLElement>(membersOpen, () => setMembersOpen(false));
-  const members = getMembers(guildId);
-  const guild = getGuild(guildId);
+  const { data: members = [] } = useGuildMembers(guildId);
+  const guild = useGuild(guildId);
   const canManageSomeone =
     can(guild, GuildPermission.KICK) ||
     can(guild, GuildPermission.MANAGE_ROLES);

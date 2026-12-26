@@ -8,7 +8,8 @@ import {
   FiUserPlus,
   FiVolume2,
 } from "react-icons/fi";
-import { useGuildStore } from "./guildStore";
+import { useGuildDialogs } from "./guildDialogs";
+import { dropGuild, saveGuild, useGuild } from "./queries";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType, type Channel } from "../shared/types";
@@ -100,7 +101,6 @@ function VoiceRoster({ channelId }: { channelId: string }) {
 
 /** Two clicks, because getting back in needs someone to invite you. */
 function LeaveGuild({ guildId }: { guildId: string }) {
-  const removeGuild = useGuildStore((state) => state.removeGuild);
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -112,7 +112,7 @@ function LeaveGuild({ guildId }: { guildId: string }) {
     try {
       await deleteLeaveGuild(guildId);
       navigate("/guild");
-      removeGuild(guildId);
+      void dropGuild(guildId);
     } catch (err) {
       setError(errorText(err, "Could not leave this guild."));
       setBusy(false);
@@ -159,14 +159,13 @@ export default function GuildChannelsBar() {
   const channelId = useMatch("/guild/:guildId/channel/:channelId")?.params
     .channelId;
   const {
-    getGuild,
     setChannelModalGuildId,
     setInviteModalGuildId,
     setSettingsModalGuildId,
-  } = useGuildStore();
+  } = useGuildDialogs();
   const { getGuildChannels } = useChannelStore();
 
-  const guild = getGuild(guildId ?? "");
+  const guild = useGuild(guildId);
   const guildChannels = getGuildChannels(guildId ?? "");
   const textChannels = guildChannels.filter(
     (channel) => channel.type === ChannelType.GUILD_TEXT
@@ -176,7 +175,6 @@ export default function GuildChannelsBar() {
   );
   const canManageGuild = can(guild, GuildPermission.MANAGE_GUILD);
   const canManageChannels = can(guild, GuildPermission.MANAGE_CHANNELS);
-  const replaceGuild = useGuildStore((state) => state.replaceGuild);
   const [iconError, setIconError] = useState("");
 
   const { fetchRoster, rosters } = useVoiceStore();
@@ -211,7 +209,9 @@ export default function GuildChannelsBar() {
           <ImageEditButton
             label="Change the guild icon"
             badgeSize="sm"
-            onUpload={async (file) => replaceGuild(await putGuildIcon(guild.id, file))}
+            onUpload={async (file) => {
+              void saveGuild(await putGuildIcon(guild.id, file));
+            }}
             onError={setIconError}
           >
             <Avatar

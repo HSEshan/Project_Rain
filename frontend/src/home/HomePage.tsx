@@ -11,7 +11,8 @@ import {
 } from "react-icons/fi";
 import { useIncomingRequests } from "../friends/queries";
 import { useUiStore } from "../shared/uiStore";
-import { useGuildStore } from "../guild/guildStore";
+import { useGuildDialogs } from "../guild/guildDialogs";
+import { useGuildInvites, useGuilds } from "../guild/queries";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
 import { useReadStore } from "../shared/readStore";
@@ -66,12 +67,9 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 export default function HomePage() {
   const { data: friendRequests = [] } = useIncomingRequests();
   const openAddFriend = useUiStore((state) => state.setAddFriendOpen);
-  const {
-    setModalOpen: openCreateGuild,
-    invites,
-    setInviteInboxOpen,
-    guilds,
-  } = useGuildStore();
+  const { data: guilds = [], isSuccess: guildsLoaded } = useGuilds();
+  const { data: invites = [] } = useGuildInvites();
+  const { setModalOpen: openCreateGuild, setInviteInboxOpen } = useGuildDialogs();
   const channels = useChannelStore((state) => state.channels);
   const channelsStatus = useChannelStore((state) => state.channelsStatus);
   const { getParticipants } = useChannelStore();
@@ -125,6 +123,7 @@ export default function HomePage() {
   const unreadTotal = Object.values(reads).filter((r) => r.unread > 0).length;
   const firstRun =
     channelsStatus === "ready" &&
+    guildsLoaded &&
     guilds.length === 0 &&
     !all.some((c) => DIRECT_CHANNEL_TYPES.includes(c.type));
 

@@ -6,9 +6,9 @@ import { useUserStore } from "../shared/userStore";
 import { MessageView } from "./MessageView";
 import { useChannelStore } from "../shared/channelStore";
 import type { Channel } from "../shared/types";
-import { useGuildStore } from "../guild/guildStore";
+import { Queries } from "../test/queries";
 import { GuildMemberRole } from "../guild/types";
-import { adminView, guildFixture, memberView } from "../test/guild";
+import { adminView, guildFixture, memberView, seedGuilds, seedMembers } from "../test/guild";
 
 const socket = { send: vi.fn(), readyState: WebSocket.OPEN as number };
 vi.mock("../utils/WebsocketProvider", () => ({
@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function compose() {
-  render(<MessageView channelId="a" title="Chat" />);
+  render(<MessageView channelId="a" title="Chat" />, { wrapper: Queries });
   const input = screen.getByLabelText("Message Chat");
   fireEvent.change(input, { target: { value: "draft" } });
   return input;
@@ -73,13 +73,13 @@ it("retains the draft if the socket closes just before sending", () => {
 });
 
 it("loads authors when switching between equally long histories", () => {
-  const view = render(<MessageView channelId="a" title="A" />);
+  const view = render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
   view.rerender(<MessageView channelId="b" title="B" />);
   expect(fetchUsers).toHaveBeenCalledWith(["b"]);
 });
 
 it("opens cached history immediately on channel change", () => {
-  const view = render(<MessageView channelId="a" title="A" />);
+  const view = render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
   view.rerender(<MessageView channelId="b" title="B" />);
   expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(2);
   expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
@@ -92,7 +92,7 @@ it("does not jump to the bottom when the newest message is deleted", () => {
   const history = [first, { ...first, id: "second", seq: 2 }];
   useMessageStore.setState({ getChannelMessages: () => [...history] });
   const chat = <MessageView channelId="a" title="A" />;
-  render(chat);
+  render(chat, { wrapper: Queries });
   history.pop();
   act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
   expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ it("does not jump to the bottom when the newest message is deleted", () => {
 });
 
 it("resets a tall composer when switching to an empty draft", () => {
-  const view = render(<MessageView channelId="a" title="A" />);
+  const view = render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
   const input = screen.getByLabelText("Message A");
   Object.defineProperty(input, "scrollHeight", { value: 200 });
   fireEvent.change(input, { target: { value: "line\n".repeat(12) } });
@@ -151,7 +151,7 @@ const message = (id: string, seq: number, sender_id = "other") => ({
 it("leaves someone reading further up where they are when a message arrives", () => {
   const history = [message("one", 1)];
   useMessageStore.setState({ getChannelMessages: () => [...history] });
-  render(<MessageView channelId="a" title="A" />);
+  render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
   const list = screen.getByText("one").closest<HTMLElement>(".overflow-y-auto")!;
   Object.defineProperties(list, {
     scrollHeight: { value: 2000, configurable: true },
@@ -209,7 +209,7 @@ it("stays at the newest message when the list gets shorter", () => {
     disconnect() {}
   });
   try {
-    render(<MessageView channelId="a" title="A" />);
+    render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
     const list = screen.getByText("hello").closest<HTMLElement>(".overflow-y-auto")!;
     Object.defineProperty(list, "scrollHeight", { value: 2000 });
     resized();
@@ -229,7 +229,7 @@ it("does not animate the scroll for someone who asked for less motion", () => {
   try {
     const history = [message("one", 1)];
     useMessageStore.setState({ getChannelMessages: () => [...history] });
-    render(<MessageView channelId="a" title="A" />);
+    render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
     history.push(message("two", 2));
     act(() => useMessageStore.setState({ getChannelMessages: () => [...history] }));
     expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
@@ -242,7 +242,7 @@ it("does not animate the scroll for someone who asked for less motion", () => {
 
 it("sends one delete however often the button is pressed", () => {
   remove.mockReturnValue(new Promise(() => {}));
-  render(<MessageView channelId="a" title="A" />);
+  render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
   fireEvent.click(screen.getByLabelText("Delete message"));
   fireEvent.click(screen.getByText("Delete"));
   fireEvent.click(screen.getByText("Delete"));
@@ -255,16 +255,14 @@ it.each([
   ["a member", memberView, false, false],
 ])("offers to delete someone else's message: %s", (_, view, below_me, offered) => {
   useChannelStore.setState({ channels: { b: { id: "b", guild_id: "g" } as Channel } });
-  useGuildStore.setState({
-    guilds: [guildFixture(view)],
-    members: { g: [{ guild_id: "g", user_id: "b", status: "active", role: GuildMemberRole.MEMBER, below_me }] },
-  });
-  render(<MessageView channelId="b" title="B" />);
+  seedGuilds([guildFixture(view)]);
+  seedMembers("g", [{ guild_id: "g", user_id: "b", status: "active", role: GuildMemberRole.MEMBER, below_me }]);
+  render(<MessageView channelId="b" title="B" />, { wrapper: Queries });
   expect(screen.queryByLabelText("Delete message") !== null).toBe(offered);
 });
 
 it("moves focus to the composer when an edit is cancelled", () => {
-  render(<MessageView channelId="a" title="A" />);
+  render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
   fireEvent.click(screen.getByLabelText("Edit message"));
   fireEvent.keyDown(screen.getByLabelText("Edit message"), { key: "Escape" });
   expect(document.activeElement).toBe(screen.getByLabelText("Message A"));
@@ -273,7 +271,7 @@ it("moves focus to the composer when an edit is cancelled", () => {
 it("returns focus to the emoji button when Escape closes the picker", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   try {
-    render(<MessageView channelId="a" title="A" />);
+    render(<MessageView channelId="a" title="A" />, { wrapper: Queries });
     const button = screen.getByRole("button", { name: "Emoji" });
     fireEvent.click(button);
     const search = screen.getByLabelText("Search emoji");
@@ -292,7 +290,8 @@ function renderHistory() {
   render(
     <Profiler id="chat" onRender={commits}>
       <MessageView channelId="a" title="Chat" />
-    </Profiler>
+    </Profiler>,
+    { wrapper: Queries }
   );
   commits.mockClear();
   return { history, commits };

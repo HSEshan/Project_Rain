@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import GuildInviteModal from "./GuildInviteModal";
-import { useGuildStore } from "./guildStore";
+import { useGuildDialogs } from "./guildDialogs";
 import { queryClient } from "../shared/queryClient";
 import { Queries } from "../test/queries";
 
@@ -10,6 +10,8 @@ const list = vi.fn();
 const create = vi.fn();
 const row = { code: "new", uses: 0, max_uses: null, expires_at: null };
 vi.mock("./apiClient", () => ({
+  getUserGuilds: async () => [],
+  getGuildMembers: async () => [],
   postGuildInvite: () => invite(),
   getInviteLinks: () => list(),
   deleteInviteLink: async () => {},
@@ -18,7 +20,7 @@ vi.mock("./apiClient", () => ({
 
 vi.mock("../friends/apiClient", () => ({ getFriends: async () => [] }));
 
-const open = useGuildStore.getState().setInviteModalGuildId;
+const open = useGuildDialogs.getState().setInviteModalGuildId;
 function showForm() {
   open("a");
   render(<GuildInviteModal />, { wrapper: Queries });

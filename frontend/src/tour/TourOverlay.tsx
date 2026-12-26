@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useLocation, useNavigate } from "react-router-dom";
 import { FiX } from "react-icons/fi";
 import { Button } from "../shared/Button";
-import { useGuildStore } from "../guild/guildStore";
+import { useGuilds } from "../guild/queries";
 import { useUiStore } from "../shared/uiStore";
 import { TOUR_STEPS } from "./steps";
 import { TOUR_STEP_COUNT, useTourStore } from "./tourStore";
@@ -95,14 +95,14 @@ export default function TourOverlay() {
 
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const guilds = useGuildStore((state) => state.guilds);
+  const { data: guilds } = useGuilds();
   const setPanelOpen = useUiStore((state) => state.setPanelOpen);
 
   const [hole, setHole] = useState<Rect | null>(null);
   const [cardHeight, setCardHeight] = useState(190);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const firstGuildId = guilds[0]?.id;
+  const firstGuildId = guilds?.[0]?.id;
 
   // --- put the app where the step needs it -----------------------------
   useEffect(() => {

@@ -9,7 +9,7 @@ import {
   postGuildBan,
   postTransferGuild,
 } from "./apiClient";
-import { useGuildStore } from "./guildStore";
+import { dropMember, readMembersAgain, saveGuild, saveMember, useGuild } from "./queries";
 import { can } from "./permissions";
 import { GuildMemberRole, GuildPermission, type GuildMember } from "./types";
 
@@ -38,11 +38,7 @@ export default function GuildMemberModal({
   member: GuildMember | null;
   onClose: () => void;
 }) {
-  const guild = useGuildStore((state) =>
-    state.guilds.find((g) => g.id === guildId)
-  );
-  const { setMember, removeMember, replaceGuild, fetchGuildMembers } =
-    useGuildStore();
+  const guild = useGuild(guildId);
   const username = useUserStore(
     (state) => state.users[member?.user_id ?? ""]?.username
   );
@@ -68,7 +64,7 @@ export default function GuildMemberModal({
     setError("");
     try {
       // The actor's own response is the news: set it here rather than waiting
-      setMember(await patchGuildMemberRole(guildId, member.user_id, role));
+      void saveMember(await patchGuildMemberRole(guildId, member.user_id, role));
       close();
     } catch (err) {
       setError(errorText(err, "Could not change that role."));
@@ -85,7 +81,7 @@ export default function GuildMemberModal({
       } else {
         await deleteGuildMember(guildId, member.user_id);
       }
-      removeMember(guildId, member.user_id);
+      void dropMember(guildId, member.user_id);
       close();
     } catch (err) {
       setError(errorText(err, "Could not remove that member."));
@@ -97,9 +93,9 @@ export default function GuildMemberModal({
     setBusy(true);
     setError("");
     try {
-      replaceGuild(await postTransferGuild(guildId, member.user_id));
+      void saveGuild(await postTransferGuild(guildId, member.user_id));
       // Their row changed as well as the guild's
-      await fetchGuildMembers(guildId);
+      await readMembersAgain(guildId);
       close();
     } catch (err) {
       setError(errorText(err, "Could not transfer the guild."));

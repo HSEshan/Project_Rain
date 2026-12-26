@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiMail } from "react-icons/fi";
-import { useGuildStore } from "./guildStore";
+import { acceptInvite, declineInvite, useGuildInvites } from "./queries";
 import type { GuildInvite } from "./apiClient";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
@@ -33,18 +33,18 @@ export default function GuildInviteList({
   onAccepted,
   emptyState,
 }: GuildInviteListProps) {
-  const { invites, invitesStatus, fetchInvites, acceptInvite, declineInvite } = useGuildStore();
+  const { data: invites = [], isPending, isError, refetch } = useGuildInvites();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   if (invites.length === 0) {
-    if (invitesStatus === "loading") return <p role="status">Loading invitations...</p>;
-    if (invitesStatus === "error") {
+    if (isPending) return <p role="status">Loading invitations...</p>;
+    if (isError) {
       return (
         <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
           Could not load invitations.
-          <Button size="sm" onClick={() => void fetchInvites()}>Try again</Button>
+          <Button size="sm" onClick={() => void refetch()}>Try again</Button>
         </div>
       );
     }

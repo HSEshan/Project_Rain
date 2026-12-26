@@ -12,13 +12,12 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
-export type ReadOptions = { refetchOnMount: "always" };
-
 /**
- * For `AppInitializer`. Outside the signed-in pages there is no socket, so
- * nothing marked these lists stale: entering again reads them however new.
+ * On entering the signed-in pages. Outside them there is no socket, so nothing
+ * marked a list stale: whatever is cached is read again before it is trusted.
  */
-export const ON_ENTRY: ReadOptions = { refetchOnMount: "always" };
+export const distrustCache = () =>
+  queryClient.invalidateQueries({ refetchType: "none" });
 
 /**
  * Something changed on the server: read these again, now.

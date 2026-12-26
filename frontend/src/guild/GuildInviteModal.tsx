@@ -5,7 +5,8 @@ import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { errorText } from "../shared/errors";
-import { useGuildStore } from "./guildStore";
+import { useGuildDialogs } from "./guildDialogs";
+import { useGuild, useGuildMembers } from "./queries";
 import { useFriends } from "../friends/queries";
 import { postGuildInvite } from "./apiClient";
 import GuildInviteLinks from "./GuildInviteLinks";
@@ -13,19 +14,20 @@ import GuildInviteLinks from "./GuildInviteLinks";
 type Result = { ok: boolean; text: string } | null;
 
 export default function GuildInviteModal() {
-  const guildId = useGuildStore((state) => state.inviteModalGuildId);
+  const guildId = useGuildDialogs((state) => state.inviteModalGuildId);
   return guildId ? <InviteForm key={guildId} guildId={guildId} /> : null;
 }
 
 function InviteForm({ guildId }: { guildId: string }) {
-  const { setInviteModalGuildId, getGuild, getMembers } = useGuildStore();
+  const { setInviteModalGuildId } = useGuildDialogs();
+  const guild = useGuild(guildId);
+  const { data: members = [] } = useGuildMembers(guildId);
   const { data: friends = [] } = useFriends();
   const [username, setUsername] = useState("");
   const [result, setResult] = useState<Result>(null);
   const [pending, setPending] = useState<string | null>(null);
 
-  const guild = getGuild(guildId);
-  const memberIds = new Set(getMembers(guildId).map((m) => m.user_id));
+  const memberIds = new Set(members.map((m) => m.user_id));
   // Someone already in the guild cannot be invited again, so do not offer it
   const invitable = friends.filter((friend) => !memberIds.has(friend.id));
 

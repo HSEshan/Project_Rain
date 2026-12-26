@@ -1,22 +1,24 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import { useGuildStore } from "./guildStore";
+import { Queries } from "../test/queries";
+import { useGuildDialogs } from "./guildDialogs";
 import GuildSettingsModal from "./GuildSettingsModal";
 import { notify } from "../test/notify";
-import { guildFixture, ownerView } from "../test/guild";
+import { guildFixture, ownerView, seedGuilds } from "../test/guild";
 
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
 }));
 const post = vi.hoisted(() => vi.fn());
 vi.mock("../utils/apiClientBase", () => ({ default: { post } }));
+const guild = guildFixture({ owner_id: "me", ...ownerView });
 const list = vi.fn();
 const lift = vi.fn();
 vi.mock("./apiClient", async (importOriginal) => ({
   ...await importOriginal<typeof import("./apiClient")>(),
   getGuildBans: () => list(),
-  getUserGuilds: async () => useGuildStore.getState().guilds,
+  getUserGuilds: async () => [guild],
   getGuildMembers: async () => [],
   deleteGuildBan: () => lift(),
 }));
@@ -24,10 +26,10 @@ vi.mock("./apiClient", async (importOriginal) => ({
 it("lifts a ban once however often the button is pressed", async () => {
   list.mockResolvedValueOnce([{ user_id: "x", username: "banned", created_at: "" }]);
   lift.mockReturnValue(new Promise(() => {}));
-  const guild = guildFixture({ owner_id: "me", ...ownerView });
-  useGuildStore.setState({ guilds: [guild], settingsModalGuildId: "g" });
+  seedGuilds([guild]);
+  useGuildDialogs.setState({ settingsModalGuildId: "g" });
   await act(async () => {
-    render(<MemoryRouter><GuildSettingsModal /></MemoryRouter>);
+    render(<MemoryRouter><GuildSettingsModal /></MemoryRouter>, { wrapper: Queries });
   });
   fireEvent.click(screen.getByText("Lift ban"));
   fireEvent.click(screen.getByText("Lift ban"));
@@ -35,11 +37,11 @@ it("lifts a ban once however often the button is pressed", async () => {
 });
 
 async function openSettings() {
-  const guild = guildFixture({ owner_id: "me", ...ownerView });
-  useGuildStore.setState({ guilds: [guild], settingsModalGuildId: "g" });
+  seedGuilds([guild]);
+  useGuildDialogs.setState({ settingsModalGuildId: "g" });
   list.mockResolvedValueOnce([]).mockResolvedValue([{ user_id: "u", username: "Sam" }]);
   await act(async () => {
-    render(<MemoryRouter><GuildSettingsModal /></MemoryRouter>);
+    render(<MemoryRouter><GuildSettingsModal /></MemoryRouter>, { wrapper: Queries });
   });
 }
 

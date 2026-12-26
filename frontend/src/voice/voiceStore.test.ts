@@ -1,4 +1,5 @@
 import { MemoryRouter } from "react-router-dom";
+import { Queries } from "../test/queries";
 import CallDock from "./CallDock";
 import { createElement } from "react";
 import { act, render, screen } from "@testing-library/react";
@@ -257,6 +258,6 @@ it.each(["dm", "guild"])("shows missing sharers and viewers in a %s call", async
 it("keeps missing participants visible in the dock while sharing", async () => {
   await joinedRoom();
   useVoiceStore.setState({ sharing: true });
-  render(createElement(MemoryRouter, {}, createElement(CallDock)));
+  render(createElement(MemoryRouter, {}, createElement(CallDock)), { wrapper: Queries });
   expect(screen.queryByText(/Pat/)).toBeTruthy();
 });

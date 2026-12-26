@@ -6,7 +6,6 @@ import InvitePage from "./InvitePage";
 const api = vi.hoisted(() => ({
   getInviteLinkPreview: vi.fn(),
   postAcceptInviteLink: vi.fn(),
-  getUserGuilds: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("./apiClient", () => api);
 vi.mock("../auth/AuthContext", () => ({

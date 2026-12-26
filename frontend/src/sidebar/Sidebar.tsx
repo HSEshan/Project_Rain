@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { FiHome, FiLogOut, FiMessageCircle, FiUsers } from "react-icons/fi";
 import { useAuth } from "../auth/AuthContext";
 import { useWebSocket } from "../utils/WebsocketProvider";
-import { useGuildStore } from "../guild/guildStore";
+import { useGuildInvites } from "../guild/queries";
 import { useIncomingRequests } from "../friends/queries";
 import { resetAllStores } from "../shared/resetStores";
 import { useChannelStore } from "../shared/channelStore";
@@ -27,7 +27,7 @@ export function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const invites = useGuildStore((state) => state.invites);
+  const { data: invites = [] } = useGuildInvites();
   const { data: friendRequests = [] } = useIncomingRequests();
   // Conversations with something unread, plus requests waiting: both are
   // answered from the Messages page. It used to count requests alone, so it

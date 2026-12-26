@@ -1,4 +1,6 @@
-import { GuildMemberRole, GuildPermission, type Guild } from "../guild/types";
+import { GuildMemberRole, GuildPermission, type Guild, type GuildMember } from "../guild/types";
+import { guildKeys } from "../guild/queries";
+import { queryClient } from "../shared/queryClient";
 
 /** What rest_api sends an owner, an admin and a member. */
 export const ownerView = {
@@ -32,3 +34,9 @@ export const guildFixture = (fields: Partial<Guild> = {}): Guild => ({
   ...memberView,
   ...fields,
 });
+
+/** Lists as if just read, so a component shows them without a request. */
+export const seedGuilds = (guilds: Guild[]) =>
+  queryClient.setQueryData(guildKeys.list, guilds);
+export const seedMembers = (guildId: string, members: GuildMember[]) =>
+  queryClient.setQueryData(guildKeys.members(guildId), members);

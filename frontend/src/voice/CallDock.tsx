@@ -13,7 +13,7 @@ import Avatar from "../shared/Avatar";
 import { useChannelStore } from "../shared/channelStore";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType } from "../shared/types";
-import { useGuildStore } from "../guild/guildStore";
+import { useGuild } from "../guild/queries";
 import VolumeControl from "./VolumeControl";
 import { useVoiceStore } from "./voiceStore";
 
@@ -56,11 +56,7 @@ export default function CallDock() {
   const participants = useChannelStore((state) =>
     activeChannelId ? state.participants[activeChannelId] : undefined
   );
-  const guild = useGuildStore((state) =>
-    channel?.guild_id
-      ? state.guilds.find((item) => item.id === channel.guild_id)
-      : undefined
-  );
+  const guild = useGuild(channel?.guild_id);
   const { getUser, fetchUsers } = useUserStore();
   const { pathname } = useLocation();
 

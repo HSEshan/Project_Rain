@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useChannelStore } from "../shared/channelStore";
-import { useGuildStore } from "../guild/guildStore";
+import { useGuildInvites, useGuilds } from "../guild/queries";
 import { useUserStore } from "../shared/userStore";
 import {
   useFriends,
@@ -8,19 +8,23 @@ import {
   useOutgoingRequests,
 } from "../friends/queries";
 import { useAuth } from "../auth/AuthContext";
-import { ON_ENTRY } from "../shared/queryClient";
+import { distrustCache } from "../shared/queryClient";
 import { useReadStore } from "../shared/readStore";
 import { waitForSnapshot } from "../shared/snapshot";
 
 export default function AppInitializer() {
-  const { fetchUserGuilds, fetchInvites } = useGuildStore();
+  // First, so it runs before any list below or on the page is subscribed to
+  useEffect(() => void distrustCache(), []);
+
   const { participants, fetchUserChannels, fetchDMChannelParticipants } =
     useChannelStore();
   const { fetchUsers, mergeUsers } = useUserStore();
   // Mounted for the whole session, so these stay loaded on every page
-  const { data: friends } = useFriends(ON_ENTRY);
-  const { data: friendRequests } = useIncomingRequests(ON_ENTRY);
-  const { data: outgoingRequests } = useOutgoingRequests(ON_ENTRY);
+  const { data: friends } = useFriends();
+  const { data: friendRequests } = useIncomingRequests();
+  const { data: outgoingRequests } = useOutgoingRequests();
+  useGuilds();
+  useGuildInvites();
 
   const selfId = useAuth().getCurrentUser()?.id;
   const { setSelfId, fetchReadStates } = useReadStore();
@@ -49,29 +53,13 @@ export default function AppInitializer() {
       await fetchDMChannelParticipants();
     };
 
-    const initializeApp = async () => {
-      try {
-        await Promise.allSettled([
-          loadConversations(),
-          fetchUserGuilds(),
-          fetchInvites(),
-        ]);
-      } catch (error) {
-        console.error("Failed to initialize app:", error);
-      }
-    };
-
-    initializeApp();
+    loadConversations().catch((error) =>
+      console.error("Failed to load conversations:", error)
+    );
     return () => {
       unmounted = true;
     };
-  }, [
-    fetchUserGuilds,
-    fetchInvites,
-    fetchUserChannels,
-    fetchDMChannelParticipants,
-    fetchReadStates,
-  ]);
+  }, [fetchUserChannels, fetchDMChannelParticipants, fetchReadStates]);
 
   // The friends endpoint already returns usernames; seed the user store with
   // them so friend rows never flash "Loading...".
