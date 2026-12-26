@@ -28,7 +28,9 @@ READY = "ready"
 async def ready_frame(user_id: str, redis: Redis) -> dict:
     """Without a snapshot, on an error or a timeout, the client asks rest_api."""
     snapshot = await read_in_time("Snapshot", user_id, lambda: _read(user_id, redis))
-    return {"event_type": READY, "snapshot": snapshot}
+    # `keeps_ids`: this gateway stores a message under the id the client gave it,
+    # so sending one again is safe. A tab newer than its gateway must not.
+    return {"event_type": READY, "snapshot": snapshot, "keeps_ids": True}
 
 
 async def _read(user_id: str, redis: Redis) -> dict:

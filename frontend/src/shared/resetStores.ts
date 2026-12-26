@@ -1,4 +1,5 @@
 import { useMessageStore } from "./messageStore";
+import { forgetUnseen } from "./unseenMessages";
 import { useReadStore } from "./readStore";
 import { useUserStore } from "./userStore";
 import { useUiStore } from "./uiStore";
@@ -15,6 +16,7 @@ import { useTourStore } from "../tour/tourStore";
  */
 export function resetAllStores() {
   useMessageStore.getState().clearAllMessages();
+  forgetUnseen();
   useReadStore.getState().reset();
   useUserStore.getState().clearUsers();
   useGuildDialogs.getState().reset();

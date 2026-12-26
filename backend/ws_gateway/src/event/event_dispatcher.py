@@ -63,8 +63,10 @@ class EventDispatcher:
                         recovered = await self.message_event_dispatcher.committed(
                             session, messages
                         )
-                        # One transaction covered all surviving rows.
-                        if recovered:
+                        # One transaction covered them all, so it is all or
+                        # none. Only some means someone sent those again through
+                        # another gateway, and this batch was not stored.
+                        if len(recovered) == len(messages):
                             batch[EventType.MESSAGE] = recovered
                             break
                     if last_read:

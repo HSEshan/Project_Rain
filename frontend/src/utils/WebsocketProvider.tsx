@@ -12,13 +12,14 @@ import {
   sessionIsOver,
   sessionNeedsRefresh,
 } from "../auth/refresh";
-import { readSession } from "../auth/sessionStore";
+import { readSession, restartTab, tabIsStale } from "../auth/sessionStore";
 import { eventBus } from "./EventBus";
 import { resumeChannels } from "../shared/messageStore";
 import { askToResume, resumeAnswered } from "../shared/resume";
 import { emitResync } from "../shared/resync";
 import { applySnapshot, snapshotUnavailable } from "../shared/snapshot";
 import { emitSessionExpired } from "../shared/session";
+import { sendUnseen } from "../shared/unseenMessages";
 import { EventType, type EventPayload } from "./eventType";
 
 interface WebSocketContextType {
@@ -121,6 +122,12 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const connect = useCallback((justRenewed = false) => {
     if (isConnecting || wsRef.current || renewingRef.current) return;
+    // The socket would be the other account's, and what this tab still has to
+    // send would be posted in their name.
+    if (tabIsStale(readSession())) {
+      void restartTab();
+      return;
+    }
 
     // The browser sends the access cookie with the upgrade. The page cannot read
     // it, but knows when it expires and renews it first: the gateway refuses an expired token before `accept`,
@@ -177,7 +184,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         establishTimeoutRef.current = null;
       }
     };
-    const markEstablished = (snapshotApplied = false) => {
+    const markEstablished = (snapshotApplied = false, keepsIds = false) => {
       if (established || wsRef.current !== newWs) return;
       established = true;
       clearEstablishTimeout();
@@ -193,6 +200,9 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         console.log("🔁 Reconnected, resyncing stores");
         emitResync(snapshotApplied);
       }
+      // What went into the last socket and never came back. Anything the server
+      // did save, it ignores.
+      sendUnseen(newWs, keepsIds);
       // On the first connection too: a page opened on a conversation may have
       // loaded its messages before this socket could deliver the next one.
       resumeChannels((cursors) =>
@@ -223,7 +233,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
           if (wsRef.current !== newWs) return;
           if (data.snapshot) applySnapshot(data.snapshot);
           else snapshotUnavailable();
-          markEstablished(Boolean(data.snapshot));
+          markEstablished(Boolean(data.snapshot), data.keeps_ids === true);
           return;
         }
         if (data.event_type === EventType.RESUMED) {

@@ -7,19 +7,21 @@ them from anyone: `Event(**json)` went straight onto the stream, so a user could
 hand any other user a forged notification, or write into a conversation they had
 never been part of.
 
-So a frame is not filtered, it is **rebuilt**. Only three things are read out of
-it and the event is constructed from those, which means `event_id`, `timestamp`,
+So a frame is not filtered, it is **rebuilt**. Only four things are read out of
+it and the event is constructed from those, which means `timestamp`,
 `target_type` and anything added to `Event` later are the server's by default
-rather than the client's until someone remembers to strip them. That matters
-beyond forgery: one batch is one transaction, so a single event that fails its
-insert (a duplicate `event_id`, a channel id that is not a uuid) used to roll back
-every other person's message in that batch, and they were never seen again.
+rather than the client's until someone remembers to strip them.
+
+The fourth is `id`, the message's own, chosen by the client so that it can send
+the message again after a dropped connection without posting it twice: an id that
+is already stored is ignored (`MessageEventDispatcher.unsaved`), whoever sends it.
 
 This checks what the frame *is*. Whether the sender may post in that channel needs
 Postgres and is decided per batch, see `MessageEventDispatcher.authorized`.
 """
 
 import json
+import re
 from typing import Any
 from uuid import UUID
 
@@ -29,6 +31,7 @@ from libs.event.schema import (
     EventAction,
     EventType,
     TargetType,
+    generate_id,
 )
 from libs.rate_limit import RateLimit
 from src.message.dispatcher import ATTACHMENT_IDS_KEY
@@ -93,6 +96,7 @@ def build_client_event(frame: Any, sender_id: str) -> Event | None:
         return None
 
     return Event(
+        event_id=_uuid(frame.get("id")) or generate_id(),
         event_type=EventType.MESSAGE,
         sender_id=sender_id,
         target_type=TargetType.CHANNEL,
@@ -102,7 +106,19 @@ def build_client_event(frame: Any, sender_id: str) -> Event | None:
     )
 
 
-def rate_limited_frame(user_id: str, retry_after: int) -> dict:
+# Where the web app puts it. Read without parsing, because a refused frame is
+# one of too many.
+_LEADING_ID = re.compile(r'\{"id":"([0-9a-f-]{36})"')
+
+
+def refused_id(data: str) -> str | None:
+    match = _LEADING_ID.match(data)
+    return match[1] if match else None
+
+
+def rate_limited_frame(
+    user_id: str, retry_after: int, message_id: str | None = None
+) -> dict:
     """Told straight to the socket that sent too fast, not through the pipeline:
     it is about this connection, and nobody else needs to hear it."""
     unit = "second" if retry_after == 1 else "seconds"
@@ -115,6 +131,7 @@ def rate_limited_frame(user_id: str, retry_after: int) -> dict:
         metadata={
             "action": EventAction.RATE_LIMITED.value,
             "retry_after": retry_after,
+            "message_id": message_id,
         },
     )
     return event.model_dump(mode="json")

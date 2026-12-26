@@ -102,7 +102,7 @@ class ReadyComesFirst(unittest.IsolatedAsyncioTestCase):
 class AFailedSnapshotIsStillReady(unittest.IsolatedAsyncioTestCase):
     """The client is told at once, so it can ask rest_api instead."""
 
-    EMPTY = {"event_type": "ready", "snapshot": None}
+    EMPTY = {"event_type": "ready", "snapshot": None, "keeps_ids": True}
 
     async def test_an_error(self):
         with mock.patch.object(snapshot, "_read", side_effect=ConnectionError("down")):

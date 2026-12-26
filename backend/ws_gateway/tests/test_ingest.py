@@ -15,7 +15,7 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -27,6 +27,7 @@ from src.message.ingest import (  # noqa: E402
     build_client_event,
     parse_client_frame,
     rate_limited_frame,
+    refused_id,
 )
 
 SENDER = str(uuid4())
@@ -50,6 +51,22 @@ class WhatIsAccepted(unittest.TestCase):
         self.assertEqual(event.sender_id, SENDER)
         self.assertEqual(event.target_id, CHANNEL)
         self.assertIs(event.target_type, TargetType.CHANNEL)
+
+    def test_the_client_names_its_message(self):
+        mine = str(uuid4())
+        self.assertEqual(build_client_event(frame(id=mine.upper()), SENDER).event_id, mine)
+
+    def test_a_name_that_is_not_one_is_replaced(self):
+        for id_ in (None, 7, "", "mine", {"a": 1}):
+            event = build_client_event(frame(id=id_), SENDER)
+            self.assertEqual(str(UUID(event.event_id)), event.event_id)
+
+    def test_a_refusal_says_which_message(self):
+        mine = str(uuid4())
+        self.assertEqual(refused_id(json.dumps(frame(), separators=(",", ":"))), None)
+        sent = json.dumps({"id": mine, **frame()}, separators=(",", ":"))
+        self.assertEqual(refused_id(sent), mine)
+        self.assertEqual(rate_limited_frame(SENDER, 3, mine)["metadata"]["message_id"], mine)
 
     def test_an_image_needs_no_text(self):
         image = str(uuid4())
@@ -231,9 +248,13 @@ class FlakySession:
     def __init__(self, poison):
         self.poison = poison
         self.stored = []
+        self.already = []
 
     def begin_nested(self):
         return FakeSavepoint()
+
+    async def scalars(self, _statement):
+        return self.already
 
     async def execute(self, _statement, rows=None):
         if rows is None:
@@ -291,6 +312,20 @@ class InsertIsolation(unittest.TestCase):
         session.execute = counting
         asyncio.run(MessageEventDispatcher().dispatch_events(session, events))
         self.assertEqual(len(inserts), 1)
+
+    def test_a_message_sent_again_is_stored_once(self):
+        session = FlakySession(str(uuid4()))
+        saved, new = str(uuid4()), str(uuid4())
+        session.already = [saved]
+        events = [build_client_event(frame(id=id_), SENDER) for id_ in (saved, new, new)]
+        stored = asyncio.run(MessageEventDispatcher().dispatch_events(session, events))
+        self.assertEqual([event.event_id for event in stored], [new])
+        self.assertEqual(session.stored, [new])
+
+        # Nothing left is not an insert of nothing
+        session.already = [saved, new]
+        again = asyncio.run(MessageEventDispatcher().dispatch_events(session, events))
+        self.assertEqual((again, session.stored), ([], [new]))
 
     def test_nothing_to_insert_does_not_touch_the_database(self):
         session = FlakySession(str(uuid4()))

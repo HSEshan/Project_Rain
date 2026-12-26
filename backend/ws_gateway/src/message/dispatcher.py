@@ -37,6 +37,9 @@ def connection_failed(exc: Exception) -> bool:
             "57P01",  # shutting down
             "57P02",
             "57P03",  # starting up
+            # Not the connection, but the same remedy: the whole batch again.
+            # Ids are the client's, so two batches can wait on each other's.
+            "40P01",  # deadlock
         )
     return isinstance(exc, OperationalError) or isinstance(original, OSError)
 
@@ -97,6 +100,25 @@ class MessageEventDispatcher:
                 dropped=len(events) - len(allowed),
             )
         return allowed
+
+    async def unsaved(self, session: AsyncSession, events: List[Event]) -> List[Event]:
+        """Without the ones already stored, or here twice.
+
+        A client that lost its connection sends again whatever it never saw come
+        back, and some of that had been stored. Whoever missed it catches up from
+        the change numbers, so there is nothing more to do for it. One still being
+        stored by another gateway is not seen here and fails its insert instead.
+        """
+        rows = await session.scalars(
+            select(Message.id).where(Message.id.in_([e.event_id for e in events]))
+        )
+        seen = {str(id_) for id_ in rows}
+        new = []
+        for event in events:
+            if event.event_id not in seen:
+                seen.add(event.event_id)
+                new.append(event)
+        return new
 
     async def _insert(self, session: AsyncSession, events: List[Event]) -> None:
         """Number and insert `events`. Always called inside a savepoint.
@@ -174,9 +196,9 @@ class MessageEventDispatcher:
         self, session: AsyncSession, events: List[Event]
     ) -> List[Event]:
         """Store the events, and return the ones that were."""
-        # Everything can be dropped by `authorized`, and an insert of no rows is
-        # not a no-op: it writes one row of defaults, and fails.
-        if not events:
+        # An insert of no rows is not a no-op: it writes one row of defaults, and
+        # fails. `authorized` can drop everything, and so can `unsaved`.
+        if not events or not (events := await self.unsaved(session, events)):
             return []
         inserted = await self._insert_isolated(session, events)
         # After the insert, in the same transaction: the attachment rows point

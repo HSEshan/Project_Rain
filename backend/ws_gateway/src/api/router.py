@@ -13,6 +13,7 @@ from src.message.ingest import (
     build_client_event,
     parse_client_frame,
     rate_limited_frame,
+    refused_id,
 )
 from src.websocket.manager import seconds_until, websocket_manager
 from src.websocket.resume import resume_request, resumed_frame
@@ -114,7 +115,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     if not decision.allowed:
                         websocket_manager.enqueue_frame(
                             websocket,
-                            rate_limited_frame(current_user.id, decision.retry_after),
+                            rate_limited_frame(
+                                current_user.id, decision.retry_after, refused_id(data)
+                            ),
                         )
                         continue
                 event = build_client_event(parse_client_frame(data), current_user.id)

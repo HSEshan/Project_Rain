@@ -29,6 +29,7 @@ import EmojiPicker from "./EmojiPicker";
 import { useShownMessages } from "./useShownMessages";
 import { isJumboEmoji } from "./emoji";
 import { useAttachmentDrafts } from "../media/useAttachmentDrafts";
+import { sendUntilSeen } from "../shared/unseenMessages";
 import {
   ACCEPTED_IMAGE_TYPES,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -489,15 +490,13 @@ export function MessageView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
-  // What went out last, and where, so a refusal can put it back. The channel is
+  // What went out lately, by message id, so a refusal can put it back. The channel is
   // part of it because this view outlives a channel switch: a refusal for a
   // message sent elsewhere must not land in this composer, least of all its
   // images.
-  const lastSentRef = useRef<{
-    channelId: string;
-    text: string;
-    attachments: Attachment[];
-  } | null>(null);
+  const sentRef = useRef(
+    new Map<string, { channelId: string; text: string; attachments: Attachment[] }>()
+  );
   const attachments = useAttachmentDrafts(channelId);
   const restoreAttachments = attachments.restore;
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -647,14 +646,15 @@ export function MessageView({
   useEffect(() => {
     const onNotification = (event: EventPayload) => {
       if (event.metadata?.action !== EventAction.RATE_LIMITED) return;
-      const last = lastSentRef.current;
+      const id = String(event.metadata.message_id);
+      const refused = sentRef.current.get(id);
       // A refusal for a message sent from another channel is not about this
       // composer, and an error here would point at the wrong conversation.
-      if (!last || last.channelId !== channelId) return;
+      if (!refused || refused.channelId !== channelId) return;
       setSendError(event.text);
-      lastSentRef.current = null;
-      setDraft((current) => current || last.text);
-      restoreAttachments(last.attachments);
+      sentRef.current.delete(id);
+      setDraft((current) => current || refused.text);
+      restoreAttachments(refused.attachments);
       requestAnimationFrame(resizeInput);
     };
     eventBus.on(EventType.NOTIFICATION, onNotification);
@@ -669,8 +669,12 @@ export function MessageView({
       setSendError("Not connected. Reconnecting, your message was not sent.");
       return;
     }
-    ws.send(
+    const id = crypto.randomUUID();
+    sendUntilSeen(
+      ws,
+      id,
       JSON.stringify({
+        id,
         event_type: EventType.MESSAGE,
         // The gateway only accepts messages to a channel and rebuilds the frame
         // from `target_id`.
@@ -684,7 +688,10 @@ export function MessageView({
         }),
       })
     );
-    lastSentRef.current = { channelId, text, attachments: attachments.ready };
+    const sent = sentRef.current;
+    sent.set(id, { channelId, text, attachments: attachments.ready });
+    // More than a refusal can still be on its way for
+    if (sent.size > 20) sent.delete(sent.keys().next().value!);
     setDraft("");
     setSendError("");
     attachments.clear();

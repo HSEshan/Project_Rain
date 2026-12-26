@@ -2,9 +2,10 @@ import { act, cleanup, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeWebSocket, fakeSession } from "../test/fakeWebSocket";
-import type { SessionUser } from "../auth/sessionStore";
+import { claimTab, type SessionUser } from "../auth/sessionStore";
 import { getChanges as realGetChanges } from "../shared/messageApiClient";
 import { useMessageStore } from "../shared/messageStore";
+import { forgetUnseen, sendUnseen, sendUntilSeen } from "../shared/unseenMessages";
 import { useWebSocket, WebSocketProvider } from "./WebsocketProvider";
 
 const getChanges = vi.mocked(realGetChanges);
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   sessionIsOver: vi.fn(),
   emitResync: vi.fn(),
   emitSessionExpired: vi.fn(),
+  restartTab: vi.fn(),
   applySnapshot: vi.fn(),
   snapshotUnavailable: vi.fn(),
 }));
@@ -29,6 +31,11 @@ vi.mock("../auth/refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../auth/refresh")>()),
   refreshSession: mocks.refreshSession,
   sessionIsOver: mocks.sessionIsOver,
+}));
+
+vi.mock("../auth/sessionStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../auth/sessionStore")>()),
+  restartTab: mocks.restartTab,
 }));
 
 vi.mock("../shared/resync", async (importOriginal) => ({
@@ -705,7 +712,7 @@ describe("WebSocketProvider: resuming", () => {
     const socket = FakeWebSocket.last();
     await fire(() => socket.serverOpen());
     await fire(() =>
-      socket.serverMessage({ event_type: "ready", snapshot: { channels: [] } })
+      socket.serverMessage({ event_type: "ready", snapshot: { channels: [] }, keeps_ids: true })
     );
     return socket;
   }
@@ -729,6 +736,27 @@ describe("WebSocketProvider: resuming", () => {
     await advance(5000);
     expect(cursor()).toBe(9);
     expect(getChanges).not.toHaveBeenCalled();
+  });
+
+  it("sends a message again that the last socket swallowed", async () => {
+    const swallows = { send: vi.fn() } as unknown as WebSocket;
+    sendUnseen(swallows, true);
+    sendUntilSeen(swallows, "m1", '{"id":"m1"}');
+    const socket = await comeBack();
+    expect(socket.sent).toContainEqual({ id: "m1" });
+    forgetUnseen();
+  });
+
+  it("opens no socket as the account another tab signed in to", async () => {
+    mount();
+    await fire(() => FakeWebSocket.last().serverOpen());
+    claimTab(T0.id);
+    setSession(fakeSession("someone-else", 3600));
+    await fire(() => FakeWebSocket.last().serverClose(WS_ABNORMAL));
+    await advance(60_000);
+    claimTab(null);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(mocks.restartTab).toHaveBeenCalled();
   });
 
   it("asks rest_api when the gateway does not answer", async () => {

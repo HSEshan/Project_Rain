@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useMessageStore } from "../shared/messageStore";
 import { useUserStore } from "../shared/userStore";
+import { sendUnseen } from "../shared/unseenMessages";
 import { MessageView } from "./MessageView";
 import { seedChannels } from "../test/channels";
 import type { Channel } from "../shared/types";
@@ -24,6 +25,7 @@ vi.mock("../shared/messageApiClient", () => ({ deleteMessage: (id: string) => re
 const fetchUsers = vi.fn();
 beforeEach(() => {
   socket.readyState = WebSocket.OPEN;
+  sendUnseen(socket as unknown as WebSocket, true);
   socket.send.mockClear();
   fetchUsers.mockClear();
   remove.mockReset();

@@ -110,12 +110,15 @@ async def main() -> int:
         # 3. poison: events built to fail the shared batch transaction. Sent
         # back to back with a real message so that they land in one batch.
         honest = f"honest {uuid.uuid4().hex}"
-        existing = history(alice["token"])[0]["id"]
+        newest = history(alice["token"])[0]
+        existing = newest["id"]
         poison = [
             # duplicate primary key
             {"event_type": "message", "target_id": CHANNEL, "text": "x", "event_id": existing},
+            {"event_type": "message", "target_id": CHANNEL, "text": "x", "id": existing},
             # not a uuid
             {"event_type": "message", "target_id": CHANNEL, "text": "x", "event_id": "nope"},
+            {"event_type": "message", "target_id": CHANNEL, "text": "x", "id": "nope"},
             # channel-addressed type claiming to be user-addressed
             {"event_type": "message", "target_type": "user", "target_id": alice["id"], "text": "x"},
             # not a uuid, as a channel
@@ -133,6 +136,27 @@ async def main() -> int:
             "a malformed event does not take an honest message down with it",
             [f for f in received if f.get("text") == honest]
             and [m for m in history(alice["token"]) if m["content"] == honest],
+            str(received),
+        )
+
+        report(
+            "naming someone else's message does not change it",
+            newest in history(alice["token"]),
+        )
+
+        # What a client does after a reconnect, not knowing whether it arrived
+        twice = {"event_type": "message", "target_id": CHANNEL, "text": f"twice {uuid.uuid4().hex}"}
+        twice["id"] = str(uuid.uuid4())
+        await bob_ws.send(json.dumps(twice))
+        await bob_ws.send(json.dumps(twice))
+        received = await frames(alice_ws, 2)
+        await bob_ws.send(json.dumps(twice))
+        received += await frames(alice_ws, 1)
+        copies = [m for m in history(alice["token"]) if m["content"] == twice["text"]]
+        report(
+            "a message sent again is posted once, under its own id",
+            [m["id"] for m in copies] == [twice["id"]]
+            and len([f for f in received if f.get("text") == twice["text"]]) == 1,
             str(received),
         )
 

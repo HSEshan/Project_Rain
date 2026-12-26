@@ -311,6 +311,36 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_third_attempt(self):
         await self.exercise_retry(False)
 
+    async def test_one_stored_elsewhere_does_not_mean_the_batch_was(self):
+        """A commit failed. Meanwhile one sender sent their message again, through
+        another gateway, which stored it. The others' are not stored yet."""
+        from src.event.event_dispatcher import EventDispatcher
+
+        dispatcher = EventDispatcher()
+        theirs, waiting = message(1), message(2)
+        elsewhere, stored = {theirs.event_id}, []
+        session = mock.AsyncMock()
+        session.__aenter__.return_value = session
+        session.commit.side_effect = [ConnectionError(), None]
+
+        async def committed(_session, events):
+            return [e for e in events if e.event_id in elsewhere]
+
+        async def store(_session, events):
+            stored[:] = [e for e in events if session.commit.await_count == 0
+                         or e.event_id not in elsewhere]
+            return list(stored)
+
+        dispatcher.session_factory = lambda: session
+        messages = dispatcher.message_event_dispatcher
+        with mock.patch.object(messages, "committed", committed), \
+                mock.patch.object(messages, "authorized", side_effect=lambda _s, e: e), \
+                mock.patch.object(messages, "dispatch_events", store), \
+                mock.patch("src.event.event_dispatcher.outbox.add", mock.AsyncMock()):
+            await dispatcher.dispatch_events({EventType.MESSAGE: [theirs, waiting]})
+        self.assertEqual(session.commit.await_count, 2)
+        self.assertEqual(stored, [waiting])
+
     async def test_a_half_dead_pooled_connection_is_retried(self):
         # Seen in an outage test: the pre-ping of a connection that Postgres had
         # dropped mid-reply raised this, and the batch was given up on.
