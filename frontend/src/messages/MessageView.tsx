@@ -26,6 +26,7 @@ import ViewHeader from "../shared/ViewHeader";
 import ProfileTrigger from "../profile/ProfileTrigger";
 import AttachmentGallery from "../media/AttachmentGallery";
 import EmojiPicker from "./EmojiPicker";
+import { useShownMessages } from "./useShownMessages";
 import { isJumboEmoji } from "./emoji";
 import { useAttachmentDrafts } from "../media/useAttachmentDrafts";
 import {
@@ -455,6 +456,7 @@ export function MessageView({
   const fetchOlderMessages = useMessageStore((state) => state.fetchOlderMessages);
   const selectMessages = useMemo(() => channelSelector(channelId), [channelId]);
   const messages = useMessageStore(selectMessages);
+  const { shown, showOlder, allShown } = useShownMessages(channelId, messages);
   const historyStatus = useMessageStore((state) => state.status[channelId]);
   // A string while there is more to load, null at the start of the channel
   const olderCursor = useMessageStore((state) => state.older[channelId]);
@@ -502,7 +504,7 @@ export function MessageView({
 
   // Refresh relative day labels on the first render after midnight.
   const today = new Date().toDateString();
-  const rows = useMemo(() => buildRows(messages, today), [messages, today]);
+  const rows = useMemo(() => buildRows(shown, today), [shown, today]);
 
   useEffect(() => {
     if (!channelId) return;
@@ -528,12 +530,12 @@ export function MessageView({
   }, [channelId, historyStatus, newest?.seq, markRead]);
 
   // Guild channels can carry messages from members we have never loaded.
-  // Only request authors when switching channels or changing history length.
+  // Only request authors when what is shown starts elsewhere or changes length.
   useEffect(() => {
-    const senderIds = [...new Set(messages.map((m) => m.sender_id))];
+    const senderIds = [...new Set(shown.map((m) => m.sender_id))];
     if (senderIds.length > 0) fetchUsers(senderIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelId, messages.length, fetchUsers]);
+  }, [channelId, shown[0]?.id, shown.length, fetchUsers]);
 
   // An older page is inserted above what the reader is looking at, which pushes
   // it down by the page's height. Before paint, move the scroll position by the
@@ -554,7 +556,7 @@ export function MessageView({
     const node = scrollRef.current;
     if (!node) return;
     const previous = anchorRef.current;
-    const oldestId = messages[0]?.id;
+    const oldestId = shown[0]?.id;
     const lastSeq = previous.channelId === channelId ? previous.newestSeq : undefined;
     if (previous.channelId !== channelId || !newest) setNewMessages(false);
     // Deleting the last message moves the sequence backwards. Leave the reader in place.
@@ -581,9 +583,16 @@ export function MessageView({
       newestSeq: newest?.seq,
       scrollHeight: node.scrollHeight,
     };
-  }, [messages, channelId, newest, currentUserId]);
+  }, [shown, channelId, newest, currentUserId]);
 
-  // Near the top, fetch the page before. Images loading after the last render
+  // What is held first, then the server. A failed request waits for the retry
+  // at the top.
+  const loadOlder = useCallback(() => {
+    if (showOlder() || olderStatus !== "idle") return;
+    void fetchOlderMessages(channelId);
+  }, [showOlder, olderStatus, fetchOlderMessages, channelId]);
+
+  // Near the top, bring in the page before. Images loading after the last render
   // change the height too, so the anchor's height is refreshed on every scroll.
   const LOAD_OLDER_WITHIN_PX = 400;
   const AT_BOTTOM_WITHIN_PX = 80;
@@ -600,9 +609,7 @@ export function MessageView({
       atBottomRef.current = false;
     }
     lastTopRef.current = node.scrollTop;
-    if (node.scrollTop < LOAD_OLDER_WITHIN_PX && olderStatus === "idle") {
-      void fetchOlderMessages(channelId);
-    }
+    if (node.scrollTop < LOAD_OLDER_WITHIN_PX) loadOlder();
   };
 
   useEffect(() => {
@@ -617,22 +624,12 @@ export function MessageView({
 
   // A first page shorter than the screen never scrolls, so the handler above
   // would never fire. Keep loading until the list overflows or the channel
-  // starts. A failure stops it; the retry at the top is the way on.
+  // starts.
   useEffect(() => {
     const node = scrollRef.current;
     if (!node || historyStatus !== "ready") return;
-    if (typeof olderCursor !== "string" || olderStatus !== "idle") return;
-    if (node.scrollHeight <= node.clientHeight + LOAD_OLDER_WITHIN_PX) {
-      void fetchOlderMessages(channelId);
-    }
-  }, [
-    channelId,
-    historyStatus,
-    olderCursor,
-    olderStatus,
-    messages.length,
-    fetchOlderMessages,
-  ]);
+    if (node.scrollHeight <= node.clientHeight + LOAD_OLDER_WITHIN_PX) loadOlder();
+  }, [historyStatus, olderCursor, shown.length, loadOlder]);
 
   // Grow the composer with its content, up to a cap, then scroll internally.
   const resizeInput = () => {
@@ -743,12 +740,13 @@ export function MessageView({
         // together moved it twice. Safari has none, so ours is the one kept.
         className="flex-1 overflow-y-auto overscroll-contain py-2 [overflow-anchor:none]"
       >
-        {messages.length > 0 && olderStatus === "loading" && (
-          <div className="flex justify-center py-3">
-            <Spinner className="h-4 w-4" />
+        {messages.length > 0 && allShown && olderStatus === "loading" && (
+          // No height of its own, or it would push the messages down and back
+          <div className="sticky top-0 z-10 flex h-0 justify-center">
+            <Spinner className="mt-3 h-4 w-4 shrink-0" />
           </div>
         )}
-        {messages.length > 0 && olderStatus === "error" && (
+        {messages.length > 0 && allShown && olderStatus === "error" && (
           <div
             role="alert"
             className="flex items-center justify-center gap-3 px-4 py-3 text-sm text-ink-300"
@@ -763,7 +761,7 @@ export function MessageView({
             </Button>
           </div>
         )}
-        {messages.length > 0 && olderCursor === null && (
+        {messages.length > 0 && allShown && olderCursor === null && (
           <div className="px-4 pb-2 pt-6 sm:px-6">
             <p className="max-w-full break-words text-base font-medium text-ink-200">
               This is the beginning of {title}

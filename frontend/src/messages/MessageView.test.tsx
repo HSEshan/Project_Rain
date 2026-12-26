@@ -345,3 +345,55 @@ it("does not read the entire channel again while typing", () => {
     read.mockRestore();
   }
 });
+
+it("shows what is held before asking for more, even after a failed request", () => {
+  const history = Array.from({ length: 120 }, (_, i) => message(String(i + 1), i + 1));
+  const fetchOlderMessages = vi.fn();
+  useMessageStore.setState({
+    getChannelMessages: () => history,
+    fetchOlderMessages,
+    status: { a: "ready" },
+    older: { a: null },
+    olderStatus: { a: "error" },
+  });
+  render(<MessageView channelId="a" title="Chat" />, { wrapper: Queries });
+  // An empty page to jsdom, so it keeps filling until all is shown
+  expect(screen.getByText("1")).toBeTruthy();
+  expect(screen.getByText("This is the beginning of Chat")).toBeTruthy();
+  expect(fetchOlderMessages).not.toHaveBeenCalled();
+});
+
+it("scrolling near the top shows older messages without moving the reader", () => {
+  const history = Array.from({ length: 120 }, (_, i) => message(String(i + 1), i + 1));
+  useMessageStore.setState({
+    getChannelMessages: () => history,
+    status: { a: "loading" }, // so it does not fill the page by itself
+    older: { a: null },
+  });
+  render(<MessageView channelId="a" title="Chat" />, { wrapper: Queries });
+  expect(screen.queryByText("70")).toBeNull();
+  expect(screen.queryByText(/beginning of/)).toBeNull();
+  const list = screen.getByText("71").closest<HTMLElement>(".overflow-y-auto")!;
+  Object.defineProperties(list, {
+    // 40 px a message
+    scrollHeight: { get: () => list.querySelectorAll(".group").length * 40 },
+    clientHeight: { value: 500 },
+  });
+  list.scrollTop = 300;
+  fireEvent.scroll(list);
+  expect(screen.getByText("21")).toBeTruthy();
+  expect(list.scrollTop).toBe(300 + 50 * 40);
+});
+
+it("loads authors when a reload replaces as many messages as were shown", () => {
+  let history = Array.from({ length: 120 }, (_, i) => message(String(i + 1), i + 1));
+  useMessageStore.setState({
+    getChannelMessages: () => history,
+    status: { a: "loading" }, // so it does not fill the page by itself
+  });
+  render(<MessageView channelId="a" title="Chat" />, { wrapper: Queries });
+  history = Array.from({ length: 50 }, (_, i) => message(String(i + 500), i + 500, "new"));
+  act(() => useMessageStore.setState({ cursor: { a: 549 } }));
+  expect(screen.getByText("549")).toBeTruthy();
+  expect(fetchUsers).toHaveBeenLastCalledWith(["new"]);
+});
