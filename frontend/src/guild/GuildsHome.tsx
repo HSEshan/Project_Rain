@@ -18,14 +18,15 @@ export default function GuildsHome() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-ink-950">
+    <div className="flex min-w-0 flex-1 flex-col bg-canvas">
       <ViewHeader
         icon={<FiUsers size={16} />}
         title="Guilds"
         actions={
           <Button
             size="sm"
-            variant="primary"
+            // With no guilds, the button in the empty list is the main one
+            variant={guilds.length ? "primary" : "secondary"}
             icon={<FiPlus size={14} />}
             aria-label="Create guild"
             onClick={() => setModalOpen(true)}
@@ -57,7 +58,7 @@ export default function GuildsHome() {
               {[0, 1].map((i) => (
                 <div
                   key={i}
-                  className="h-[74px] rounded-2xl bg-white/[0.03] motion-safe:animate-pulse"
+                  className="h-[74px] rounded-card bg-surface motion-safe:animate-pulse"
                 />
               ))}
             </div>
@@ -78,7 +79,7 @@ export default function GuildsHome() {
             />
           ) : (
             <>
-              <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-ink-400">
+              <h2 className="mb-3 text-xs font-medium text-muted">
                 Your guilds ({guilds.length})
               </h2>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -88,7 +89,7 @@ export default function GuildsHome() {
                     <button
                       key={guild.id}
                       onClick={() => navigate(`/guild/${guild.id}`)}
-                      className="group flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 text-left transition-colors hover:border-rain-400/30 hover:bg-white/[0.05]"
+                      className="group flex items-center gap-3.5 rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-line-strong hover:bg-raised"
                     >
                       <Avatar
                         name={guild.name}
@@ -100,13 +101,13 @@ export default function GuildsHome() {
                         <span className="block truncate font-semibold text-white">
                           {guild.name}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-ink-400">
+                        <span className="mt-0.5 block truncate text-xs text-muted">
                           {guild.description || `${channels.length} channels`}
                         </span>
                       </span>
                       <FiArrowRight
                         size={16}
-                        className="shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-rain-300"
+                        className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-white"
                       />
                     </button>
                   );

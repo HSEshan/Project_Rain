@@ -1,4 +1,3 @@
-import Reveal from "./Reveal";
 
 /**
  * What a signed-in person can do, grouped the way the app is. Plain text on
@@ -44,31 +43,31 @@ const GROUPS = [
 export default function Features() {
   return (
     <section id="features" className="relative mx-auto max-w-6xl px-5 py-24 sm:px-8">
-      <Reveal className="max-w-2xl">
-        <h2 className="text-balance text-3xl font-bold text-white sm:text-4xl">
+      <div className="max-w-2xl">
+        <h2 className="text-balance text-3xl font-medium text-white sm:text-[40px] sm:leading-tight">
           What it does today
         </h2>
-        <p className="mt-4 text-pretty text-ink-300">
+        <p className="mt-4 text-pretty text-fog">
           All of it is in the demo account. Most of the work sits behind the
           message list, in what reaches everyone else's screen when something
           changes.
         </p>
-      </Reveal>
+      </div>
 
       <div className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2">
-        {GROUPS.map((group, i) => (
-          <Reveal key={group.title} delay={([0, 70] as const)[i % 2]}>
-            <h3 className="border-t border-white/10 pt-4 text-[17px] font-semibold text-white">
+        {GROUPS.map((group) => (
+          <div key={group.title}>
+            <h3 className="border-t border-line pt-4 text-[17px] font-semibold text-white">
               {group.title}
             </h3>
             <ul className="mt-3 space-y-2">
               {group.items.map((item) => (
-                <li key={item} className="text-pretty text-[15px] leading-relaxed text-ink-300">
+                <li key={item} className="text-pretty text-[15px] leading-relaxed text-fog">
                   {item}
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </div>
         ))}
       </div>
     </section>

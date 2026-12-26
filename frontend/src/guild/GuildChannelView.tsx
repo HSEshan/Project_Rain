@@ -17,7 +17,7 @@ function MembersToggle() {
     <button
       onClick={() => setMembersOpen(true)}
       aria-label="Show members"
-      className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-white/5 hover:text-white xl:hidden"
+      className="rounded-control p-2 text-fog transition-colors hover:bg-raised hover:text-white xl:hidden"
     >
       <FiUsers size={17} />
     </button>

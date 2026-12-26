@@ -32,12 +32,12 @@ export default function SideBarButton({
   destructive,
   tourId,
 }: SideBarButtonProps) {
-  const className = `group relative flex h-11 w-11 items-center justify-center rounded-xl transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200 ${
+  const className = `group relative flex h-11 w-11 items-center justify-center rounded-control transition-colors duration-150 ${
     active
-      ? "bg-gradient-to-br from-rain-400/20 to-iris-400/10 text-rain-300 ring-1 ring-inset ring-rain-400/30"
+      ? "bg-line text-white"
       : destructive
-      ? "text-ink-400 hover:bg-red-500/10 hover:text-red-300"
-      : "text-ink-400 hover:bg-white/[0.07] hover:text-white"
+      ? "text-muted hover:bg-danger/10 hover:text-danger"
+      : "text-muted hover:bg-raised hover:text-white"
   }`;
 
   const inner = (
@@ -46,16 +46,12 @@ export default function SideBarButton({
       {!!badge && (
         <Badge count={badge} className="absolute -right-1 -top-1" />
       )}
-      {/* Active pill on the rail edge, the way Discord marks the current server.
-          Rail only: in the bottom bar there is no edge, and it floats beside
-          the icon as a stray mark. */}
-      <span
-        className={`absolute -left-2 hidden h-5 w-1 rounded-r-full bg-rain-400 transition-opacity duration-200 lg:block ${
-          active ? "opacity-100" : "opacity-0 group-hover:opacity-40"
-        }`}
-      />
+      {/* The selected mark, on the rail only: a bottom bar has no edge for it */}
+      {active && (
+        <span className="absolute -left-3 hidden h-5 w-0.5 rounded-full bg-white lg:block" />
+      )}
       {/* Tooltip. Pointer-events-none so it never eats the click. */}
-      <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lift transition-opacity duration-150 group-hover:opacity-100 lg:block">
+      <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-control border border-line bg-raised px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lift transition-opacity duration-150 group-hover:opacity-100 lg:block">
         {tooltip ?? label}
       </span>
     </>
@@ -66,6 +62,7 @@ export default function SideBarButton({
       to={to}
       className={className}
       aria-label={label}
+      aria-current={active ? "page" : undefined}
       onClick={onClick}
       data-tour={tourId}
     >

@@ -6,8 +6,8 @@
  */
 export default function ProductShot() {
   return (
-    <figure className="mx-auto max-w-5xl">
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-lift">
+    <figure>
+      <div className="overflow-hidden rounded-card border border-line bg-surface">
         <picture>
           <source
             media="(max-width: 639px)"
@@ -26,7 +26,7 @@ export default function ProductShot() {
           />
         </picture>
       </div>
-      <figcaption className="mt-3 text-center text-xs text-ink-300">
+      <figcaption className="mt-3 text-xs text-fog">
         A screenshot of the demo account, not a mock-up.
       </figcaption>
     </figure>

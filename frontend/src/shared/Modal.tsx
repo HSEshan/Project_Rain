@@ -79,7 +79,7 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/80 p-0 backdrop-blur-sm animate-fade-in sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-canvas/80 p-0 animate-fade-in sm:items-center sm:p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -89,19 +89,19 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`glass max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain break-words rounded-t-3xl border-white/10 bg-ink-850/95 p-6 shadow-lift animate-scale-in focus-visible:ring-0 focus-visible:ring-offset-0 sm:rounded-3xl ${className}`}
+        className={`border max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain break-words rounded-t-card border-line bg-raised p-6 shadow-lift animate-scale-in focus-visible:ring-0 focus-visible:ring-offset-0 sm:rounded-card ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-xl font-semibold text-white">{title}</h2>
             {description && (
-              <p className="mt-1 text-sm text-ink-400">{description}</p>
+              <p className="mt-1 text-sm text-muted">{description}</p>
             )}
           </div>
           <button
             onClick={onClose}
-            className="-mr-1 -mt-1 shrink-0 rounded-lg p-2 text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="-mr-1 -mt-1 shrink-0 rounded-control p-2 text-muted transition-colors hover:bg-line hover:text-white"
             aria-label="Close"
           >
             <FiX size={18} />

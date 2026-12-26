@@ -79,7 +79,7 @@ function OverviewForm({ guild }: { guild: Guild }) {
       />
       <ErrorNote text={error} />
       <div className="flex items-center justify-end gap-3">
-        {saved && <span className="text-xs text-ink-400">Saved</span>}
+        {saved && <span className="text-xs text-muted">Saved</span>}
         <Button
           type="submit"
           variant="primary"
@@ -112,7 +112,7 @@ function RemoveIcon({ guild }: { guild: Guild }) {
 
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-sm text-ink-300">Guild icon</span>
+      <span className="text-sm text-fog">Guild icon</span>
       <Button
         type="button"
         size="sm"
@@ -151,10 +151,10 @@ function ChannelRow({ channel, guildId }: { channel: Channel; guildId: string })
   };
 
   return (
-    <li className="space-y-2 rounded-lg px-2 py-1.5 hover:bg-white/[0.03]">
+    <li className="space-y-2 rounded-control px-2 py-1.5 hover:bg-surface">
       <div className="flex items-center gap-2">
-        <Icon size={14} className="shrink-0 text-ink-400" />
-        <span className="min-w-0 flex-1 truncate text-sm text-ink-200">
+        <Icon size={14} className="shrink-0 text-muted" />
+        <span className="min-w-0 flex-1 truncate text-sm text-mist">
           {channel.name}
         </span>
         {confirming ? (
@@ -183,14 +183,14 @@ function ChannelRow({ channel, guildId }: { channel: Channel; guildId: string })
             type="button"
             onClick={() => setConfirming(true)}
             aria-label={`Delete ${channel.name}`}
-            className="rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-white/5 hover:text-red-300"
+            className="rounded-control p-1.5 text-muted transition-colors hover:bg-line hover:text-danger"
           >
             <FiTrash2 size={14} />
           </button>
         )}
       </div>
       {confirming && (
-        <p className="text-xs text-ink-400">
+        <p className="text-xs text-muted">
           Its messages are deleted with it, for everyone.
         </p>
       )}
@@ -288,7 +288,7 @@ function BanList({ guildId }: { guildId: string }) {
       <ul className="space-y-0.5">
         {bans.map((ban) => (
           <li key={ban.user_id} className="flex items-center gap-2 px-2 py-1">
-            <span className="min-w-0 flex-1 truncate text-sm text-ink-200">
+            <span className="min-w-0 flex-1 truncate text-sm text-mist">
               {ban.username}
             </span>
             <Button
@@ -328,9 +328,9 @@ function DeleteGuild({ guild, onDone }: { guild: Guild; onDone: () => void }) {
   };
 
   return (
-    <section className="space-y-3 rounded-xl border border-red-500/20 p-3.5">
+    <section className="space-y-3 rounded-control border border-danger/20 p-3.5">
       <SectionTitle>Delete this guild</SectionTitle>
-      <p className="text-sm text-ink-400">
+      <p className="text-sm text-muted">
         Every channel and message goes with it, for everyone, and this cannot be
         undone. Type <span className="text-white">{guild.name}</span> to confirm.
       </p>
@@ -397,7 +397,7 @@ export default function GuildSettingsModal() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-ink-400">No channels yet.</p>
+              <p className="text-sm text-muted">No channels yet.</p>
             )}
           </section>
         )}

@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { FiArrowDown, FiGithub, FiUserPlus } from "react-icons/fi";
 import { Button } from "../shared/Button";
 import DemoLoginButton from "../demo/DemoLoginButton";
@@ -7,9 +6,6 @@ import { GIT_REPO_URL } from "../shared/links";
 import ProductShot from "./ProductShot";
 import ServerStatus from "./ServerStatus";
 import TechStack from "./TechStack";
-
-// Its own chunk with the WebGL library: decoration, fetched after the page
-const Aurora = lazy(() => import("./Aurora"));
 
 /**
  * Most visitors are deciding whether the project is real, so the first action
@@ -26,33 +22,23 @@ export default function Hero() {
   const demoOffered = demo?.enabled ?? true;
 
   return (
-    <section className="relative overflow-hidden pt-16">
-      {/* WebGL aurora, pinned behind everything and pointer-transparent */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[620px] opacity-70">
-        <Suspense fallback={null}>
-          <Aurora amplitude={1.1} blend={0.6} speed={0.6} />
-        </Suspense>
-      </div>
-      {/* Fade the aurora into the page rather than ending it on a hard edge */}
-      <div className="pointer-events-none absolute inset-x-0 top-[420px] h-56 bg-gradient-to-b from-transparent to-ink-950" />
-
-      <div className="relative mx-auto max-w-6xl px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
-        <div className="mx-auto max-w-3xl text-center">
+    <section className="pt-16">
+      <div className="mx-auto max-w-6xl px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
+        <div className="max-w-3xl">
           <ServerStatus />
 
-          <h1 className="mt-7 text-balance text-[2.6rem] font-bold leading-[1.05] text-white sm:text-6xl lg:text-7xl">
-            Real-time chat and voice,{" "}
-            <span className="gradient-text">self-hosted.</span>
+          <h1 className="mt-7 text-balance text-[2.6rem] font-medium leading-[1.05] tracking-[-0.022em] text-white sm:text-6xl lg:text-[64px]">
+            Real-time chat and voice, self-hosted.
           </h1>
 
-          <p className="mx-auto mt-6 max-w-xl text-pretty text-base leading-relaxed text-ink-300 sm:text-lg">
+          <p className="mt-6 max-w-xl text-pretty text-base leading-relaxed text-fog sm:text-lg">
             Rain is a Discord-style platform: direct and group messages, guilds
             with roles, and voice and video calls on a self-hosted SFU. Built
             as a portfolio project to work through realtime architecture end to
             end.
           </p>
 
-          <div className="mt-9 flex animate-fade-up flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DemoLoginButton variant="primary" size="lg" />
             <Button
               to="/login?mode=signup"
@@ -67,7 +53,7 @@ export default function Hero() {
           {/* Under the row rather than the button, so the two actions line
               up; and only when there is a demo for it to describe. */}
           <p
-            className={`mx-auto mt-3 max-w-sm text-pretty text-xs leading-relaxed text-ink-300 ${
+            className={`mt-3 max-w-sm text-pretty text-xs leading-relaxed text-fog ${
               !demo ? "invisible" : demo.enabled ? "" : "hidden"
             }`}
           >
@@ -75,20 +61,20 @@ export default function Hero() {
             set up. Its messages reset on every sign-in.
           </p>
 
-          <div className="mt-5 flex animate-fade-up flex-wrap items-center justify-center gap-1 delay-70">
+          <div className="-ml-3 mt-5 flex flex-wrap items-center gap-1">
             <Button href={GIT_REPO_URL} variant="ghost" size="sm" icon={<FiGithub />}>
               Source code
             </Button>
             <a
               href="#architecture"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-ink-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+              className="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-xs font-medium text-fog transition-colors hover:bg-raised hover:text-white"
             >
               <FiArrowDown aria-hidden /> How it works
             </a>
           </div>
         </div>
 
-        <div className="mt-12 animate-fade-up delay-140 sm:mt-14">
+        <div className="mt-12 sm:mt-14">
           <TechStack />
         </div>
 

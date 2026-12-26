@@ -10,13 +10,9 @@ import GuildMemberModal from "./GuildMemberModal";
 import Avatar from "../shared/Avatar";
 import ProfileTrigger from "../profile/ProfileTrigger";
 
-function RoleBadge({ label, accent }: { label: string; accent?: boolean }) {
+function RoleBadge({ label }: { label: string }) {
   return (
-    <span
-      className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
-        accent ? "bg-rain-400/15 text-rain-300" : "bg-white/[0.07] text-ink-300"
-      }`}
-    >
+    <span className="rounded-control bg-line px-1.5 py-0.5 text-[10px] font-medium text-mist">
       {label}
     </span>
   );
@@ -63,7 +59,7 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
   const group = (label: string, list: typeof members) =>
     list.length > 0 && (
       <div key={label}>
-        <p className="px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+        <p className="px-2 pb-1 pt-3 text-xs font-medium text-muted">
           {label} ({list.length})
         </p>
         <ul className="space-y-0.5">
@@ -71,20 +67,20 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
             <li key={member.user_id} className="flex items-center">
               <ProfileTrigger
                 userId={member.user_id}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.04]"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-raised"
               >
                 <Avatar
                   name={getUserFromStore(member.user_id)?.username}
                   seed={member.user_id}
                   size="sm"
                 />
-                <span className="min-w-0 flex-1 truncate text-sm text-ink-200">
+                <span className="min-w-0 flex-1 truncate text-sm text-mist">
                   {getUserFromStore(member.user_id)?.username ?? "…"}
                 </span>
                 {isOwner(member) ? (
-                  <RoleBadge label="owner" accent />
+                  <RoleBadge label="owner" />
                 ) : member.role === GuildMemberRole.ADMIN ? (
-                  <RoleBadge label="admin" accent />
+                  <RoleBadge label="admin" />
                 ) : member.role === GuildMemberRole.MODERATOR ? (
                   <RoleBadge label="mod" />
                 ) : null}
@@ -95,7 +91,7 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
                     aria-label={`Manage ${
                       getUserFromStore(member.user_id)?.username ?? "member"
                     }`}
-                    className="shrink-0 rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+                    className="shrink-0 rounded-control p-1.5 text-muted transition-colors hover:bg-raised hover:text-white"
                   >
                     <FiMoreVertical size={14} />
                   </button>
@@ -110,7 +106,7 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
     <>
       {membersOpen && (
         <div
-          className="fixed inset-0 z-30 bg-ink-950/70 backdrop-blur-sm animate-fade-in xl:hidden"
+          className="fixed inset-0 z-30 bg-canvas/70 animate-fade-in xl:hidden"
           onClick={() => setMembersOpen(false)}
           role="presentation"
         />
@@ -121,7 +117,7 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
         ref={drawer}
         tabIndex={-1}
         aria-label="Members"
-        className={`fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-white/[0.06] bg-ink-900 px-2 pb-4 duration-300 ease-out focus-visible:ring-0 focus-visible:ring-offset-0 xl:visible xl:static xl:z-auto xl:translate-x-0 xl:bg-ink-900/40 ${
+        className={`fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-line bg-surface px-2 pb-4 duration-300 ease-out focus-visible:ring-0 focus-visible:ring-offset-0 xl:visible xl:static xl:z-auto xl:translate-x-0 xl:bg-surface ${
           membersOpen
             ? "translate-x-0 transition-transform"
             : "invisible translate-x-full transition-[transform,visibility]"
@@ -132,7 +128,7 @@ export default function GuildMembersBar({ guildId }: { guildId: string }) {
           <button
             onClick={() => setMembersOpen(false)}
             aria-label="Close members"
-            className="rounded-lg p-2 text-ink-400 hover:bg-white/5 hover:text-white xl:hidden"
+            className="rounded-control p-2 text-muted hover:bg-raised hover:text-white xl:hidden"
           >
             <FiX size={16} />
           </button>

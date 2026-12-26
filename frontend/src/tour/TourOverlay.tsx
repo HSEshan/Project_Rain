@@ -272,13 +272,13 @@ export default function TourOverlay() {
           nothing and cuts a rounded hole no four-div overlay can match. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute rounded-xl ring-2 ring-rain-400/70 transition-[top,left,width,height] duration-300 ease-out"
+        className="pointer-events-none absolute rounded-control transition-[top,left,width,height] duration-300 ease-out"
         style={{
           top: padded.top,
           left: padded.left,
           width: padded.width,
           height: padded.height,
-          boxShadow: "0 0 0 9999px rgba(3, 7, 18, 0.78)",
+          boxShadow: "0 0 0 2px #fff, 0 0 0 9999px rgba(8, 9, 10, 0.78)",
         }}
       />
 
@@ -286,7 +286,7 @@ export default function TourOverlay() {
         ref={cardRef}
         tabIndex={-1}
         // Travels with the spotlight rather than jumping, for the same reason
-        className="absolute rounded-2xl border border-white/10 bg-ink-900 p-5 shadow-lift transition-[top,left,width,transform] duration-300 ease-out"
+        className="absolute rounded-card border border-line bg-surface p-5 shadow-lift transition-[top,left,width,transform] duration-300 ease-out"
         style={{
           maxHeight: `calc(100dvh - ${2 * GAP}px)`,
           overflowY: "auto",
@@ -298,23 +298,23 @@ export default function TourOverlay() {
         <button
           onClick={handleEnd}
           aria-label="End tour"
-          className="absolute right-3 top-3 rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+          className="absolute right-3 top-3 rounded-control p-1.5 text-muted transition-colors hover:bg-line hover:text-white"
         >
           <FiX size={16} />
         </button>
 
-        <p className="font-mono text-[10px] uppercase tracking-widest text-rain-300">
+        <p className="text-xs text-muted">
           Step {shown} of {total}
         </p>
         <h3 className="mt-2 pr-6 text-[15px] font-semibold text-white">
           {step.title}
         </h3>
-        <p className="mt-2 text-sm leading-relaxed text-ink-300">{step.body}</p>
+        <p className="mt-2 text-sm leading-relaxed text-fog">{step.body}</p>
 
         <div className="mt-5 flex items-center justify-between gap-2">
           <button
             onClick={handleEnd}
-            className="text-xs text-ink-400 transition-colors hover:text-white"
+            className="text-xs text-muted transition-colors hover:text-white"
           >
             Skip tour
           </button>

@@ -84,7 +84,7 @@ function Invite({ code }: { code: string }) {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-ink-950 p-4">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas p-4">
       {loading || isLoading ? (
         <Spinner className="h-7 w-7" />
       ) : !preview ? (
@@ -95,7 +95,7 @@ function Invite({ code }: { code: string }) {
           </Button>
         </div>
       ) : (
-        <div className="glass w-full max-w-sm rounded-3xl border-white/10 bg-ink-850/95 p-6 text-center">
+        <div className="border w-full max-w-sm rounded-card border-line bg-raised p-6 text-center">
           <div className="flex justify-center">
             <Avatar
               name={preview.guild_name}
@@ -104,22 +104,22 @@ function Invite({ code }: { code: string }) {
               size="lg"
             />
           </div>
-          <p className="mt-4 text-sm text-ink-400">You have been invited to</p>
+          <p className="mt-4 text-sm text-muted">You have been invited to</p>
           <h1 className="mt-1 break-words text-xl font-semibold text-white">
             {preview.guild_name}
           </h1>
           {preview.guild_description && (
-            <p className="mt-2 break-words text-sm text-ink-300">
+            <p className="mt-2 break-words text-sm text-fog">
               {preview.guild_description}
             </p>
           )}
-          <p className="mt-2 text-xs text-ink-400">
+          <p className="mt-2 text-xs text-muted">
             {preview.member_count}{" "}
             {preview.member_count === 1 ? "member" : "members"}
           </p>
 
           {error && (
-            <p role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+            <p role="alert" className="mt-4 rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
               {error}
             </p>
           )}

@@ -53,7 +53,7 @@ function sinceLabel(iso: string): string {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="mb-2 mt-9 text-sm font-semibold text-ink-200">{children}</h2>
+    <h2 className="mb-2 mt-9 text-sm font-semibold text-mist">{children}</h2>
   );
 }
 
@@ -138,7 +138,7 @@ export default function HomePage() {
     .join(" · ");
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-ink-950">
+    <div className="flex min-w-0 flex-1 flex-col bg-canvas">
       <ViewHeader title="Home" />
 
       <div className="flex-1 overflow-y-auto">
@@ -146,10 +146,10 @@ export default function HomePage() {
           <div className="flex items-center gap-4">
             <Avatar name={user?.username} seed={user?.id} size="lg" />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-2xl font-bold text-white">
+              <h1 className="truncate text-2xl font-medium text-white sm:text-[28px]">
                 {greeting()}, {user?.username ?? "there"}
               </h1>
-              <p className="mt-0.5 text-sm text-ink-300">
+              <p className="mt-0.5 text-sm text-fog">
                 {status ||
                   (channelsFailed
                     ? "Couldn't load your conversations."
@@ -193,18 +193,18 @@ export default function HomePage() {
                     <li key={channel.id}>
                       <Link
                         to={pathOf(channel)}
-                        className="flex items-center gap-3 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] px-3.5 py-3 transition-colors hover:bg-emerald-400/[0.1]"
+                        className="flex min-h-[60px] items-center gap-3.5 rounded-card border border-line-strong bg-surface px-4 py-2.5 transition-colors hover:border-muted hover:bg-raised"
                       >
                         {direct ? (
-                          <FiPhone className="shrink-0 text-emerald-300" size={16} />
+                          <FiPhone className="shrink-0 text-live" size={18} />
                         ) : (
-                          <FiVolume2 className="shrink-0 text-emerald-300" size={16} />
+                          <FiVolume2 className="shrink-0 text-live" size={18} />
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-white">
                             {direct ? dmName(channel) : channel.name}
                           </span>
-                          <span className="block truncate text-xs text-ink-300">
+                          <span className="block truncate text-xs text-fog">
                             {direct ? "Call" : guildName(channel.guild_id)} ·{" "}
                             {people
                               .map((id) => users[id]?.username ?? "someone")
@@ -218,7 +218,7 @@ export default function HomePage() {
                               name={users[id]?.username}
                               seed={id}
                               size="sm"
-                              className="ring-2 ring-ink-950"
+                              className="ring-2 ring-canvas"
                             />
                           ))}
                         </span>
@@ -238,9 +238,9 @@ export default function HomePage() {
                   <li>
                     <Link
                       to="/dm?tab=incoming"
-                      className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm text-ink-100 transition-colors hover:bg-white/[0.04]"
+                      className="flex min-h-[52px] items-center gap-3.5 rounded-card border border-line px-4 py-2.5 text-sm text-mist transition-colors hover:border-line-strong hover:bg-raised"
                     >
-                      <FiUsers className="shrink-0 text-rain-300" size={16} />
+                      <FiUsers className="shrink-0 text-fog" size={16} />
                       <span className="flex-1">
                         {friendRequests.length === 1
                           ? `${users[friendRequests[0].from_user_id]?.username ?? "Someone"} wants to be friends`
@@ -255,9 +255,9 @@ export default function HomePage() {
                   <li>
                     <button
                       onClick={() => setInviteInboxOpen(true)}
-                      className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm text-ink-100 transition-colors hover:bg-white/[0.04]"
+                      className="flex min-h-[52px] w-full items-center gap-3.5 rounded-card border border-line px-4 py-2.5 text-left text-sm text-mist transition-colors hover:border-line-strong hover:bg-raised"
                     >
-                      <FiMail className="shrink-0 text-rain-300" size={16} />
+                      <FiMail className="shrink-0 text-fog" size={16} />
                       <span className="flex-1">
                         {invites.length === 1
                           ? `Invited to ${invites[0].guild_name}`
@@ -274,7 +274,7 @@ export default function HomePage() {
           {recent.length > 0 && (
             <>
               <SectionTitle>Recent conversations</SectionTitle>
-              <ul className="space-y-0.5">
+              <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
                 {recent.map((channel) => {
                   const read = reads[channel.id]!;
                   const direct = isDirect(channel);
@@ -284,27 +284,27 @@ export default function HomePage() {
                     <li key={channel.id}>
                       <Link
                         to={pathOf(channel)}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-white/[0.04] ${
-                          read.unread ? "text-white" : "text-ink-200"
+                        className={`flex min-h-[56px] items-center gap-3.5 px-4 py-2 transition-colors hover:bg-raised focus-visible:ring-inset focus-visible:ring-offset-0 ${
+                          read.unread ? "text-white" : "text-mist"
                         }`}
                       >
                         {direct && !isGroup ? (
                           <Avatar name={dmName(channel)} seed={other ?? channel.id} size="sm" />
                         ) : (
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-ink-200">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-raised text-fog">
                             {isGroup ? <FiUsers size={14} /> : <FiHash size={14} />}
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
                           <span
                             className={`block truncate text-sm ${
-                              read.unread ? "font-semibold" : ""
+                              read.unread ? "font-medium" : ""
                             }`}
                           >
                             {direct ? dmName(channel) : channel.name}
                           </span>
                           {!direct && (
-                            <span className="block truncate text-xs text-ink-400">
+                            <span className="block truncate text-xs text-muted">
                               {guildName(channel.guild_id)}
                             </span>
                           )}
@@ -313,7 +313,7 @@ export default function HomePage() {
                         <time
                           dateTime={read.lastMessageAt!}
                           title={new Date(read.lastMessageAt!).toLocaleString()}
-                          className="w-12 shrink-0 whitespace-nowrap text-right text-xs text-ink-400"
+                          className="w-12 shrink-0 whitespace-nowrap text-right text-xs text-muted"
                         >
                           {sinceLabel(read.lastMessageAt!)}
                         </time>
@@ -333,7 +333,7 @@ export default function HomePage() {
                   <button
                     key={guild.id}
                     onClick={() => navigate(`/guild/${guild.id}`)}
-                    className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] py-2 pl-2 pr-3.5 transition-colors hover:border-white/15 hover:bg-white/[0.04]"
+                    className="flex items-center gap-2.5 rounded-control border border-line py-2 pl-2 pr-3.5 transition-colors hover:border-line-strong hover:bg-raised"
                   >
                     <Avatar
                       name={guild.name}
@@ -341,7 +341,7 @@ export default function HomePage() {
                       src={guild.icon_url ?? null}
                       size="sm"
                     />
-                    <span className="max-w-[12rem] truncate text-sm text-ink-100">
+                    <span className="max-w-[12rem] truncate text-sm text-mist">
                       {guild.name}
                     </span>
                   </button>
@@ -350,7 +350,7 @@ export default function HomePage() {
             </>
           )}
 
-          <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-5">
+          <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-line pt-5">
             {!firstRun && (
               <>
               <Button

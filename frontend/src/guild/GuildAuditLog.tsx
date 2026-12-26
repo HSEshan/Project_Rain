@@ -34,17 +34,17 @@ export default function GuildAuditLog({ guildId }: { guildId: string }) {
           {entries ? "Refresh" : "Show"}
         </Button>
       </div>
-      <p className="text-xs text-ink-400">
+      <p className="text-xs text-muted">
         Who changed the guild, its channels and its members. Kept for 90 days.
       </p>
       <ErrorNote text={error} />
-      {entries?.length === 0 && <p className="text-sm text-ink-400">Nothing yet.</p>}
+      {entries?.length === 0 && <p className="text-sm text-muted">Nothing yet.</p>}
       {!!entries?.length && (
         <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
           {entries.map((entry) => (
-            <li key={entry.id} className="text-sm text-ink-300 [overflow-wrap:anywhere]">
+            <li key={entry.id} className="text-sm text-fog [overflow-wrap:anywhere]">
               <span className="text-white">{auditActor(entry)}</span> {auditText(entry)}
-              <time dateTime={entry.created_at} className="block text-xs text-ink-400">
+              <time dateTime={entry.created_at} className="block text-xs text-muted">
                 {new Date(entry.created_at).toLocaleString(undefined, {
                   dateStyle: "medium",
                   timeStyle: "short",

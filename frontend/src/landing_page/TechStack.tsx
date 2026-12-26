@@ -16,15 +16,15 @@ const STACK = [
 
 export default function TechStack() {
   return (
-    <div className="flex flex-col items-center gap-3">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-400">
+    <div className="flex flex-col gap-3">
+      <span className="text-xs font-medium text-muted">
         Built with
       </span>
-      <ul className="flex flex-wrap justify-center gap-2">
+      <ul className="flex flex-wrap gap-2">
         {STACK.map((tech) => (
           <li
             key={tech}
-            className="rounded-full border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 font-mono text-[11px] text-ink-300"
+            className="rounded-full border border-line px-3 py-1 text-xs text-fog"
           >
             {tech}
           </li>

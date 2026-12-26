@@ -84,37 +84,37 @@ export default function CallDock() {
   const subtitle = isGuildVoice ? guild?.name : "Call";
 
   const circle =
-    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200";
+    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors";
   const toggle = (on: boolean) =>
     on
-      ? "bg-red-500/90 text-white hover:bg-red-500"
-      : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]";
+      ? "bg-danger/20 text-danger hover:bg-danger/30"
+      : "bg-line text-mist hover:bg-line-strong";
 
   return (
     <div className="shrink-0 px-2 pb-2 pt-1 sm:px-4 sm:pb-3 animate-fade-up">
       <div
         role="region"
         aria-label="Current call"
-        className="mx-auto flex max-w-3xl items-center gap-3 rounded-2xl border border-emerald-400/25 bg-ink-900/95 px-3 py-2 shadow-lift backdrop-blur-xl"
+        className="mx-auto flex max-w-3xl items-center gap-3 rounded-card border border-live/25 bg-raised px-3 py-2 shadow-lift"
       >
         <Link
           to={href}
           title="Go to call"
-          className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg"
+          className="group flex min-w-0 flex-1 items-center gap-3 rounded-control"
         >
           <span className="relative flex h-2.5 w-2.5 shrink-0">
-            <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/60 motion-reduce:hidden" />
-            <span className="relative h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            <span className="absolute inset-0 animate-ping rounded-full bg-live/60 motion-reduce:hidden" />
+            <span className="relative h-2.5 w-2.5 rounded-full bg-live" />
           </span>
 
           <span className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+            <span className="block text-xs font-medium text-live">
               Voice connected
             </span>
-            <span className="block truncate text-sm text-ink-100 group-hover:text-white group-hover:underline">
+            <span className="block truncate text-sm text-mist group-hover:text-white group-hover:underline">
               {title || "Call"}
               {subtitle && (
-                <span className="text-ink-400"> · {subtitle}</span>
+                <span className="text-muted"> · {subtitle}</span>
               )}
             </span>
           </span>
@@ -129,7 +129,7 @@ export default function CallDock() {
                 seed={userId}
                 size="xs"
                 speaking={speaking[userId] ?? false}
-                className="ring-2 ring-ink-900"
+                className="ring-2 ring-surface"
               />
             ))}
           </span>
@@ -160,7 +160,7 @@ export default function CallDock() {
               onClick={() => void toggleCamera()}
               title="Your camera is on. Turn it off"
               aria-label="Turn camera off"
-              className={`${circle} bg-white text-ink-950 hover:bg-ink-100`}
+              className={`${circle} bg-white text-canvas hover:bg-mist`}
             >
               <FiVideo size={15} />
             </button>
@@ -171,7 +171,7 @@ export default function CallDock() {
               onClick={() => void toggleScreenShare()}
               title="You are sharing your screen. Stop sharing"
               aria-label="Stop sharing your screen"
-              className={`${circle} bg-white text-ink-950 hover:bg-ink-100`}
+              className={`${circle} bg-white text-canvas hover:bg-mist`}
             >
               <FiMonitor size={15} />
             </button>
@@ -181,7 +181,7 @@ export default function CallDock() {
             onClick={() => void leave()}
             title="Hang up"
             aria-label="Hang up"
-            className={`${circle} bg-red-500/90 text-white hover:bg-red-500`}
+            className={`${circle} bg-danger text-canvas hover:bg-danger/85`}
           >
             <FiPhoneOff size={15} />
           </button>
@@ -189,14 +189,14 @@ export default function CallDock() {
       </div>
 
       {sharing && Object.keys(remoteNames).length > 0 && (
-        <p className="mx-auto mt-1 max-h-20 max-w-3xl overflow-y-auto break-words px-2 text-xs text-emerald-200">
+        <p className="mx-auto mt-1 max-h-20 max-w-3xl overflow-y-auto break-words px-2 text-xs text-live">
           Sharing with {Object.entries(remoteNames)
             .map(([id, name]) => getUser(id)?.username ?? name)
             .join(", ")}
         </p>
       )}
       {error && (
-        <p className="mx-auto mt-1 max-w-3xl px-2 text-[11px] text-amber-300">
+        <p className="mx-auto mt-1 max-w-3xl px-2 text-[11px] text-danger">
           {error}
         </p>
       )}

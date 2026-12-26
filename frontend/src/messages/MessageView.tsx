@@ -188,7 +188,7 @@ function MessageEditor({
             void save();
           }
         }}
-        className="w-full resize-none rounded-lg border border-white/10 bg-ink-850/80 px-3 py-2 text-[15px] text-white focus:outline-none focus:ring-2 focus:ring-rain-400/60"
+        className="w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-[15px] text-white focus:border-mist focus:outline-none focus:ring-1 focus:ring-mist"
       />
       <div className="flex items-center gap-2">
         <EmojiPicker
@@ -201,9 +201,9 @@ function MessageEditor({
           }}
         />
         {error ? (
-          <p role="alert" className="text-xs text-red-300">{error}</p>
+          <p role="alert" className="text-xs text-danger">{error}</p>
         ) : (
-          <p className="text-[11px] text-ink-400">
+          <p className="text-[11px] text-muted">
             Enter to save, Escape to cancel
           </p>
         )}
@@ -255,7 +255,7 @@ const MessageRow = memo(function MessageRow({
 
   return (
     <div
-      className={`group relative flex gap-3 px-4 transition-colors hover:bg-white/[0.02] sm:px-6 ${
+      className={`group relative flex gap-3 px-4 transition-colors hover:bg-surface sm:px-6 ${
         grouped ? "py-0.5" : "pb-0.5 pt-4"
       }`}
     >
@@ -263,19 +263,19 @@ const MessageRow = memo(function MessageRow({
         // A tap on a phone sets :hover, so this needs nothing of its own there.
         // No pointer events until then, or an invisible delete button would sit
         // over the end of the first line of text.
-        <div className="pointer-events-none absolute right-4 top-0 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.07] bg-ink-900 p-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 sm:right-6">
+        <div className="pointer-events-none absolute right-4 top-0 z-10 flex items-center gap-0.5 rounded-control border border-line bg-surface p-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 sm:right-6">
           {confirming ? (
             <>
               <button
                 onClick={() => void remove()}
                 disabled={deleting}
-                className="rounded-md px-2 py-0.5 text-xs font-medium text-red-300 hover:bg-red-500/15 disabled:opacity-50"
+                className="rounded-control px-2 py-0.5 text-xs font-medium text-danger hover:bg-danger/15 disabled:opacity-50"
               >
                 Delete
               </button>
               <button
                 onClick={() => setConfirming(false)}
-                className="rounded-md px-2 py-0.5 text-xs text-ink-300 hover:bg-white/5"
+                className="rounded-control px-2 py-0.5 text-xs text-fog hover:bg-raised"
               >
                 Keep
               </button>
@@ -286,7 +286,7 @@ const MessageRow = memo(function MessageRow({
                 <button
                   onClick={() => setEditing(true)}
                   aria-label="Edit message"
-                  className="rounded-md p-1.5 text-ink-400 hover:bg-white/5 hover:text-white"
+                  className="rounded-control p-1.5 text-muted hover:bg-raised hover:text-white"
                 >
                   <FiEdit2 size={13} />
                 </button>
@@ -294,7 +294,7 @@ const MessageRow = memo(function MessageRow({
               <button
                 onClick={() => setConfirming(true)}
                 aria-label="Delete message"
-                className="rounded-md p-1.5 text-ink-400 hover:bg-white/5 hover:text-red-300"
+                className="rounded-control p-1.5 text-muted hover:bg-raised hover:text-danger"
               >
                 <FiTrash2 size={13} />
               </button>
@@ -307,7 +307,7 @@ const MessageRow = memo(function MessageRow({
         // is what stops a long run of messages becoming a wall of metadata.
         <span
           title={timeLabel(message.created_at)}
-          className="w-8 shrink-0 whitespace-nowrap pt-0.5 text-right font-mono text-[10px] leading-6 text-ink-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          className="w-8 shrink-0 whitespace-nowrap pt-0.5 text-right text-[10px] tabular-nums leading-6 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
         >
           {shortTimeLabel(message.created_at)}
         </span>
@@ -331,7 +331,7 @@ const MessageRow = memo(function MessageRow({
                 {label}
               </span>
             </ProfileTrigger>
-            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-ink-400">
+            <span className="shrink-0 whitespace-nowrap text-xs text-muted">
               {timeLabel(message.created_at)}
             </span>
           </p>
@@ -349,7 +349,7 @@ const MessageRow = memo(function MessageRow({
         ) : (
           message.content && (
             <p
-              className={`whitespace-pre-wrap break-words text-ink-200 ${
+              className={`whitespace-pre-wrap break-words text-mist ${
                 isJumboEmoji(message.content)
                   ? "py-0.5 text-4xl leading-tight"
                   : "text-[15px] leading-relaxed"
@@ -359,7 +359,7 @@ const MessageRow = memo(function MessageRow({
               {message.edited_at && (
                 <span
                   title={new Date(message.edited_at).toLocaleString()}
-                  className="ml-1.5 whitespace-nowrap text-[10px] text-ink-400"
+                  className="ml-1.5 whitespace-nowrap text-[10px] text-muted"
                 >
                   (edited)
                 </span>
@@ -367,7 +367,7 @@ const MessageRow = memo(function MessageRow({
             </p>
           )
         )}
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
         <AttachmentGallery attachments={message.attachments ?? []} />
       </div>
     </div>
@@ -411,12 +411,12 @@ function HistorySkeleton() {
     >
       {rows.map((widths, i) => (
         <div key={i} className="flex gap-3 motion-safe:animate-pulse">
-          <span className="h-8 w-8 shrink-0 rounded-full bg-white/[0.06]" />
+          <span className="h-8 w-8 shrink-0 rounded-full bg-raised" />
           <div className="flex-1 space-y-2 pt-1">
             {widths.map((w, j) => (
               <span
                 key={j}
-                className="block h-3 rounded bg-white/[0.06]"
+                className="block h-3 rounded-control bg-raised"
                 style={{ width: `${w}%` }}
               />
             ))}
@@ -723,7 +723,7 @@ export function MessageView({
   };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-ink-950">
+    <div className="flex min-w-0 flex-1 flex-col bg-canvas">
       <ViewHeader
         icon={icon}
         title={title}
@@ -749,7 +749,7 @@ export function MessageView({
         {messages.length > 0 && allShown && olderStatus === "error" && (
           <div
             role="alert"
-            className="flex items-center justify-center gap-3 px-4 py-3 text-sm text-ink-300"
+            className="flex items-center justify-center gap-3 px-4 py-3 text-sm text-fog"
           >
             <span>Couldn't load older messages.</span>
             <Button
@@ -763,7 +763,7 @@ export function MessageView({
         )}
         {messages.length > 0 && allShown && olderCursor === null && (
           <div className="px-4 pb-2 pt-6 sm:px-6">
-            <p className="max-w-full break-words text-base font-medium text-ink-200">
+            <p className="max-w-full break-words text-base font-medium text-mist">
               This is the beginning of {title}
             </p>
           </div>
@@ -773,10 +773,10 @@ export function MessageView({
             role="alert"
             className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center"
           >
-            <p className="text-base font-medium text-ink-200">
+            <p className="text-base font-medium text-mist">
               Couldn't load this conversation
             </p>
-            <p className="max-w-sm text-sm text-ink-300">
+            <p className="max-w-sm text-sm text-fog">
               The server didn't answer. Your messages are still there.
             </p>
             <Button
@@ -791,10 +791,10 @@ export function MessageView({
           <HistorySkeleton />
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-            <p className="max-w-full break-words text-base font-medium text-ink-200">
+            <p className="max-w-full break-words text-base font-medium text-mist">
               This is the beginning of {title}
             </p>
-            <p className="max-w-sm text-sm text-ink-300">
+            <p className="max-w-sm text-sm text-fog">
               No messages yet. Say something to get it started.
             </p>
           </div>
@@ -805,11 +805,11 @@ export function MessageView({
                 key={row.key}
                 className="flex items-center gap-3 px-4 py-4 sm:px-6"
               >
-                <span className="h-px flex-1 bg-white/[0.07]" />
-                <span className="rounded-full border border-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-ink-400">
+                <span className="h-px flex-1 bg-line" />
+                <span className="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-medium text-muted">
                   {row.label}
                 </span>
-                <span className="h-px flex-1 bg-white/[0.07]" />
+                <span className="h-px flex-1 bg-line" />
               </div>
             ) : (
               <MessageRow
@@ -833,7 +833,7 @@ export function MessageView({
         <div className="relative flex justify-center">
           <button
             type="button"
-            className="absolute bottom-2 z-10 rounded-full bg-rain-400 px-3 py-1 text-sm font-medium text-ink-950 shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="absolute bottom-2 z-10 rounded-full bg-white px-3 py-1 text-sm font-medium text-canvas shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             onClick={() => {
               const node = scrollRef.current;
               if (!node) return;
@@ -850,12 +850,12 @@ export function MessageView({
       {aboveComposer}
 
       <div className="shrink-0 px-3 pb-4 pt-2 sm:px-6">
-        {sendError && <p className="mb-2 text-xs text-amber-300">{sendError}</p>}
+        {sendError && <p className="mb-2 text-xs text-danger">{sendError}</p>}
         {attachments.notice && (
-          <p className="mb-2 text-xs text-amber-300">{attachments.notice}</p>
+          <p className="mb-2 text-xs text-danger">{attachments.notice}</p>
         )}
         {/* `relative`: the emoji popover anchors to this box, not its button */}
-        <div className="relative rounded-2xl border border-white/[0.08] bg-ink-850/80 p-2 transition-colors focus-within:border-rain-400/40 focus-within:ring-2 focus-within:ring-rain-400/20">
+        <div className="relative rounded-card border border-line bg-surface p-2 transition-colors focus-within:border-fog">
           {attachments.drafts.length > 0 && (
             <ul className="flex flex-wrap gap-2 px-1 pb-2 pt-1">
               {attachments.drafts.map((item) => (
@@ -863,15 +863,15 @@ export function MessageView({
                   <img
                     src={item.previewUrl}
                     alt=""
-                    className={`h-16 w-16 rounded-xl border object-cover ${
-                      item.error ? "border-red-400/60 opacity-50" : "border-white/10"
+                    className={`h-16 w-16 rounded-control border object-cover ${
+                      item.error ? "border-danger/60 opacity-50" : "border-line"
                     }`}
                   />
                   {!item.attachment && !item.error && (
                     // Upload progress as a bar along the bottom of the thumbnail
-                    <span className="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-ink-950/70">
+                    <span className="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-canvas/70">
                       <span
-                        className="block h-full bg-rain-400 transition-[width]"
+                        className="block h-full bg-white transition-[width]"
                         style={{ width: `${Math.round(item.progress * 100)}%` }}
                       />
                     </span>
@@ -879,7 +879,7 @@ export function MessageView({
                   {item.error && (
                     <span
                       title={item.error}
-                      className="absolute inset-0 flex items-center justify-center rounded-xl text-center text-[10px] font-medium leading-tight text-red-200"
+                      className="absolute inset-0 flex items-center justify-center rounded-control text-center text-[10px] font-medium leading-tight text-danger"
                     >
                       Failed
                     </span>
@@ -887,7 +887,7 @@ export function MessageView({
                   <button
                     onClick={() => attachments.remove(item.localId)}
                     aria-label="Remove image"
-                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-ink-200 hover:bg-red-500 hover:text-white"
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-raised text-mist hover:bg-line hover:text-danger"
                   >
                     <FiX size={11} />
                   </button>
@@ -901,7 +901,7 @@ export function MessageView({
               disabled={attachments.drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE}
               aria-label="Attach images"
               title="Attach images"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-300 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-fog transition-colors hover:bg-raised hover:text-white disabled:opacity-40"
             >
               <FiImage size={17} />
             </button>
@@ -930,19 +930,19 @@ export function MessageView({
               onPaste={handlePaste}
               placeholder={`Message ${title}`}
               aria-label={`Message ${title}`}
-              className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-white placeholder-ink-400 placeholder:truncate focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-white placeholder-muted placeholder:truncate focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             <button
               onClick={sendMessage}
               disabled={!canSend}
               aria-label="Send message"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rain-400 to-iris-400 text-ink-950 transition-[filter,color] hover:brightness-110 disabled:from-ink-700 disabled:to-ink-700 disabled:text-ink-500"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent text-canvas transition-[background-color,color] hover:bg-accent-hover disabled:bg-line disabled:text-muted"
             >
               <FiSend size={15} />
             </button>
           </div>
         </div>
-        <p className="mt-1.5 hidden px-1 text-[11px] text-ink-400 sm:block">
+        <p className="mt-1.5 hidden px-1 text-[11px] text-muted sm:block">
           <kbd className="font-sans">Enter</kbd> to send ·{" "}
           <kbd className="font-sans">Shift + Enter</kbd> for a new line
         </p>

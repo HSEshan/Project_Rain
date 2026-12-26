@@ -22,12 +22,12 @@ export default function ConnectionDot({
       <span
         className={`h-2 w-2 rounded-full transition-colors ${
           isConnected
-            ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-            : "animate-pulse bg-amber-400"
+            ? "bg-live"
+            : "animate-pulse bg-warn"
         }`}
       />
       {withLabel && (
-        <span className="text-xs text-ink-400">
+        <span className="text-xs text-muted">
           {isConnected ? "Live" : "Reconnecting"}
         </span>
       )}

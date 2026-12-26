@@ -15,8 +15,7 @@ export default function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
 
-  // The bar is transparent over the hero and solidifies once you leave it,
-  // so the aurora is never fighting a panel for the same pixels.
+  // No edge at the top of the page, one once there is something under the bar
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
@@ -26,10 +25,8 @@ export default function LandingNav() {
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-300 ${
-        scrolled
-          ? "border-b border-white/[0.06] bg-ink-950/80 backdrop-blur-xl"
-          : "border-b border-transparent"
+      className={`fixed inset-x-0 top-0 z-50 border-b bg-canvas transition-colors ${
+        scrolled ? "border-line" : "border-transparent"
       }`}
     >
       <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
@@ -42,7 +39,7 @@ export default function LandingNav() {
             <a
               key={link.href}
               href={link.href}
-              className="inline-flex h-10 items-center rounded-lg px-3.5 text-sm text-ink-100 transition-colors hover:bg-white/[0.05] hover:text-white"
+              className="inline-flex h-10 items-center rounded-control px-3.5 text-sm text-mist transition-colors hover:bg-raised hover:text-white"
             >
               {link.label}
             </a>
@@ -58,7 +55,7 @@ export default function LandingNav() {
         </div>
 
         <button
-          className="rounded-lg p-2 text-ink-200 transition-colors hover:bg-white/5 md:hidden"
+          className="rounded-control p-2 text-mist transition-colors hover:bg-raised md:hidden"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
@@ -68,13 +65,13 @@ export default function LandingNav() {
       </nav>
 
       {open && (
-        <div className="border-t border-white/[0.06] bg-ink-950/95 px-5 pb-5 pt-2 backdrop-blur-xl md:hidden">
+        <div className="border-t border-line bg-canvas px-5 pb-5 pt-2 md:hidden">
           {LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
-              className="block rounded-lg px-2 py-3 text-sm text-ink-200 hover:bg-white/5"
+              className="block rounded-control px-2 py-3 text-sm text-mist hover:bg-raised"
             >
               {link.label}
             </a>

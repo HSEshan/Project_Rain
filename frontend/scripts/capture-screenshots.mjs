@@ -99,7 +99,7 @@ async function capture(shot) {
 
     await send("Page.navigate", { url: `${BASE}/` });
     if (shot.open === "landing") {
-      await waitFor(`!!document.querySelector('h1') && !!document.querySelector('canvas')`, "the hero and its light");
+      await waitFor(`!!document.querySelector('h1') && [...document.images].every(i => i.complete)`, "the hero");
       await sleep(1500);
       return await save(shot, send, ws);
     }

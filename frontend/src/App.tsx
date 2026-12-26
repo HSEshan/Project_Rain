@@ -20,7 +20,7 @@ const HomePage = lazy(() => signedIn().then((m) => ({ default: m.HomePage })));
 const FriendsPage = lazy(() => signedIn().then((m) => ({ default: m.FriendsPage })));
 
 /** While the signed-in chunk arrives: the app's own background, no spinner. */
-const Loading = () => <div className="h-[100dvh] bg-ink-950" aria-busy="true" />;
+const Loading = () => <div className="h-[100dvh] bg-canvas" aria-busy="true" />;
 
 export default function App() {
   return (

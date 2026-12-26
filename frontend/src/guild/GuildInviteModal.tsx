@@ -93,11 +93,11 @@ function InviteForm({ guildId }: { guildId: string }) {
         </form>
 
         <div>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-300">
+          <h4 className="mb-2 text-xs font-medium text-fog">
             From your friends
           </h4>
           {invitable.length === 0 ? (
-            <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-5 text-center text-sm text-ink-400">
+            <p className="rounded-control border border-line bg-surface px-4 py-5 text-center text-sm text-muted">
               {friends.length === 0
                 ? "You have no friends to invite yet."
                 : "All of your friends are already in this guild."}
@@ -107,10 +107,10 @@ function InviteForm({ guildId }: { guildId: string }) {
               {invitable.map((friend) => (
                 <li
                   key={friend.id}
-                  className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors hover:bg-white/[0.04]"
+                  className="flex items-center gap-2.5 rounded-control px-2 py-1.5"
                 >
                   <Avatar name={friend.username} seed={friend.id} size="sm" />
-                  <span className="min-w-0 flex-1 truncate text-sm text-ink-200">
+                  <span className="min-w-0 flex-1 truncate text-sm text-mist">
                     {friend.username}
                   </span>
                   <Button
@@ -134,10 +134,10 @@ function InviteForm({ guildId }: { guildId: string }) {
 
         {result && (
           <p
-            className={`rounded-xl border px-3.5 py-2.5 text-center text-sm ${
+            className={`rounded-control border px-3.5 py-2.5 text-center text-sm ${
               result.ok
-                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                : "border-red-500/25 bg-red-500/10 text-red-300"
+                ? "border-line-strong bg-raised text-white"
+                : "border-danger/25 bg-danger/10 text-danger"
             }`}
           >
             {result.text}

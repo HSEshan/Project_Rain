@@ -39,12 +39,12 @@ function ChannelLink({
     <Link
       to={`/guild/${guildId}/channel/${channel.id}`}
       aria-label={unread ? `${channel.name}, unread messages` : undefined}
-      className={`relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
+      className={`relative flex items-center gap-2 rounded-control px-2.5 py-1.5 text-sm transition-colors ${
         active
-          ? "bg-white/[0.07] text-white"
+          ? "bg-line text-white"
           : unread
-          ? "font-semibold text-white hover:bg-white/[0.04]"
-          : "text-ink-300 hover:bg-white/[0.04] hover:text-white"
+          ? "font-semibold text-white hover:bg-raised"
+          : "text-fog hover:bg-raised hover:text-white"
       }`}
     >
       {/* Unread: bold and white is the signal, this edge pip repeats it in
@@ -90,7 +90,7 @@ function VoiceRoster({ channelId }: { channelId: string }) {
             online
             speaking={speaking[userId] ?? false}
           />
-          <span className="truncate text-xs text-ink-400">
+          <span className="truncate text-xs text-muted">
             {users[userId]?.username ?? "…"}
           </span>
         </li>
@@ -122,8 +122,8 @@ function LeaveGuild({ guildId }: { guildId: string }) {
   return (
     <>
       <button
-        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-white/[0.05] ${
-          confirming ? "text-red-300" : "text-ink-300 hover:text-white"
+        className={`flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-sm transition-colors hover:bg-raised ${
+          confirming ? "text-danger" : "text-fog hover:text-white"
         }`}
         disabled={busy}
         onClick={() => (confirming ? void leave() : setConfirming(true))}
@@ -131,7 +131,7 @@ function LeaveGuild({ guildId }: { guildId: string }) {
       >
         <FiLogOut size={14} /> {confirming ? "Click again to leave" : "Leave guild"}
       </button>
-      {error && <p role="alert" className="px-2.5 text-xs text-red-300">{error}</p>}
+      {error && <p role="alert" className="px-2.5 text-xs text-danger">{error}</p>}
     </>
   );
 }
@@ -145,7 +145,7 @@ function SectionLabel({
 }) {
   return (
     <div className="flex items-center justify-between px-2.5 pb-1 pt-3">
-      <span className="text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+      <span className="text-xs font-medium text-muted">
         {children}
       </span>
       {action}
@@ -201,7 +201,7 @@ export default function GuildChannelsBar() {
     <SidePanel label="Channels" tourId="guild-channels" inline={!channelId}>
       {/* As a drawer the panel has a close button in this corner */}
       <div
-        className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-white/[0.06] pl-4 ${
+        className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-line pl-4 ${
           channelId ? "pr-14 lg:pr-4" : "pr-4"
         }`}
       >
@@ -236,14 +236,14 @@ export default function GuildChannelsBar() {
           <button
             onClick={() => setSettingsModalGuildId(guildId ?? null)}
             aria-label="Guild settings"
-            className="-mr-1 shrink-0 rounded-lg p-2 text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="-mr-1 shrink-0 rounded-control p-2 text-muted transition-colors hover:bg-raised hover:text-white"
           >
             <FiSettings size={15} />
           </button>
         )}
       </div>
       {iconError && (
-        <p role="alert" className="border-b border-white/[0.06] px-4 py-2 text-xs text-red-300">
+        <p role="alert" className="border-b border-line px-4 py-2 text-xs text-danger">
           {iconError}
         </p>
       )}
@@ -276,11 +276,11 @@ export default function GuildChannelsBar() {
         </div>
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-white/[0.06] p-2">
+      <div className="shrink-0 space-y-1 border-t border-line p-2">
         {/* In the channel bar rather than the members panel so it is reachable
             with no channel selected — otherwise a fresh guild has no way in. */}
         <button
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink-300 transition-colors hover:bg-white/[0.05] hover:text-white"
+          className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-sm text-fog transition-colors hover:bg-raised hover:text-white"
           onClick={() => setInviteModalGuildId(guildId ?? null)}
         >
           <FiUserPlus size={14} /> Invite people
@@ -288,7 +288,7 @@ export default function GuildChannelsBar() {
 
         {canManageChannels && (
           <button
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink-300 transition-colors hover:bg-white/[0.05] hover:text-white"
+            className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-sm text-fog transition-colors hover:bg-raised hover:text-white"
             onClick={() => setChannelModalGuildId(guildId ?? null)}
           >
             <FiPlus size={14} /> Create channel

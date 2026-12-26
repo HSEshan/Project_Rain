@@ -90,7 +90,7 @@ function OpenProfile() {
         </div>
       )}
 
-      {!loading && error && <p role="alert" className="py-6 text-sm text-red-300">{error}</p>}
+      {!loading && error && <p role="alert" className="py-6 text-sm text-danger">{error}</p>}
 
       {!loading && profile && (
         <div className="space-y-5">
@@ -120,16 +120,16 @@ function OpenProfile() {
               <p className="truncate text-xl font-semibold text-white">
                 {profile.username}
               </p>
-              <p className="text-xs text-ink-400">
+              <p className="text-xs text-muted">
                 Joined {JOINED(profile.created_at)}
               </p>
-              <p className="mt-1 text-xs text-ink-300">
+              <p className="mt-1 text-xs text-fog">
                 {RELATIONSHIP[profile.friend_state]}
               </p>
               {profile.friend_state === FriendState.SELF && profile.avatar_url && (
                 <button
                   onClick={() => void removeAvatar()}
-                  className="mt-1 text-xs text-ink-400 underline-offset-4 transition-colors hover:text-red-300 hover:underline"
+                  className="mt-1 text-xs text-muted underline-offset-4 transition-colors hover:text-danger hover:underline"
                 >
                   Remove avatar
                 </button>
@@ -144,14 +144,14 @@ function OpenProfile() {
 
           {profile.mutual_guilds.length > 0 && (
             <div>
-              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+              <p className="mb-1.5 text-xs font-medium text-muted">
                 Servers in common
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {profile.mutual_guilds.map((guild) => (
                   <span
                     key={guild.id}
-                    className="max-w-full rounded-lg border border-white/[0.07] bg-white/[0.04] px-2 py-1 text-xs text-ink-200"
+                    className="max-w-full rounded-control border border-line bg-surface px-2 py-1 text-xs text-mist"
                   >
                     {guild.name}
                   </span>
@@ -160,7 +160,7 @@ function OpenProfile() {
             </div>
           )}
 
-          {actionError && <p role="alert" className="text-xs text-red-300">{actionError}</p>}
+          {actionError && <p role="alert" className="text-xs text-danger">{actionError}</p>}
 
           {profile.friend_state !== FriendState.SELF && (
             <div className="flex flex-wrap gap-2">

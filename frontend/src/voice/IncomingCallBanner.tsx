@@ -68,23 +68,23 @@ function Ring({ call }: { call: IncomingCall }) {
     <div
       role="alertdialog"
       aria-label={`${caller} is calling`}
-      className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border border-emerald-400/30 bg-ink-900/95 px-3 py-2.5 shadow-lift backdrop-blur-xl animate-fade-up"
+      className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card border border-live/30 bg-raised px-3 py-2.5 shadow-lift animate-fade-up"
     >
       <span className="relative shrink-0">
-        <span className="absolute -inset-1 animate-ping rounded-full bg-emerald-400/30 motion-reduce:hidden" />
+        <span className="absolute -inset-1 animate-ping rounded-full bg-live/30 motion-reduce:hidden" />
         <Avatar name={caller} seed={call.callerId} size="sm" />
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+        <span className="block text-xs font-medium text-live">
           Incoming call
         </span>
-        <span className="block truncate text-sm text-ink-100">
+        <span className="block truncate text-sm text-mist">
           {caller}
-          {where && <span className="text-ink-400"> in {where}</span>}
+          {where && <span className="text-muted"> in {where}</span>}
         </span>
         {inOtherCall && (
-          <span className="block text-[11px] text-ink-400">
+          <span className="block text-[11px] text-muted">
             Joining ends your current call
           </span>
         )}
@@ -94,7 +94,7 @@ function Ring({ call }: { call: IncomingCall }) {
         onClick={() => dismiss(call.channelId)}
         title="Dismiss"
         aria-label="Dismiss call"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-ink-100 transition-colors hover:bg-white/[0.14]"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-line text-mist transition-colors hover:bg-line-strong"
       >
         <FiX size={16} />
       </button>
@@ -102,7 +102,7 @@ function Ring({ call }: { call: IncomingCall }) {
         onClick={answer}
         title="Join call"
         aria-label="Join call"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white transition-colors hover:bg-emerald-400"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-live text-canvas transition-colors hover:bg-live/85"
       >
         <FiPhone size={16} />
       </button>

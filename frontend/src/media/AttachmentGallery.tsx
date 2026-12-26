@@ -37,7 +37,7 @@ export default function AttachmentGallery({
             width={Math.round(image.width * scale)}
             height={Math.round(image.height * scale)}
             style={{ aspectRatio: `${image.width} / ${image.height}` }}
-            className="block h-auto max-w-full rounded-xl border border-white/[0.07] bg-ink-850"
+            className="block h-auto max-w-full rounded-control border border-line bg-surface"
           />
         </ImageLink>
       </div>
@@ -53,7 +53,7 @@ export default function AttachmentGallery({
             alt=""
             loading="lazy"
             decoding="async"
-            className="block aspect-square w-full rounded-xl border border-white/[0.07] bg-ink-850 object-cover"
+            className="block aspect-square w-full rounded-control border border-line bg-surface object-cover"
           />
         </ImageLink>
       ))}
@@ -77,7 +77,7 @@ function ImageLink({
       target="_blank"
       rel="noreferrer noopener"
       aria-label={`Open image, ${image.width} by ${image.height}`}
-      className={`block max-w-full rounded-xl transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rain-400/60 ${
+      className={`block max-w-full rounded-control transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
         fill ? "w-full" : "w-fit"
       }`}
     >

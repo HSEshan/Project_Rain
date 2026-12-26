@@ -111,7 +111,7 @@ export default function GroupDMPanel({
       {/* Below `xl` this is a drawer, the same way the guild members list is:
           a third inline column leaves a phone with no room for the chat. */}
       <div
-        className="fixed inset-0 z-30 bg-ink-950/70 backdrop-blur-sm animate-fade-in xl:hidden"
+        className="fixed inset-0 z-30 bg-canvas/70 animate-fade-in xl:hidden"
         onClick={onClose}
         role="presentation"
       />
@@ -120,7 +120,7 @@ export default function GroupDMPanel({
         ref={drawer}
         tabIndex={-1}
         aria-label="Group members"
-        className="fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-white/[0.06] bg-ink-900 px-2 pb-4 focus-visible:ring-0 focus-visible:ring-offset-0 xl:static xl:z-auto xl:bg-ink-900/40"
+        className="fixed inset-y-0 right-0 z-40 flex w-64 shrink-0 flex-col border-l border-line bg-surface px-2 pb-4 focus-visible:ring-0 focus-visible:ring-offset-0 xl:static xl:z-auto xl:bg-surface"
       >
         <div className="flex h-14 shrink-0 items-center justify-between px-2">
           <span className="text-sm font-semibold text-white">
@@ -129,7 +129,7 @@ export default function GroupDMPanel({
           <button
             onClick={onClose}
             aria-label="Close members"
-            className="rounded-lg p-2 text-ink-400 hover:bg-white/5 hover:text-white"
+            className="rounded-control p-2 text-muted hover:bg-raised hover:text-white"
           >
             <FiX size={16} />
           </button>
@@ -141,18 +141,18 @@ export default function GroupDMPanel({
               <li key={member.user_id}>
                 <ProfileTrigger
                   userId={member.user_id}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.04]"
+                  className="flex w-full items-center gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-raised"
                 >
                   <Avatar
                     name={member.username}
                     seed={member.user_id}
                     size="sm"
                   />
-                  <span className="min-w-0 flex-1 truncate text-sm text-ink-200">
+                  <span className="min-w-0 flex-1 truncate text-sm text-mist">
                     {member.username}
                   </span>
                   {member.is_owner && (
-                    <span className="rounded-md bg-rain-400/15 px-1.5 py-0.5 text-[10px] font-medium text-rain-300">
+                    <span className="rounded-control bg-line px-1.5 py-0.5 text-[10px] font-medium text-fog">
                       owner
                     </span>
                   )}
@@ -163,7 +163,7 @@ export default function GroupDMPanel({
 
           {addable.length > 0 && (
             <div className="mt-4">
-              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+              <p className="px-2 pb-1 text-xs font-medium text-muted">
                 Add a friend
               </p>
               <ul className="space-y-0.5">
@@ -173,9 +173,9 @@ export default function GroupDMPanel({
                       type="button"
                       disabled={busy}
                       onClick={() => add(friend.id)}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-ink-300 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-50"
+                      className="flex w-full items-center gap-2.5 rounded-control px-2 py-1.5 text-left text-sm text-fog transition-colors hover:bg-raised hover:text-white disabled:opacity-50"
                     >
-                      <FiUserPlus size={14} className="shrink-0 text-ink-400" />
+                      <FiUserPlus size={14} className="shrink-0 text-muted" />
                       <span className="min-w-0 flex-1 truncate">
                         {friend.username}
                       </span>
@@ -187,7 +187,7 @@ export default function GroupDMPanel({
           )}
         </div>
 
-        {error && <p role="alert" className="px-2 pb-2 text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="px-2 pb-2 text-xs text-danger">{error}</p>}
 
         <div className="space-y-2 px-2 pt-2">
           {renaming ? (

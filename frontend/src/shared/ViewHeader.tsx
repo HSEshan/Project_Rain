@@ -22,25 +22,25 @@ export default function ViewHeader({
   const hasPanel = useUiStore((state) => state.hasPanel);
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-white/[0.06] bg-ink-900/40 px-3 backdrop-blur sm:px-5">
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-3 sm:px-5">
       {hasPanel && (
         <button
           onClick={() => setPanelOpen(true)}
           aria-label="Open menu"
-          className="-ml-1 rounded-lg p-2 text-ink-300 transition-colors hover:bg-white/5 hover:text-white lg:hidden"
+          className="-ml-1 rounded-control p-2 text-fog transition-colors hover:bg-raised hover:text-white lg:hidden"
         >
           <FiMenu size={18} />
         </button>
       )}
 
-      {icon && <span className="shrink-0 text-ink-400">{icon}</span>}
+      {icon && <span className="shrink-0 text-muted">{icon}</span>}
 
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-[15px] font-semibold text-white">
           {title}
         </h1>
         {subtitle && (
-          <p className="truncate text-xs text-ink-400">{subtitle}</p>
+          <p className="truncate text-xs text-muted">{subtitle}</p>
         )}
       </div>
 

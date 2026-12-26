@@ -74,7 +74,7 @@ export default function ProfileBio({
           onChange={(e) => setDraft(e.target.value)}
         />
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] tabular-nums text-ink-400">
+          <span className="text-[11px] tabular-nums text-muted">
             {draft.length}/{BIO_MAX_LENGTH}
           </span>
           <div className="flex gap-2">
@@ -96,7 +96,7 @@ export default function ProfileBio({
             </Button>
           </div>
         </div>
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       </div>
     );
   }
@@ -109,7 +109,7 @@ export default function ProfileBio({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-3">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+        <p className="text-xs font-medium text-muted">
           About me
         </p>
         {editable && (
@@ -128,11 +128,11 @@ export default function ProfileBio({
         // `whitespace-pre-line` keeps the line breaks someone typed, and
         // `break-words` keeps a 190 character word from widening the modal.
         // Rendered as text: a bio is user-authored and never becomes markup.
-        <p className="whitespace-pre-line break-words text-sm text-ink-200">
+        <p className="whitespace-pre-line break-words text-sm text-mist">
           {profile.bio}
         </p>
       ) : (
-        <p className="text-sm text-ink-400">
+        <p className="text-sm text-muted">
           Nothing here yet. Say something about yourself.
         </p>
       )}

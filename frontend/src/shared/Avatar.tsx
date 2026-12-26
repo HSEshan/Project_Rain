@@ -12,15 +12,16 @@ const SIZES = {
 /**
  * Deterministic colour per user, so the same person is the same colour in the
  * member list, the roster and every message they send. Hashing the id rather
- * than the name keeps it stable if a display name ever changes.
+ * than the name keeps it stable if a display name ever changes. Quiet on
+ * purpose: a bright circle would compete with the status colours.
  */
 const PALETTES = [
-  "from-rain-400 to-iris-400",
-  "from-emerald-400 to-teal-500",
-  "from-amber-400 to-orange-500",
-  "from-fuchsia-400 to-purple-500",
-  "from-sky-400 to-blue-500",
-  "from-rose-400 to-pink-500",
+  "bg-[#3a4a63] text-[#dbe6f7]",
+  "bg-[#2f5548] text-[#cdeedd]",
+  "bg-[#5b5330] text-[#f1e9c4]",
+  "bg-[#54406b] text-[#eadcf8]",
+  "bg-[#6a4233] text-[#f8ddd0]",
+  "bg-[#66384a] text-[#f8d5e0]",
 ];
 
 function paletteFor(seed: string): string {
@@ -41,7 +42,7 @@ export interface AvatarProps {
   size?: keyof typeof SIZES;
   /** Green ring for "in this channel", used by the voice roster. */
   online?: boolean;
-  /** Animated ring while someone is talking. */
+  /** Green ring while someone is talking. */
   speaking?: boolean;
   className?: string;
 }
@@ -85,7 +86,7 @@ export default function Avatar({
   return (
     <span className={`relative inline-flex shrink-0 rounded-full ${className}`}>
       {speaking && (
-        <span className="absolute inset-0 z-10 rounded-full ring-2 ring-emerald-400 animate-pulse-ring" />
+        <span className="absolute inset-0 z-10 rounded-full ring-2 ring-live ring-offset-2 ring-offset-surface" />
       )}
       {showImage ? (
         <img
@@ -94,11 +95,11 @@ export default function Avatar({
           loading="lazy"
           decoding="async"
           onError={() => setFailedUrl(imageUrl)}
-          className={`rounded-full bg-ink-800 object-cover ring-1 ring-inset ring-white/20 ${SIZES[size]}`}
+          className={`rounded-full bg-raised object-cover ${SIZES[size]}`}
         />
       ) : (
         <span
-          className={`inline-flex items-center justify-center rounded-full bg-gradient-to-br font-semibold text-ink-950 ring-1 ring-inset ring-white/20 ${
+          className={`inline-flex items-center justify-center rounded-full font-medium ${
             paletteFor(seed ?? label)
           } ${SIZES[size]}`}
         >
@@ -106,7 +107,7 @@ export default function Avatar({
         </span>
       )}
       {online && (
-        <span className="absolute -bottom-0.5 -right-0.5 z-10 h-3 w-3 rounded-full border-2 border-ink-900 bg-emerald-400" />
+        <span className="absolute -bottom-0.5 -right-0.5 z-10 h-3 w-3 rounded-full border-2 border-surface bg-live" />
       )}
     </span>
   );

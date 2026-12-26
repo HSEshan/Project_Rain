@@ -47,14 +47,15 @@ export default function FriendsPage() {
   ];
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-ink-950">
+    <div className="flex min-w-0 flex-1 flex-col bg-canvas">
       <ViewHeader
         icon={<FiUsers size={16} />}
         title="Friends"
         actions={
           <Button
             size="sm"
-            variant="primary"
+            // With no friends, the button in the empty list is the main one
+            variant={friends.length ? "primary" : "secondary"}
             icon={<FiUserPlus size={14} />}
             aria-label="Add friend"
             onClick={() => setAddFriendOpen(true)}
@@ -64,7 +65,7 @@ export default function FriendsPage() {
         }
       />
 
-      <div className="flex shrink-0 gap-1 border-b border-white/[0.06] px-3 sm:px-6">
+      <div className="flex shrink-0 gap-1 border-b border-line px-3 sm:px-6">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -73,17 +74,17 @@ export default function FriendsPage() {
             className={`relative flex items-center gap-2 px-3 py-3 text-sm transition-colors ${
               tab === item.id
                 ? "text-white"
-                : "text-ink-400 hover:text-ink-200"
+                : "text-muted hover:text-mist"
             }`}
           >
             {item.label}
             {item.id === "incoming" ? (
               <Badge count={item.count} />
             ) : (
-              <span className="text-xs text-ink-400">{item.count}</span>
+              <span className="text-xs text-muted">{item.count}</span>
             )}
             {tab === item.id && (
-              <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-rain-400" />
+              <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-white" />
             )}
           </button>
         ))}
@@ -97,7 +98,7 @@ export default function FriendsPage() {
                 {[0, 1, 2].map((i) => (
                   <div
                     key={i}
-                    className="h-[62px] rounded-2xl bg-white/[0.03] motion-safe:animate-pulse"
+                    className="h-[62px] rounded-card bg-surface motion-safe:animate-pulse"
                   />
                 ))}
               </div>
@@ -132,14 +133,14 @@ export default function FriendsPage() {
                   return (
                     <li
                       key={friend.id}
-                      className="group flex items-center gap-3 rounded-2xl border border-white/[0.05] bg-white/[0.02] px-4 py-3 transition-colors hover:border-white/10 hover:bg-white/[0.04]"
+                      className="group flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 transition-colors hover:border-line-strong hover:bg-raised"
                     >
                       <ProfileTrigger
                         userId={friend.id}
                         className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
                         <Avatar name={friend.username} seed={friend.id} />
-                        <span className="min-w-0 flex-1 truncate font-medium text-ink-100">
+                        <span className="min-w-0 flex-1 truncate font-medium text-mist">
                           {friend.username}
                         </span>
                       </ProfileTrigger>
@@ -162,7 +163,7 @@ export default function FriendsPage() {
             <p role="status">Loading friend requests...</p>
           )}
           {tab !== "all" && requests.isError && (
-            <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
+            <div role="alert" className="flex items-center gap-3 text-sm text-danger">
               Could not load friend requests.
               <Button size="sm" onClick={() => void requests.refetch()}>Try again</Button>
             </div>
@@ -183,17 +184,17 @@ export default function FriendsPage() {
                 {outgoingRequests.map((request) => (
                   <li
                     key={request.id}
-                    className="flex items-center gap-3 rounded-2xl border border-white/[0.05] bg-white/[0.02] px-4 py-3"
+                    className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3"
                   >
                     <Avatar
                       name={getUserFromStore(request.to_user_id)?.username}
                       seed={request.to_user_id}
                       size="sm"
                     />
-                    <span className="min-w-0 flex-1 truncate text-sm text-ink-200">
+                    <span className="min-w-0 flex-1 truncate text-sm text-mist">
                       {getUserFromStore(request.to_user_id)?.username ?? "…"}
                     </span>
-                    <span className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-ink-400">
+                    <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted">
                       Pending
                     </span>
                   </li>

@@ -118,8 +118,8 @@ export default function SignupForm({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       <div>
-        <h2 className="text-2xl font-bold text-white">Create your account</h2>
-        <p className="mt-1.5 text-sm text-ink-400">
+        <h2 className="text-2xl font-semibold text-white">Create your account</h2>
+        <p className="mt-1.5 text-sm text-muted">
           Free, and takes about ten seconds.
         </p>
       </div>
@@ -156,7 +156,7 @@ export default function SignupForm({ onDone }: { onDone: () => void }) {
       />
 
       {formError && (
-        <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+        <p role="alert" className="rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
           {formError}
         </p>
       )}

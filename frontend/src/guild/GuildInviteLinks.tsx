@@ -24,7 +24,7 @@ const USE_OPTIONS = [
 ];
 
 const SELECT =
-  "h-9 w-full rounded-lg border border-white/10 bg-ink-850/80 px-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-rain-400/60";
+  "h-9 w-full rounded-control border border-line bg-surface px-2 text-sm text-white focus:border-mist focus:outline-none focus:ring-1 focus:ring-mist";
 
 const urlFor = (code: string) => `${window.location.origin}/invite/${code}`;
 
@@ -70,20 +70,20 @@ function LinkRow({
   };
 
   return (
-    <li className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
+    <li className="rounded-control border border-line bg-surface p-2.5">
       <div className="flex items-center gap-1.5">
         <input
           readOnly
           value={urlFor(link.code)}
           aria-label="Invite link"
           onFocus={(e) => e.target.select()}
-          className="min-w-0 flex-1 bg-transparent text-xs text-ink-200 focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-xs text-mist focus:outline-none"
         />
         <button
           type="button"
           onClick={() => void copy()}
           aria-label="Copy link"
-          className="shrink-0 rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+          className="shrink-0 rounded-control p-1.5 text-muted transition-colors hover:bg-line hover:text-white"
         >
           {copied ? <FiCheck size={14} /> : <FiCopy size={14} />}
         </button>
@@ -91,12 +91,12 @@ function LinkRow({
           type="button"
           onClick={() => onRevoke(link.code)}
           aria-label="Revoke link"
-          className="shrink-0 rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-white/5 hover:text-red-300"
+          className="shrink-0 rounded-control p-1.5 text-muted transition-colors hover:bg-line hover:text-danger"
         >
           <FiTrash2 size={14} />
         </button>
       </div>
-      <p className="mt-1 text-[11px] text-ink-400">{describe(link)}</p>
+      <p className="mt-1 text-[11px] text-muted">{describe(link)}</p>
     </li>
   );
 }
@@ -162,10 +162,10 @@ export default function GuildInviteLinks({ guildId }: { guildId: string }) {
 
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-300">
+      <h4 className="text-xs font-medium text-fog">
         Invite link
       </h4>
-      <p className="text-xs text-ink-400">Anyone with the link can join.</p>
+      <p className="text-xs text-muted">Anyone with the link can join.</p>
       <div className="flex items-center gap-2">
         <select
           aria-label="Expires after"
@@ -201,7 +201,7 @@ export default function GuildInviteLinks({ guildId }: { guildId: string }) {
           Create
         </Button>
       </div>
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       {links.length > 0 && (
         <ul className="max-h-44 space-y-1.5 overflow-y-auto">
           {links.map((link) => (

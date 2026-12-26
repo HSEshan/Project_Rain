@@ -54,7 +54,7 @@ export default function DemoLoginButton({
   // answer arrives, which on this page is after first paint.
   if (!status) {
     return (
-      <div aria-hidden className={`invisible ${full ? "w-full" : ""}`}>
+      <div aria-hidden className={`invisible flex flex-col ${full ? "w-full" : ""}`}>
         <Button variant={variant} size={size} full={full} icon={<FiPlay />} tabIndex={-1}>
           Try the demo
         </Button>
@@ -64,7 +64,7 @@ export default function DemoLoginButton({
   if (!available) return null;
 
   return (
-    <div className={full ? "w-full" : undefined}>
+    <div className={`flex flex-col ${full ? "w-full" : ""}`}>
       <Button
         variant={variant}
         size={size}
@@ -76,7 +76,7 @@ export default function DemoLoginButton({
         {loading ? "Preparing demo" : "Try the demo"}
       </Button>
       {error && (
-        <p role="alert" className="mt-2 max-w-xs text-xs text-red-300">
+        <p role="alert" className="mt-2 max-w-xs text-xs text-danger">
           {error}
         </p>
       )}

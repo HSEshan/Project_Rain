@@ -63,10 +63,10 @@ export default function AddFriendModal() {
 
         {result && (
           <p
-            className={`rounded-xl border px-3.5 py-2.5 text-sm ${
+            className={`rounded-control border px-3.5 py-2.5 text-sm ${
               result.ok
-                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                : "border-red-500/25 bg-red-500/10 text-red-300"
+                ? "border-line-strong bg-raised text-white"
+                : "border-danger/25 bg-danger/10 text-danger"
             }`}
           >
             {result.text}

@@ -43,7 +43,7 @@ export function VideoView({
       // Video only: the audio is attached separately, and an unmuted element
       // with no audio track is what makes some browsers refuse to autoplay
       muted
-      className={`h-full w-full bg-ink-900 ${fit === "cover" ? "object-cover" : "object-contain"} ${
+      className={`h-full w-full bg-surface ${fit === "cover" ? "object-cover" : "object-contain"} ${
         mirror ? "-scale-x-100" : ""
       }`}
     />
@@ -73,14 +73,14 @@ export function VideoTile({
 
   return (
     <div
-      className={`relative aspect-video overflow-hidden rounded-2xl border-2 bg-ink-900 transition-colors ${
-        speaking ? "border-emerald-400" : "border-white/[0.07]"
+      className={`relative aspect-video overflow-hidden rounded-card border-2 bg-surface transition-colors ${
+        speaking ? "border-live" : "border-line"
       } ${className}`}
     >
       <VideoView track={track} mirror={isSelf} />
-      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-ink-950/70 px-2 py-1 text-xs text-ink-100 backdrop-blur-sm">
+      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-control bg-canvas/70 px-2 py-1 text-xs text-mist">
         <span className="truncate">{isSelf ? `${name} (you)` : name}</span>
-        {muted && <FiMicOff size={12} className="shrink-0 text-red-400" />}
+        {muted && <FiMicOff size={12} className="shrink-0 text-danger" />}
       </span>
     </div>
   );
@@ -108,10 +108,10 @@ export function ScreenTile({
 
   return (
     <div
-      className={`relative aspect-video overflow-hidden rounded-2xl border-2 border-white/[0.07] bg-black ${className}`}
+      className={`relative aspect-video overflow-hidden rounded-card border-2 border-line bg-black ${className}`}
     >
       <VideoView track={track} fit="contain" />
-      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-ink-950/70 px-2 py-1 text-xs text-ink-100 backdrop-blur-sm">
+      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-control bg-canvas/70 px-2 py-1 text-xs text-mist">
         <FiMonitor size={12} className="shrink-0" />
         <span className="truncate">{isSelf ? "Your screen" : `${name}'s screen`}</span>
       </span>

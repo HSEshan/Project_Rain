@@ -64,16 +64,16 @@ export default function ImageEditButton({
       title={label}
       disabled={busy}
       onClick={() => input.current?.click()}
-      className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rain-400/60"
+      className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
       <span className="block transition-opacity group-hover:opacity-80">{children}</span>
       {busy && (
-        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink-950/60">
+        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-canvas/60">
           <Spinner />
         </span>
       )}
       <span
-        className={`absolute flex items-center justify-center rounded-full border-2 border-ink-850 bg-rain-400 text-ink-950 ${badge}`}
+        className={`absolute flex items-center justify-center rounded-full border-2 border-surface bg-white text-canvas ${badge}`}
       >
         <FiCamera size={badgeSize === "sm" ? 8 : 13} />
       </span>

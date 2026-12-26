@@ -25,7 +25,7 @@ export default function GuildInviteInboxModal() {
         <GuildInviteList
           onAccepted={() => setInviteInboxOpen(false)}
           emptyState={
-            <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-6 text-center text-sm text-ink-400">
+            <p className="rounded-control border border-line bg-surface px-4 py-6 text-center text-sm text-muted">
               No pending guild invitations.
             </p>
           }

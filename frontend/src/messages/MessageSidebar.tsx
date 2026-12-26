@@ -53,10 +53,10 @@ export function MessageSidebar() {
       <div className="px-3 pb-3">
         <Link
           to="/dm"
-          className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+          className={`flex items-center gap-2.5 rounded-control px-3 py-2.5 text-sm transition-colors ${
             onFriends
-              ? "bg-white/[0.07] text-white"
-              : "text-ink-300 hover:bg-white/[0.04] hover:text-white"
+              ? "bg-line text-white"
+              : "text-fog hover:bg-raised hover:text-white"
           }`}
         >
           <FiUsers size={16} className="shrink-0" />
@@ -66,7 +66,7 @@ export function MessageSidebar() {
       </div>
 
       <div className="flex items-center justify-between px-4 pb-1.5">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+        <span className="text-xs font-medium text-muted">
           Direct messages
         </span>
         <span className="flex items-center gap-0.5">
@@ -74,7 +74,7 @@ export function MessageSidebar() {
             onClick={() => setGroupCreateOpen(true)}
             aria-label="New group"
             title="New group"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-white"
           >
             <FiUsers size={14} />
           </button>
@@ -82,7 +82,7 @@ export function MessageSidebar() {
             onClick={() => setAddFriendOpen(true)}
             aria-label="Add friend"
             title="Add friend"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-white"
           >
             <FiPlus size={14} />
           </button>
@@ -97,9 +97,9 @@ export function MessageSidebar() {
                 key={w}
                 className="flex items-center gap-2.5 px-2.5 py-2 motion-safe:animate-pulse"
               >
-                <span className="h-8 w-8 shrink-0 rounded-full bg-white/[0.06]" />
+                <span className="h-8 w-8 shrink-0 rounded-full bg-raised" />
                 <span
-                  className="h-3 rounded bg-white/[0.06]"
+                  className="h-3 rounded-control bg-raised"
                   style={{ width: `${w}%` }}
                 />
               </div>
@@ -107,7 +107,7 @@ export function MessageSidebar() {
           </div>
         ) : isLoadingError ? (
           <div role="alert" className="space-y-2 px-1 py-3">
-            <p className="text-xs leading-relaxed text-ink-300">
+            <p className="text-xs leading-relaxed text-fog">
               Couldn't load your conversations.
             </p>
             <Button
@@ -119,7 +119,7 @@ export function MessageSidebar() {
             </Button>
           </div>
         ) : channels.length === 0 ? (
-          <p className="px-1 py-3 text-xs leading-relaxed text-ink-400">
+          <p className="px-1 py-3 text-xs leading-relaxed text-muted">
             No conversations yet. Add a friend and a DM appears here the moment
             they accept.
           </p>
@@ -139,12 +139,12 @@ export function MessageSidebar() {
               <Link
                 key={channel.id}
                 to={`/dm/${channel.id}`}
-                className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors ${
+                className={`flex items-center gap-2.5 rounded-control px-2.5 py-2 text-sm transition-colors ${
                   dmId === channel.id
-                    ? "bg-white/[0.07] text-white"
+                    ? "bg-line text-white"
                     : unread
-                    ? "font-semibold text-white hover:bg-white/[0.04]"
-                    : "text-ink-300 hover:bg-white/[0.04] hover:text-white"
+                    ? "font-semibold text-white hover:bg-raised"
+                    : "text-fog hover:bg-raised hover:text-white"
                 }`}
                 aria-label={
                   unread
@@ -155,7 +155,7 @@ export function MessageSidebar() {
                 }
               >
                 {isGroup ? (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-ink-200">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-line text-mist">
                     <FiUsers size={14} />
                   </span>
                 ) : (
@@ -173,7 +173,7 @@ export function MessageSidebar() {
                   <span
                     title="Call in progress"
                     aria-label="Call in progress"
-                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                    className="h-2 w-2 shrink-0 rounded-full bg-live"
                   />
                 )}
               </Link>
@@ -185,7 +185,7 @@ export function MessageSidebar() {
       <div className="px-3 pb-4">
         <button
           onClick={() => setGroupCreateOpen(true)}
-          className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/[0.09] px-3 py-2 text-xs text-ink-400 transition-colors hover:border-white/20 hover:text-white"
+          className="flex w-full items-center gap-2 rounded-control border border-dashed border-line px-3 py-2 text-xs text-muted transition-colors hover:border-line-strong hover:text-white"
         >
           <FiUserPlus size={14} />
           New group

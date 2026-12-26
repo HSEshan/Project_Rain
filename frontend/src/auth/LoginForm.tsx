@@ -50,14 +50,14 @@ export default function LoginForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div>
-        <h2 className="text-2xl font-bold text-white">Welcome back</h2>
-        <p className="mt-1.5 text-sm text-ink-400">
+        <h2 className="text-2xl font-semibold text-white">Welcome back</h2>
+        <p className="mt-1.5 text-sm text-muted">
           Sign in to pick up where you left off.
         </p>
       </div>
 
       {searchParams.get("signup") && (
-        <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-300">
+        <p className="rounded-control border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-white">
           Account created. Sign in to continue.
         </p>
       )}
@@ -65,7 +65,7 @@ export default function LoginForm() {
       {/* Set by SessionWatch. Without it, being bounced to this screen mid-use
           looks like the app forgot who you were for no reason. */}
       {expired && (
-        <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-300">
+        <p className="rounded-control border border-warn/25 bg-warn/10 px-3.5 py-2.5 text-sm text-warn">
           Your session expired. Sign in again to pick up where you left off.
         </p>
       )}
@@ -93,7 +93,7 @@ export default function LoginForm() {
         <button
           type="button"
           onClick={() => setShowPassword((v) => !v)}
-          className="absolute right-3 top-[30px] rounded-md p-1.5 text-ink-400 transition-colors hover:text-white"
+          className="absolute right-3 top-[30px] rounded-control p-1.5 text-muted transition-colors hover:text-white"
           aria-label={showPassword ? "Hide password" : "Show password"}
         >
           {showPassword ? <FiEyeOff size={15} /> : <FiEye size={15} />}
@@ -101,7 +101,7 @@ export default function LoginForm() {
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+        <p role="alert" className="rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
           {error}
         </p>
       )}

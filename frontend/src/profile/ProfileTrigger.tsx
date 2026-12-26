@@ -35,7 +35,7 @@ export default function ProfileTrigger({
         e.preventDefault();
         void openProfile(userId);
       }}
-      className={`cursor-pointer rounded-lg transition-opacity hover:opacity-80 focus-visible:opacity-80 ${className}`}
+      className={`cursor-pointer rounded-control transition-opacity hover:opacity-80 focus-visible:opacity-80 ${className}`}
     >
       {children}
     </button>

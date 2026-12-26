@@ -86,7 +86,7 @@ export function DMView() {
               <button
                 onClick={() => setMembersOpen((open) => !open)}
                 aria-label="Members"
-                className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-white/5 hover:text-white"
+                className="rounded-control p-2 text-fog transition-colors hover:bg-raised hover:text-white"
               >
                 <FiUsers size={17} />
               </button>

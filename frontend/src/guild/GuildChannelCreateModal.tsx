@@ -79,18 +79,18 @@ export default function GuildChannelCreateModal() {
               aria-pressed={type === option.type}
               onClick={() => setType(option.type)}
               disabled={isLoading}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-colors ${
+              className={`flex flex-col items-start gap-1 rounded-control border p-3.5 text-left transition-colors ${
                 type === option.type
-                  ? "border-rain-400/40 bg-rain-400/[0.08] text-white"
-                  : "border-white/[0.07] bg-white/[0.02] text-ink-300 hover:border-white/15"
+                  ? "border-fog bg-line text-white"
+                  : "border-line bg-surface text-fog hover:border-line-strong"
               }`}
             >
               <option.Icon
                 size={17}
-                className={type === option.type ? "text-rain-300" : ""}
+                className={type === option.type ? "text-white" : ""}
               />
               <span className="text-sm font-medium">{option.label}</span>
-              <span className="text-[11px] text-ink-400">{option.hint}</span>
+              <span className="text-[11px] text-fog">{option.hint}</span>
             </button>
           ))}
         </div>
@@ -106,7 +106,7 @@ export default function GuildChannelCreateModal() {
         />
 
         {error && (
-          <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+          <p role="alert" className="rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
             {error}
           </p>
         )}

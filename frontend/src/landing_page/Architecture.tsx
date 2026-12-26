@@ -1,5 +1,4 @@
 import { FiArrowRight, FiCornerDownRight } from "react-icons/fi";
-import Reveal from "./Reveal";
 
 const PIPELINE = [
   {
@@ -38,83 +37,82 @@ export default function Architecture() {
   return (
     <section
       id="architecture"
-      className="relative border-y border-white/[0.06] bg-ink-900/40 py-24"
+      className="border-y border-line bg-surface py-24"
     >
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <Reveal className="mx-auto max-w-2xl text-center">
-          <h2 className=" text-balance text-3xl font-bold text-white sm:text-4xl">
+        <div className="max-w-2xl">
+          <h2 className="text-balance text-3xl font-medium text-white sm:text-[40px] sm:leading-tight">
             How a message reaches everyone else
           </h2>
-          <p className="mt-4 text-pretty text-ink-300">
+          <p className="mt-4 text-pretty text-fog">
             Chat, presence and membership all travel the same event bus, so a
             second gateway instance is a deployment change rather than a
             rewrite.
           </p>
-        </Reveal>
+        </div>
 
         <div className="mt-14 grid gap-3 lg:grid-cols-5">
           {PIPELINE.map((stage, i) => (
-            <Reveal
+            <div
               key={stage.step}
-              delay={([0, 70, 140, 210, 280] as const)[i]}
               className="h-full"
             >
-              <div className="relative flex h-full flex-col rounded-2xl border border-white/[0.07] bg-ink-850/60 p-5">
-                <span className="font-mono text-[11px] text-rain-300/80">
+              <div className="relative flex h-full flex-col rounded-card border border-line bg-canvas p-5">
+                <span className="font-mono text-[11px] text-muted">
                   {stage.step}
                 </span>
                 <h3 className="mt-2 text-[15px] font-semibold text-white">
                   {stage.title}
                 </h3>
-                <p className="mt-1 font-mono text-[11px] text-ink-400">
+                <p className="mt-1 font-mono text-[11px] text-muted">
                   {stage.detail}
                 </p>
-                <p className="mt-3 text-[13px] leading-relaxed text-ink-300">
+                <p className="mt-3 text-[13px] leading-relaxed text-fog">
                   {stage.body}
                 </p>
                 {/* Connector: horizontal on wide screens, vertical when stacked */}
                 {i < PIPELINE.length - 1 && (
                   <>
                     <FiArrowRight
-                      className="absolute -right-3 top-1/2 hidden -translate-y-1/2 text-ink-400 lg:block"
+                      className="absolute -right-3 top-1/2 hidden -translate-y-1/2 text-muted lg:block"
                       size={14}
                     />
                     <FiCornerDownRight
-                      className="absolute -bottom-3 left-6 text-ink-400 lg:hidden"
+                      className="absolute -bottom-3 left-6 text-muted lg:hidden"
                       size={14}
                     />
                   </>
                 )}
               </div>
-            </Reveal>
+            </div>
           ))}
         </div>
 
         <div className="mt-6 grid gap-4 md:grid-cols-2">
-          <Reveal>
-            <div className="h-full rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6">
+          <div>
+            <div className="h-full rounded-card border border-line bg-canvas p-6">
               <h3 className="text-[15px] font-semibold text-white">
                 What travels the bus
               </h3>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-300">
+              <p className="mt-2.5 text-sm leading-relaxed text-fog">
                 Messages, friend requests, guild invites, membership changes and
                 voice presence. All of it shares one event schema, with a single
                 rule deciding whether an id refers to a user or a channel.
               </p>
             </div>
-          </Reveal>
-          <Reveal delay={70}>
-            <div className="gradient-border h-full rounded-2xl bg-gradient-to-br from-rain-400/[0.07] to-transparent p-6">
+          </div>
+          <div>
+            <div className="h-full rounded-card border border-line bg-canvas p-6">
               <h3 className="text-[15px] font-semibold text-white">
                 What does not
               </h3>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-300">
+              <p className="mt-2.5 text-sm leading-relaxed text-fog">
                 Audio. Media is WebRTC over UDP between the browser and the SFU,
                 so it never touches Redis. The two paths are kept separate on
                 purpose, and each one scales on its own terms.
               </p>
             </div>
-          </Reveal>
+          </div>
         </div>
       </div>
     </section>

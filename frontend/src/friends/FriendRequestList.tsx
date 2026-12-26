@@ -54,7 +54,7 @@ export default function FriendRequestList() {
   return (
     <div className="space-y-1.5">
       {error && (
-        <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+        <p role="alert" className="rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
           {error}
         </p>
       )}
@@ -64,14 +64,14 @@ export default function FriendRequestList() {
         return (
           <div
             key={request.id}
-            className="flex items-center gap-3 rounded-2xl border border-white/[0.05] bg-white/[0.02] px-4 py-3"
+            className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3"
           >
             <Avatar name={name} seed={request.from_user_id} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium text-ink-100">
+              <span className="block truncate font-medium text-mist">
                 {name}
               </span>
-              <span className="text-xs text-ink-400">
+              <span className="text-xs text-muted">
                 Sent you a friend request
               </span>
             </span>
@@ -79,7 +79,7 @@ export default function FriendRequestList() {
               onClick={() => void handleAccept(request.id)}
               disabled={busy !== null}
               aria-label={`Accept request from ${name}`}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-40"
+              className="flex h-9 w-9 items-center justify-center rounded-control bg-line text-white transition-colors hover:bg-line-strong disabled:opacity-40"
             >
               <FiCheck size={16} />
             </button>
@@ -87,7 +87,7 @@ export default function FriendRequestList() {
               onClick={() => void handleReject(request.id)}
               disabled={busy !== null}
               aria-label={`Reject request from ${name}`}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] text-ink-300 transition-colors hover:bg-red-500/20 hover:text-red-300 disabled:opacity-40"
+              className="flex h-9 w-9 items-center justify-center rounded-control bg-raised text-fog transition-colors hover:bg-danger/20 hover:text-danger disabled:opacity-40"
             >
               <FiX size={16} />
             </button>

@@ -42,7 +42,7 @@ export default function GuildInviteList({
     if (isPending) return <p role="status">Loading invitations...</p>;
     if (isError) {
       return (
-        <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
+        <div role="alert" className="flex items-center gap-3 text-sm text-danger">
           Could not load invitations.
           <Button size="sm" onClick={() => void refetch()}>Try again</Button>
         </div>
@@ -80,7 +80,7 @@ export default function GuildInviteList({
 
   return (
     <div className="space-y-2">
-      <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-ink-400">
+      <h2 className="flex items-center gap-2 text-xs font-medium text-muted">
         <FiMail size={13} /> Invitations ({invites.length})
       </h2>
 
@@ -88,14 +88,14 @@ export default function GuildInviteList({
         {invites.map((invite) => (
           <li
             key={invite.invite_id}
-            className="gradient-border flex items-center gap-3 rounded-2xl bg-gradient-to-r from-rain-400/[0.06] to-transparent p-3.5"
+            className="flex items-center gap-3 rounded-card border border-line-strong bg-surface p-3.5"
           >
             <Avatar name={invite.guild_name} seed={invite.guild_id} />
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-white">
                 {invite.guild_name}
               </p>
-              <p className="truncate text-xs text-ink-400">
+              <p className="truncate text-xs text-muted">
                 {invite.inviter_username
                   ? `Invited by ${invite.inviter_username}`
                   : "Invitation"}
@@ -106,7 +106,7 @@ export default function GuildInviteList({
             <div className="flex shrink-0 gap-2">
               <Button
                 size="sm"
-                variant="primary"
+                variant="secondary"
                 loading={busy === invite.invite_id}
                 disabled={busy !== null}
                 onClick={() => void respond(invite.invite_id, true)}
@@ -127,7 +127,7 @@ export default function GuildInviteList({
       </ul>
 
       {error && (
-        <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+        <p role="alert" className="rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
           {error}
         </p>
       )}

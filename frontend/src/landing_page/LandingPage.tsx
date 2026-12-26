@@ -7,7 +7,7 @@ import VoiceShowcase from "./VoiceShowcase";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen overflow-x-hidden bg-ink-950">
+    <div className="min-h-screen overflow-x-hidden bg-canvas">
       <LandingNav />
       <main>
         <Hero />

@@ -48,7 +48,7 @@ export default function SidePanel({
       <aside
         aria-label={label}
         data-tour={tourId}
-        className="flex w-full shrink-0 flex-col bg-ink-900/60 lg:w-64 lg:border-r lg:border-white/[0.06]"
+        className="flex w-full shrink-0 flex-col bg-surface lg:w-64 lg:border-r lg:border-line"
       >
         {children}
       </aside>
@@ -59,7 +59,7 @@ export default function SidePanel({
     <>
       {panelOpen && (
         <div
-          className="fixed inset-0 z-30 bg-ink-950/70 backdrop-blur-sm animate-fade-in lg:hidden"
+          className="fixed inset-0 z-30 bg-canvas/70 animate-fade-in lg:hidden"
           onClick={() => setPanelOpen(false)}
           role="presentation"
         />
@@ -71,7 +71,7 @@ export default function SidePanel({
         tabIndex={-1}
         aria-label={label}
         data-tour={tourId}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[17rem] shrink-0 flex-col border-r border-white/[0.06] bg-ink-900 duration-300 ease-out focus-visible:ring-0 focus-visible:ring-offset-0 lg:visible lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-ink-900/60 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[17rem] shrink-0 flex-col border-r border-line bg-surface duration-300 ease-out focus-visible:ring-0 focus-visible:ring-offset-0 lg:visible lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-surface ${
           panelOpen
             ? "translate-x-0 transition-transform"
             : "invisible -translate-x-full transition-[transform,visibility]"
@@ -80,7 +80,7 @@ export default function SidePanel({
         <button
           onClick={() => setPanelOpen(false)}
           aria-label="Close menu"
-          className="absolute right-3 top-3 rounded-lg p-2 text-ink-400 hover:bg-white/5 hover:text-white lg:hidden"
+          className="absolute right-3 top-3 rounded-control p-2 text-muted hover:bg-raised hover:text-white lg:hidden"
         >
           <FiX size={18} />
         </button>

@@ -108,7 +108,7 @@ export default function GuildMemberModal({
       <div className="space-y-5">
         {can(guild, GuildPermission.MANAGE_ROLES) && (
           <div className="space-y-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
+            <p className="text-xs font-medium text-fog">
               Role
             </p>
             {guild.assignable_roles.map((role) => (
@@ -118,16 +118,16 @@ export default function GuildMemberModal({
                 onClick={() => void changeRole(role)}
                 disabled={busy}
                 aria-pressed={member.role === role}
-                className={`flex w-full flex-col items-start gap-0.5 rounded-xl border p-3 text-left transition-colors ${
+                className={`flex w-full flex-col items-start gap-0.5 rounded-control border p-3 text-left transition-colors ${
                   member.role === role
-                    ? "border-rain-400/40 bg-rain-400/[0.08] text-white"
-                    : "border-white/[0.07] bg-white/[0.02] text-ink-300 hover:border-white/15"
+                    ? "border-fog bg-line text-white"
+                    : "border-line bg-surface text-fog hover:border-line-strong"
                 }`}
               >
                 <span className="text-sm font-medium">
                   {ROLE_COPY[role].label}
                 </span>
-                <span className="text-[11px] text-ink-400">
+                <span className="text-[11px] text-fog">
                   {ROLE_COPY[role].hint}
                 </span>
               </button>
@@ -136,7 +136,7 @@ export default function GuildMemberModal({
         )}
 
         {error && (
-          <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+          <p role="alert" className="rounded-control border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
             {error}
           </p>
         )}
@@ -144,7 +144,7 @@ export default function GuildMemberModal({
         {can(guild, GuildPermission.TRANSFER_OWNERSHIP) &&
           (confirmingTransfer ? (
             <div className="space-y-3">
-              <p className="text-sm text-ink-300">
+              <p className="text-sm text-fog">
                 Give this guild to {username ?? "this member"}? You stay an admin,
                 but only they can undo this.
               </p>
@@ -182,7 +182,7 @@ export default function GuildMemberModal({
         {can(guild, GuildPermission.KICK) &&
           (confirming ? (
             <div className="space-y-3">
-              <p className="text-sm text-ink-300">
+              <p className="text-sm text-fog">
                 {confirming === "ban"
                   ? `Ban ${username ?? "this member"}? They are removed, and no invite will let them back in until the ban is lifted.`
                   : `Remove ${username ?? "this member"} from the guild? They can come back with a new invite.`}

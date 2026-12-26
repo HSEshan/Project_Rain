@@ -9,7 +9,7 @@ export interface InputProps
 }
 
 const FIELD =
-  "w-full rounded-xl border bg-ink-850/80 px-3.5 text-[15px] text-white placeholder-ink-400 transition-colors focus:outline-none focus:ring-2 focus:ring-rain-400/60 focus:border-rain-400/40";
+  "w-full rounded-control border bg-surface px-3.5 text-[15px] text-white placeholder-muted transition-colors focus:border-mist focus:outline-none focus:ring-1 focus:ring-mist";
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { label, hint, error, icon, className = "", id, ...props },
@@ -25,14 +25,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-xs font-medium uppercase tracking-wide text-ink-300"
+          className="block text-xs font-medium text-fog"
         >
           {label}
         </label>
       )}
       <div className="relative">
         {icon && (
-          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400">
+          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">
             {icon}
           </span>
         )}
@@ -40,7 +40,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           ref={ref}
           id={inputId}
           className={`${FIELD} h-11 ${icon ? "pl-10" : ""} ${
-            error ? "border-red-500/50" : "border-white/10"
+            error ? "border-danger/50" : "border-line"
           } ${className}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? noteId : undefined}
@@ -48,9 +48,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         />
       </div>
       {error ? (
-        <p id={noteId} role="alert" className="text-xs text-red-400">{error}</p>
+        <p id={noteId} role="alert" className="text-xs text-danger">{error}</p>
       ) : (
-        hint && <p id={noteId} className="text-xs text-ink-400">{hint}</p>
+        hint && <p id={noteId} className="text-xs text-muted">{hint}</p>
       )}
     </div>
   );
@@ -67,7 +67,7 @@ export const Textarea = forwardRef<
       {label && (
         <label
           htmlFor={areaId}
-          className="block text-xs font-medium uppercase tracking-wide text-ink-300"
+          className="block text-xs font-medium text-fog"
         >
           {label}
         </label>
@@ -75,7 +75,7 @@ export const Textarea = forwardRef<
       <textarea
         ref={ref}
         id={areaId}
-        className={`${FIELD} resize-none border-white/10 py-2.5 ${className}`}
+        className={`${FIELD} resize-none border-line py-2.5 ${className}`}
         {...props}
       />
     </div>

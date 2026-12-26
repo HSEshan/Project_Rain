@@ -91,19 +91,19 @@ export default function GroupDMCreateModal() {
         />
 
         {isLoadingError ? (
-          <div role="alert" className="flex items-center gap-3 text-sm text-red-300">
+          <div role="alert" className="flex items-center gap-3 text-sm text-danger">
             Could not load friends.
             <Button size="sm" onClick={() => void refetch()}>Try again</Button>
           </div>
         ) : friends.length === 0 ? (
-          <p className="rounded-xl border border-white/[0.06] px-4 py-6 text-center text-sm text-ink-400">
+          <p className="rounded-control border border-line px-4 py-6 text-center text-sm text-muted">
             {isPending
               ? "Loading friends..."
               : "You need friends before you can start a group. Add someone first."}
           </p>
         ) : (
           <div>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-ink-400">
+            <p className="mb-1.5 text-xs font-medium text-muted">
               Friends ({selected.length} selected)
             </p>
             <ul className="max-h-56 space-y-0.5 overflow-y-auto pr-1">
@@ -118,10 +118,10 @@ export default function GroupDMCreateModal() {
                       aria-pressed={isSelected}
                       onClick={() => toggle(friend.id)}
                       disabled={atCapacity}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors disabled:opacity-40 ${
+                      className={`flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors disabled:opacity-40 ${
                         isSelected
-                          ? "bg-rain-400/10 text-white"
-                          : "text-ink-200 hover:bg-white/[0.04]"
+                          ? "bg-line text-white"
+                          : "text-mist hover:bg-line/60"
                       }`}
                     >
                       <Avatar
@@ -133,7 +133,7 @@ export default function GroupDMCreateModal() {
                         {friend.username}
                       </span>
                       {isSelected && (
-                        <FiCheck size={16} className="text-rain-300" />
+                        <FiCheck size={16} className="text-white" />
                       )}
                     </button>
                   </li>
@@ -143,7 +143,7 @@ export default function GroupDMCreateModal() {
           </div>
         )}
 
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close}>

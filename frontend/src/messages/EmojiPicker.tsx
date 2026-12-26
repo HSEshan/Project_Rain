@@ -143,8 +143,8 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
         aria-label="Emoji"
         title="Emoji"
         aria-expanded={open}
-        className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors disabled:opacity-40 ${
-          open ? "bg-white/[0.08] text-white" : "text-ink-300 hover:bg-white/5 hover:text-white"
+        className={`flex h-9 w-9 items-center justify-center rounded-control transition-colors disabled:opacity-40 ${
+          open ? "bg-line text-white" : "text-fog hover:bg-raised hover:text-white"
         }`}
       >
         <FiSmile size={17} />
@@ -154,13 +154,13 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
         <div
           // Opens upwards from the composer's left edge, never wider than the
           // composer itself, so it fits a phone screen.
-          className={`glass absolute left-0 z-30 flex w-full max-w-[20rem] ${
+          className={`border absolute left-0 z-30 flex w-full max-w-[20rem] ${
             below ? "top-full mt-2" : "bottom-full mb-2"
-          } flex-col rounded-2xl border-white/10 bg-ink-850/95 shadow-lift animate-scale-in`}
+          } flex-col rounded-card border-line bg-raised shadow-lift animate-scale-in`}
           role="dialog"
           aria-label="Emoji"
         >
-          <div className="border-b border-white/[0.07] p-2.5">
+          <div className="border-b border-line p-2.5">
             <input
               ref={searchRef}
               value={query}
@@ -174,7 +174,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
               }}
               placeholder="Search emoji"
               aria-label="Search emoji"
-              className="w-full rounded-lg border border-white/[0.07] bg-ink-950/60 px-3 py-1.5 text-sm text-white placeholder-ink-400 focus:border-rain-400/50 focus:outline-none"
+              className="w-full rounded-control border border-line bg-canvas/60 px-3 py-1.5 text-sm text-white placeholder-muted focus:border-mist focus:outline-none"
             />
           </div>
 
@@ -183,7 +183,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
               results.length > 0 ? (
                 <EmojiGrid entries={results} onPick={pick} />
               ) : (
-                <p className="px-2 py-8 text-center text-sm text-ink-400">
+                <p className="px-2 py-8 text-center text-sm text-muted">
                   No emoji match "{query.trim()}"
                 </p>
               )
@@ -211,7 +211,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
           </div>
 
           {!results && (
-            <div className="flex justify-between border-t border-white/[0.07] px-2 py-1.5">
+            <div className="flex justify-between border-t border-line px-2 py-1.5">
               {EMOJI_CATEGORIES.map((category) => (
                 <button
                   key={category.id}
@@ -221,7 +221,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
                   }
                   aria-label={category.label}
                   title={category.label}
-                  className="rounded-lg px-1.5 py-1 text-base leading-none grayscale transition hover:bg-white/5 hover:grayscale-0"
+                  className="rounded-control px-1.5 py-1 text-base leading-none grayscale transition hover:bg-line hover:grayscale-0"
                 >
                   {category.icon}
                 </button>
@@ -237,7 +237,7 @@ export default function EmojiPicker({ onPick, disabled }: Props) {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="sticky top-0 z-10 bg-ink-850/95 px-1.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-400">
+      <p className="sticky top-0 z-10 bg-raised px-1.5 pb-1 pt-2.5 text-xs font-medium text-muted">
         {label}
       </p>
       {children}
@@ -261,7 +261,7 @@ function EmojiGrid({
           onClick={() => onPick(entry.char)}
           title={entry.names.split(" ")[0]}
           aria-label={entry.names.split(" ")[0]}
-          className="flex aspect-square items-center justify-center rounded-lg text-xl leading-none transition-colors hover:bg-white/[0.08]"
+          className="flex aspect-square items-center justify-center rounded-control text-xl leading-none transition-colors hover:bg-line"
         >
           {entry.char}
         </button>

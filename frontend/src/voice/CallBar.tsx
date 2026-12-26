@@ -106,7 +106,7 @@ export function CallButton({ channelId }: { channelId: string }) {
       disabled={connecting}
       aria-label="Start a call"
       title="Start a call"
-      className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-50"
+      className="rounded-control p-2 text-fog transition-colors hover:bg-raised hover:text-white disabled:opacity-50"
     >
       <FiPhone size={17} />
     </button>
@@ -137,7 +137,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
   if (!inThisCall && roster.length === 0) return null;
 
   const circle =
-    "flex h-9 w-9 items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200";
+    "flex h-9 w-9 items-center justify-center rounded-full transition-colors";
 
   // Cameras that are on, in roster order. Only ever populated while we are in
   // the call: video comes from the room, and outside it there is none to show.
@@ -186,10 +186,10 @@ export default function CallBar({ channelId }: { channelId: string }) {
         </div>
       )}
       <div
-        className={`flex flex-wrap items-center gap-3 rounded-2xl border px-3 py-2.5 ${
+        className={`flex flex-wrap items-center gap-3 rounded-card border px-3 py-2.5 ${
           inThisCall
-            ? "border-emerald-400/25 bg-emerald-400/[0.06]"
-            : "border-rain-400/30 bg-rain-400/[0.07]"
+            ? "border-live/25 bg-live/[0.06]"
+            : "border-line-strong bg-surface"
         }`}
       >
         <span className="flex -space-x-2">
@@ -200,18 +200,18 @@ export default function CallBar({ channelId }: { channelId: string }) {
               seed={userId}
               size="xs"
               speaking={speaking[userId] ?? false}
-              className="ring-2 ring-ink-950"
+              className="ring-2 ring-canvas"
             />
           ))}
         </span>
 
         <span className="min-w-0 flex-1 basis-40 break-words text-sm">
           {inThisCall ? (
-            <span className="text-emerald-200">
+            <span className="text-live">
               In a call{names ? ` with ${names}` : ", waiting for someone"}
             </span>
           ) : (
-            <span className="text-rain-100">
+            <span className="text-white">
               {names || "Someone"} {others.length > 1 ? "are" : "is"} in a call
             </span>
           )}
@@ -225,8 +225,8 @@ export default function CallBar({ channelId }: { channelId: string }) {
               aria-label={muted ? "Unmute" : "Mute"}
               className={`${circle} ${
                 muted
-                  ? "bg-red-500/90 text-white hover:bg-red-500"
-                  : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+                  ? "bg-danger/20 text-danger hover:bg-danger/30"
+                  : "bg-line text-mist hover:bg-line-strong"
               }`}
             >
               {muted ? <FiMicOff size={15} /> : <FiMic size={15} />}
@@ -237,8 +237,8 @@ export default function CallBar({ channelId }: { channelId: string }) {
               aria-label={deafened ? "Undeafen" : "Deafen"}
               className={`${circle} ${
                 deafened
-                  ? "bg-red-500/90 text-white hover:bg-red-500"
-                  : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+                  ? "bg-danger/20 text-danger hover:bg-danger/30"
+                  : "bg-line text-mist hover:bg-line-strong"
               }`}
             >
               {deafened ? <FiVolumeX size={15} /> : <FiVolume2 size={15} />}
@@ -249,8 +249,8 @@ export default function CallBar({ channelId }: { channelId: string }) {
               aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}
               className={`${circle} ${
                 cameraOn
-                  ? "bg-white text-ink-950 hover:bg-ink-100"
-                  : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+                  ? "bg-white text-canvas hover:bg-mist"
+                  : "bg-line text-mist hover:bg-line-strong"
               }`}
             >
               {cameraOn ? <FiVideo size={15} /> : <FiVideoOff size={15} />}
@@ -262,8 +262,8 @@ export default function CallBar({ channelId }: { channelId: string }) {
                 aria-label={sharing ? "Stop sharing your screen" : "Share your screen"}
                 className={`${circle} ${
                   sharing
-                    ? "bg-white text-ink-950 hover:bg-ink-100"
-                    : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+                    ? "bg-white text-canvas hover:bg-mist"
+                    : "bg-line text-mist hover:bg-line-strong"
                 }`}
               >
                 <FiMonitor size={15} />
@@ -274,7 +274,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
               onClick={() => void leave()}
               title="Hang up"
               aria-label="Hang up"
-              className={`${circle} bg-red-500/90 text-white hover:bg-red-500`}
+              className={`${circle} bg-danger text-canvas hover:bg-danger/85`}
             >
               <FiPhoneOff size={15} />
             </button>
@@ -283,7 +283,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
       </div>
 
       {inThisCall && error && (
-        <p className="mt-1.5 px-1 text-[11px] text-amber-300">{error}</p>
+        <p className="mt-1.5 px-1 text-[11px] text-danger">{error}</p>
       )}
     </div>
   );

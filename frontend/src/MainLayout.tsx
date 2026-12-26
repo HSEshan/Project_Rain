@@ -21,7 +21,7 @@ import IncomingCallBanner from "./voice/IncomingCallBanner";
 export function MainLayout() {
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="flex h-[100dvh] overflow-hidden bg-ink-950 text-ink-100">
+      <div className="flex h-[100dvh] overflow-hidden bg-canvas text-mist">
         <AppInitializer />
         <WebSocketProvider>
           {/* Inside the provider because it disconnects the socket, and inside

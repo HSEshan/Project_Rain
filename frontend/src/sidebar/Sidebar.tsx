@@ -91,7 +91,7 @@ export function Sidebar() {
     <>
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 flex h-16 shrink-0 items-center justify-around border-t border-white/[0.06] bg-ink-900/95 px-2 backdrop-blur-xl lg:static lg:h-auto lg:w-[68px] lg:flex-col lg:justify-start lg:gap-2 lg:border-r lg:border-t-0 lg:py-4"
+      className="fixed inset-x-0 bottom-0 z-40 flex h-16 shrink-0 items-center justify-around border-t border-line bg-canvas px-2 lg:static lg:h-auto lg:w-[68px] lg:flex-col lg:justify-start lg:gap-2 lg:border-r lg:border-t-0 lg:py-4"
     >
       <div className="hidden lg:mb-2 lg:block">
         <Logo size={26} withText={false} />
@@ -158,8 +158,7 @@ export function Sidebar() {
       </span>
     </nav>
 
-      {/* Outside the nav: its backdrop-filter makes it the containing block
-          for fixed children, which would shrink the dialog into the bar. */}
+      {/* Outside the nav, so the bar's own layout and stacking cannot touch it. */}
       <Modal
         isOpen={confirmLogout}
         onClose={() => setConfirmLogout(false)}

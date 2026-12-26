@@ -74,10 +74,10 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
         title="Volume"
         aria-label="Volume"
         aria-expanded={open}
-        className={`flex ${size} items-center justify-center rounded-full transition-[color,background-color,border-color,box-shadow,filter,opacity] duration-200 ${
+        className={`flex ${size} items-center justify-center rounded-full transition-colors ${
           open
-            ? "bg-white/[0.16] text-white"
-            : "bg-white/[0.08] text-ink-100 hover:bg-white/[0.14]"
+            ? "bg-line-strong text-white"
+            : "bg-line text-mist hover:bg-line-strong"
         }`}
       >
         <FiSliders size={icon} />
@@ -85,16 +85,12 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
 
       {open && (
         <div
-          // `bg-ink-850/95` on top of `glass`, the same way `Modal` does it. The
-          // glass surface alone is 3% white and reads beautifully over a page
-          // and not at all over a participant tile, which is exactly what this
-          // opens on top of.
           // Anchored to the button's right edge, not centred on it. Centred
           // was the first attempt and half the panel fell off the right of the
           // viewport in the call bar, where this button sits a few pixels from
           // the edge of the screen. Opening leftwards fits in both bars and on
           // a phone.
-          className="glass absolute bottom-full right-0 z-30 mb-3 max-h-[50dvh] w-64 overflow-y-auto overscroll-contain rounded-2xl border-white/10 bg-ink-850/95 p-3.5 shadow-lift animate-scale-in"
+          className="absolute border bottom-full right-0 z-30 mb-3 max-h-[50dvh] w-64 overflow-y-auto overscroll-contain rounded-card border-line bg-raised p-3.5 shadow-lift animate-scale-in"
           role="dialog"
           aria-label="Volume"
         >
@@ -104,7 +100,7 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
             onChange={setOutputVolume}
           />
 
-          <div className="mt-3 space-y-3 border-t border-white/[0.07] pt-3">
+          <div className="mt-3 space-y-3 border-t border-line pt-3">
             {audible.map((userId) => (
               <VolumeSlider
                 key={userId}
@@ -136,8 +132,8 @@ function VolumeSlider({
   return (
     <label className="block">
       <span className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-        <span className="truncate text-ink-300">{label}</span>
-        <span className="shrink-0 tabular-nums text-ink-400">{percent}%</span>
+        <span className="truncate text-fog">{label}</span>
+        <span className="shrink-0 tabular-nums text-muted">{percent}%</span>
       </span>
       <input
         type="range"

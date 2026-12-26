@@ -7,7 +7,7 @@ export default function RequireAuth() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-ink-950">
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
         <Spinner className="h-7 w-7" />
       </div>
     );
