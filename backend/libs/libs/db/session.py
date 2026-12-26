@@ -8,8 +8,12 @@ from sqlalchemy.ext.asyncio import (
 # Both services ran an identical copy of this engine config. Keep one.
 DEFAULT_ENGINE_KWARGS = dict(
     echo=False,
-    pool_size=2,
-    max_overflow=15,
+    # Connections past `pool_size` are closed after one use, and opening one is a
+    # sign-in and a new Postgres process. With 2, a burst of requests cost
+    # rest_api nearly twice the CPU, and Postgres more than twice (2026-12-26).
+    # 6, 10 and 15 measured the same. Each kept open is about 5 MB in Postgres.
+    pool_size=6,
+    max_overflow=11,
     pool_timeout=30,
     pool_recycle=1800,
     pool_pre_ping=True,
