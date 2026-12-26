@@ -1,0 +1,36 @@
+# On AWS this is ElastiCache. No disk: everything in it can be rebuilt.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7
+          # A gateway too slow to read its events is dropped rather than buffered
+          # for. It notices, and its clients catch up (`libs/event/bus.py`).
+          args: ["redis-server", "--client-output-buffer-limit", "pubsub 16mb 4mb 30", "--save", ""]
+          ports: [{ name: redis, containerPort: 6379 }]
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          readinessProbe:
+            exec: { command: [redis-cli, ping] }
+            periodSeconds: 3
+            timeoutSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379, targetPort: redis }]

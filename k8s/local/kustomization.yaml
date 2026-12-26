@@ -1,0 +1,29 @@
+# Rain on a cluster on one PC. `python k8s/local/up.py` applies it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rain
+resources:
+  - namespace.yaml
+  - ../base
+  - postgres.yaml
+  - redis.yaml
+  - media.yaml
+images:
+  - { name: rain/rest-api, newTag: dev }
+  - { name: rain/ws-gateway, newTag: dev }
+  - { name: rain/frontend, newTag: dev }
+configMapGenerator:
+  - name: rain-config
+    envs: [config.properties]
+  - name: livekit-config
+    files: [livekit.yaml=voice-config.yaml]
+# Written by up.py with random values, gitignored
+secretGenerator:
+  - name: rain-secrets
+    envs: [secrets.env]
+patches:
+  # Port 30080 on the node, which kind.yaml publishes at http://localhost:8090
+  - target: { kind: Service, name: edge }
+    patch: |
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30080 }

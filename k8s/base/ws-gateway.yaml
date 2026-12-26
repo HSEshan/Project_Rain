@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ws-gateway
+spec:
+  # No `replicas`: autoscale.yaml decides, and a number here would undo it on
+  # every deploy
+  selector:
+    matchLabels: { app: ws-gateway }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: ws-gateway }
+    spec:
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      # Long enough for preStop plus the gateway's own 8 s to save what it accepted
+      terminationGracePeriodSeconds: 30
+      # Spread over the nodes, so losing one does not disconnect everybody
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: ws-gateway } }
+      containers:
+        - name: ws-gateway
+          image: rain/ws-gateway
+          ports:
+            - { name: http, containerPort: 8000 }
+            # Open sockets, for Prometheus. In no Service, so nothing outside reaches it
+            - { name: metrics, containerPort: 9100 }
+          env:
+            - { name: METRICS_PORT, value: "9100" }
+          envFrom:
+            - configMapRef: { name: rain-config }
+            - secretRef: { name: rain-secrets }
+          resources:
+            requests: { cpu: 250m, memory: 192Mi }
+            limits: { memory: 640Mi }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Patient: restarting a gateway that is only busy disconnects everyone
+          # on it, and they all reconnect to the others
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # New sockets go to the other gateways before this one closes its own
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ws-gateway
+spec:
+  selector: { app: ws-gateway }
+  ports: [{ port: 8000, targetPort: http }]

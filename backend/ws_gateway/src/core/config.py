@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # from the open-file limit, leaving room for everything else that needs a
     # descriptor; negative turns it off. `core/capacity.py`.
     MAX_OPEN_SOCKETS: int = 0
+    # Where to report the number of open sockets, for autoscaling; 0 is nowhere
+    # (`core/metrics.py`). Never a port the edge forwards to.
+    METRICS_PORT: int = 0
     # Off only in the dev compose file, for the e2e suite
     RATE_LIMIT_ENABLED: bool = True
 

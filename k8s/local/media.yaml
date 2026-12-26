@@ -1,0 +1,10 @@
+# Uploaded images. kind's disks belong to one node, so every pod that uses this
+# one (the API, the worker, the edge) runs on that node. The gateways do not, and
+# spread out. On AWS uploads go to S3 (STORAGE_BACKEND=s3) and nothing is tied.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }

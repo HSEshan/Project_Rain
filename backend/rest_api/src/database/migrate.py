@@ -4,8 +4,8 @@ The schema used to come from `Base.metadata.create_all` on rest_api startup,
 which could only ever add tables — it silently ignored column and constraint
 changes, and ws_gateway just assumed the result existed. Alembic owns it now.
 
-rest_api is the only service that migrates. `run_migrations` is called from the
-startup event, before the app serves traffic; ws_gateway waits on rest_api's
+Only rest_api's code migrates: on start, before it serves traffic, or as a job
+where several copies run (`src/prepare.py`). ws_gateway waits on rest_api's
 healthcheck in compose.
 """
 
@@ -58,3 +58,13 @@ async def run_migrations(engine: AsyncEngine) -> None:
     async with engine.begin() as connection:
         await connection.run_sync(_upgrade)
     logger.info("Database schema is at head")
+
+
+def _is_at_head(connection: Connection) -> bool:
+    head = ScriptDirectory.from_config(_alembic_config(connection)).get_current_head()
+    return MigrationContext.configure(connection).get_current_revision() == head
+
+
+async def at_head(engine: AsyncEngine) -> bool:
+    async with engine.connect() as connection:
+        return await connection.run_sync(_is_at_head)

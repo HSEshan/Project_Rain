@@ -1,39 +1,21 @@
 import asyncio
 
 import structlog
-from sqlalchemy import text
 from src.core.config import settings
 from src.database.core import engine
 from src.database.migrate import run_migrations
+from src.prepare import seed_demo_account, wait_for_database, wait_for_schema
 from src.realtime.publisher import realtime_publisher
 
 logger = structlog.get_logger()
 
 
 async def startup_event():
-    # Check database connection first
-    retries = 5
-    while retries > 0:
-        try:
-            async with engine.connect() as conn:
-                await conn.execute(text("SELECT 1"))
-            logger.info(
-                f"Database connection verified: {settings.POSTGRES_HOST}:{settings.POSTGRES_PORT}"
-            )
-            break
-        except Exception as e:
-            logger.error(
-                f"Database connection failed, retrying... {retries} retries left",
-                error=e,
-            )
-            retries -= 1
-            await asyncio.sleep(2)
-            if retries == 0:
-                raise e
-    if retries == 0:
-        raise Exception("Database connection failed")
-
-    await run_migrations(engine)
+    await wait_for_database(engine)
+    if settings.PREPARE_ON_START:
+        await run_migrations(engine)
+    else:
+        await wait_for_schema(engine)
 
     from src.media.storage import check_media_writable
 
@@ -44,17 +26,8 @@ async def startup_event():
     # the background rather than staying disconnected until the next restart.
     await realtime_publisher.start()
 
-    # After migrations, so the tables exist, and after Redis, so the reset can
-    # invalidate the gateway's cached membership. Failing to seed the demo must
-    # not stop the API from serving real accounts.
-    if settings.DEMO_ENABLED:
-        from src.database.core import AsyncSessionLocal
-        from src.demo.seed import seed_demo
-
-        try:
-            await seed_demo(AsyncSessionLocal)
-        except Exception:
-            logger.exception("Demo seeding failed, continuing without it")
+    if settings.PREPARE_ON_START and settings.DEMO_ENABLED:
+        await seed_demo_account()
 
     logger.info("Startup Successful")
 

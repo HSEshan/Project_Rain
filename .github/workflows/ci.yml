@@ -43,6 +43,14 @@ jobs:
       - name: check_config tests
         run: python -m unittest discover -s backend/tests/unit -v
 
+      - name: Kubernetes files
+        # Builds what `kubectl apply` would send, without a cluster: a missing
+        # file, a bad patch or broken YAML fails here.
+        run: |
+          python -c "import sys; sys.path.insert(0, 'k8s/local'); import up; up.write_secrets()"
+          kubectl kustomize k8s/local > /dev/null
+          kubectl kustomize k8s/metrics > /dev/null
+
       - name: Install backend packages
         run: |
           pip install "./backend/libs[db]"

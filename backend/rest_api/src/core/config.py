@@ -60,6 +60,11 @@ class SettingsFactory(BaseSettings):
     # src/channel/purge.py). Off by default: what it removes cannot come back.
     PURGE_DELETED: bool = False
 
+    # Migrate and reset the demo when the API starts. Right for one copy of it.
+    # With several, each new one would reset the demo under its visitor, so a
+    # cluster turns this off and runs `python -m src.prepare` as a job (k8s/).
+    PREPARE_ON_START: bool = True
+
     # Voice (LiveKit SFU). The key/secret pair must match the one the livekit
     # container is started with — rest_api mints the join tokens. Defaulted so
     # that an env file written before voice existed still boots; the voice

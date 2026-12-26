@@ -1,0 +1,44 @@
+# How many copies of the API and the gateway run. Every 15 seconds Kubernetes
+# works out  copies x (average now / target), within the limits below.
+#
+# The numbers come from k8s/metrics: CPU from metrics-server, open sockets from
+# the gateways themselves through Prometheus.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: rest-api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: rest-api }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        # Of the 250m each pod requests
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    # Ready for the next burst for two minutes after one ends
+    scaleDown: { stabilizationWindowSeconds: 120 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ws-gateway
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ws-gateway }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    # By sockets, not CPU: a socket stays where it was opened, so a new gateway
+    # takes nothing off a busy one. It has to be there before people arrive.
+    - type: Pods
+      pods:
+        metric: { name: rain_gateway_open_sockets }
+        # Low, to see it work on one PC. A place with real load sets its own.
+        target: { type: AverageValue, averageValue: "150" }
+  behavior:
+    # Everyone on a removed gateway has to reconnect, so one at a time, slowly
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]

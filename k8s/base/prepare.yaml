@@ -1,0 +1,37 @@
+# Runs once per release: migrates the database and seeds the demo account. The
+# API pods wait until it has (`backend/rest_api/src/prepare.py`).
+#
+# A Job cannot be changed after it is created, so a release deletes the old one
+# first. `k8s/local/up.py` does.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: prepare
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels: { app: prepare }
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001 }
+      containers:
+        - name: prepare
+          image: rain/rest-api
+          command: ["python", "-m", "src.prepare"]
+          envFrom:
+            - configMapRef: { name: rain-config }
+            - secretRef: { name: rain-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 200Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          # Resetting the demo deletes the images its visitors uploaded
+          volumeMounts:
+            - { name: media, mountPath: /data/media }
+      volumes:
+        - name: media
+          persistentVolumeClaim: { claimName: media }

@@ -1,0 +1,134 @@
+# Answers Kubernetes' question "what is rain_gateway_open_sockets for this pod?"
+# by asking Prometheus. The autoscaler cannot read Prometheus itself.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus-adapter
+  namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-adapter
+  namespace: monitoring
+data:
+  config.yaml: |
+    rules:
+      - seriesQuery: 'rain_gateway_open_sockets{namespace!="",pod!=""}'
+        resources:
+          overrides:
+            namespace: { resource: namespace }
+            pod: { resource: pod }
+        metricsQuery: sum(<<.Series>>{<<.LabelMatchers>>}) by (<<.GroupBy>>)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus-adapter
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: prometheus-adapter }
+  template:
+    metadata:
+      labels: { app: prometheus-adapter }
+    spec:
+      serviceAccountName: prometheus-adapter
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: adapter
+          image: registry.k8s.io/prometheus-adapter/prometheus-adapter:v0.12.0
+          args:
+            - --secure-port=6443
+            - --cert-dir=/tmp/cert
+            - --config=/etc/adapter/config.yaml
+            - --prometheus-url=http://prometheus.monitoring.svc:9090/
+            - --metrics-relist-interval=15s
+          ports: [{ name: https, containerPort: 6443 }]
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /readyz, port: https, scheme: HTTPS }
+          volumeMounts:
+            - { name: config, mountPath: /etc/adapter }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: prometheus-adapter }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-adapter
+  namespace: monitoring
+spec:
+  selector: { app: prometheus-adapter }
+  ports: [{ port: 443, targetPort: https }]
+---
+# Plugs the adapter into Kubernetes' own API under this address
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1beta1.custom.metrics.k8s.io
+spec:
+  group: custom.metrics.k8s.io
+  version: v1beta1
+  service: { name: prometheus-adapter, namespace: monitoring }
+  # It makes its own certificate on start, which nothing here can check
+  insecureSkipTLSVerify: true
+  groupPriorityMinimum: 100
+  versionPriority: 100
+---
+# Three permissions: the adapter checks who is asking,
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus-adapter-auth-delegator
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:auth-delegator" }
+subjects:
+  - { kind: ServiceAccount, name: prometheus-adapter, namespace: monitoring }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: prometheus-adapter-auth-reader
+  namespace: kube-system
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: extension-apiserver-authentication-reader }
+subjects:
+  - { kind: ServiceAccount, name: prometheus-adapter, namespace: monitoring }
+---
+# finds the pods a number belongs to,
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus-adapter-pods
+rules:
+  - { apiGroups: [""], resources: [namespaces, pods], verbs: [get, list, watch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus-adapter-pods
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: prometheus-adapter-pods }
+subjects:
+  - { kind: ServiceAccount, name: prometheus-adapter, namespace: monitoring }
+---
+# and the autoscaler may read the answer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: custom-metrics-reader
+rules:
+  - { apiGroups: [custom.metrics.k8s.io], resources: ["*"], verbs: [get, list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: autoscaler-reads-custom-metrics
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: custom-metrics-reader }
+subjects:
+  - { kind: ServiceAccount, name: horizontal-pod-autoscaler, namespace: kube-system }

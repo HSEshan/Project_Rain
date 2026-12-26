@@ -6,6 +6,8 @@ it needs no host virtualenv:
     docker compose up -d
     python backend/tests/e2e/smoke.py
 
+or, with RAIN_STACK=k8s, against the cluster in `k8s/local` (`stack.py`).
+
 It covers the Phase 1 acceptance path — register, friend, DM, guild create,
 guild channels, invite accept — plus the websocket round trip (message ->
 postgres -> second client), which is driven inside the ws_gateway container.
@@ -23,7 +25,9 @@ import urllib.parse
 import urllib.request
 import uuid
 
-BASE = "http://localhost:8080/api"
+import stack
+
+BASE = stack.API
 FAILURES: list[str] = []
 
 
@@ -105,10 +109,9 @@ def psql(statement: str) -> bool:
     """
     try:
         result = subprocess.run(
-            [
-                "docker", "compose", "exec", "-T", "postgres",
-                "psql", "-U", "superuser", "-d", "devdb", "-c", statement,
-            ],
+            stack.exec_in(
+                "postgres", "psql", "-U", "superuser", "-d", "devdb", "-c", statement
+            ),
             capture_output=True,
             text=True,
         )
@@ -161,19 +164,10 @@ def run_probe(script_name: str, ctx: dict, label: str, service: str = "ws_gatewa
     probe = pathlib.Path(__file__).with_name(script_name)
     try:
         result = subprocess.run(
-            [
-                "docker",
-                "compose",
-                "exec",
-                "-T",
-                service,
-                "python",
-                "-",
-                json.dumps(ctx),
-            ],
-            stdin=probe.open("rb"),
+            stack.exec_in(service, "python", "-", json.dumps(ctx)),
+            input=stack.script(probe.read_text(encoding="utf-8")),
+            encoding="utf-8",
             capture_output=True,
-            text=True,
         )
     except FileNotFoundError:
         print(f"  SKIP  {label} (docker CLI not found)")
@@ -423,7 +417,7 @@ check(
     "the access cookie alone reads",
     session_call("/channels/me", method="GET", **as_browser)[0] == 200,
 )
-for origin, expected in ((None, 403), ("https://evil.example", 403), ("http://localhost:8080", 404)):
+for origin, expected in ((None, 403), ("https://evil.example", 403), (stack.ORIGIN, 404)):
     status, answer, _ = session_call(nowhere, method="DELETE", origin=origin, **as_browser)
     check(f"the access cookie from {origin} is answered {expected}", status == expected, f"{status} {answer}")
 status, answer, _ = session_call(
@@ -1246,26 +1240,25 @@ print("== the worker crashes ==")
 # Nothing arrives live without it, and nothing may be lost: what was sent
 # meanwhile is delivered, in order, when it is back
 worker_probe = subprocess.Popen(
-    ["docker", "compose", "exec", "-T", "ws_gateway", "python", "-c",
-     pathlib.Path(__file__).with_name("worker_loss_probe.py").read_text(encoding="utf-8"),
-     json.dumps({"channel_id": dm_channel_id, "sender": alice, "receiver": bob})],
+    stack.exec_in(
+        "ws_gateway", "python", "-c",
+        stack.script(pathlib.Path(__file__).with_name("worker_loss_probe.py").read_text(encoding="utf-8")),
+        json.dumps({"channel_id": dm_channel_id, "sender": alice, "receiver": bob}),
+    ),
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
 )
 try:
-    for expected, command in (("connected", "kill"), ("sent", "start")):
+    for expected, act in (("connected", stack.crash_worker), ("sent", stack.start_worker)):
         check(f"the probe got as far as: {expected}", worker_probe.stdout.readline().strip() == expected)
-        subprocess.run(["docker", "compose", command, "worker"], capture_output=True, check=True)
+        act()
         worker_probe.stdin.write("go\n")
         worker_probe.stdin.flush()
     print(worker_probe.communicate(timeout=60)[0].rstrip())
     check("worker crash probe", worker_probe.returncode == 0)
-    running = subprocess.run(
-        ["docker", "compose", "ps", "--status", "running", "--services"], capture_output=True, text=True
-    ).stdout.split()
-    check("the worker came back up", "worker" in running, "see `docker compose logs worker`")
+    check("the worker came back up", stack.worker_running(), "see the worker's log")
 finally:
     worker_probe.kill()
-    subprocess.run(["docker", "compose", "start", "worker"], capture_output=True)
+    stack.start_worker()
 
 print("== guild roles ==")
 # Fresh users and a fresh guild: this section kicks, demotes and deletes.
@@ -2108,7 +2101,7 @@ print("== the demo survives a visitor with an owner's powers ==")
 def demo_login():
     """Past the reset cooldown, so each login really resets."""
     subprocess.run(
-        ["docker", "compose", "exec", "-T", "redis", "redis-cli", "DEL", "demo:reset:cooldown"],
+        stack.exec_in("redis", "redis-cli", "DEL", "demo:reset:cooldown"),
         capture_output=True,
     )
     status, body, _ = session_call("/demo/login")
@@ -2489,7 +2482,7 @@ def livekit_credentials():
     """
     try:
         result = subprocess.run(
-            ["docker", "compose", "exec", "-T", "rest_api", "printenv"],
+            stack.exec_in("rest_api", "printenv"),
             capture_output=True,
             text=True,
         )

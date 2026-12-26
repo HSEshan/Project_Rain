@@ -1,0 +1,57 @@
+# The voice server. One copy: a call lives in one server's memory. Joining works
+# here, but audio and video do not: they go straight from the browser over UDP
+# to a port no cluster here publishes. The load test does not make calls.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: livekit
+spec:
+  replicas: 1
+  # Never two at once, or one call could be split between them
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: livekit }
+  template:
+    metadata:
+      labels: { app: livekit }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: livekit
+          image: livekit/livekit-server:v1.10
+          args: ["--config", "/etc/livekit/livekit.yaml"]
+          ports: [{ name: http, containerPort: 7880 }]
+          env:
+            - name: LIVEKIT_API_KEY
+              valueFrom: { configMapKeyRef: { name: rain-config, key: LIVEKIT_API_KEY } }
+            - name: LIVEKIT_API_SECRET
+              valueFrom: { secretKeyRef: { name: rain-secrets, key: LIVEKIT_API_SECRET } }
+            # Kubernetes fills these in from the two above
+            - name: LIVEKIT_KEYS
+              value: "$(LIVEKIT_API_KEY): $(LIVEKIT_API_SECRET)"
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 384Mi }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/livekit }
+      volumes:
+        - name: config
+          configMap: { name: livekit-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: livekit
+spec:
+  selector: { app: livekit }
+  ports: [{ port: 7880, targetPort: http }]

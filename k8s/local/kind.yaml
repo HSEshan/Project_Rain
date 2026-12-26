@@ -1,0 +1,22 @@
+# A Kubernetes cluster on one PC: each "node" is a Docker container.
+#
+#   kind create cluster --config k8s/local/kind.yaml
+#   kind delete cluster --name rain        # removes everything in it
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: rain
+nodes:
+  # Runs Kubernetes itself, and is the way in from this PC: whatever a service
+  # publishes on node port 30080 answers at http://localhost:8090. Loopback
+  # only, so nothing else on the network can reach it. The Compose stack keeps 8080.
+  - role: control-plane
+    image: &node kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8090
+        listenAddress: "127.0.0.1"
+  # Two workers, so replicas land on different nodes and one can be taken away
+  - role: worker
+    image: *node
+  - role: worker
+    image: *node

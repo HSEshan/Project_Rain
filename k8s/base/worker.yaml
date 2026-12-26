@@ -1,0 +1,36 @@
+# Sends saved events and runs the housekeeping. Two copies: one holds the
+# advisory lock and sends, the other takes over within a second if it dies.
+# No Service and no HTTP probes, because nothing calls it. It exits on a fatal
+# error and Kubernetes starts it again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+    spec:
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001 }
+      containers:
+        - name: worker
+          image: rain/rest-api
+          command: ["python", "-m", "src.worker"]
+          envFrom:
+            - configMapRef: { name: rain-config }
+            - secretRef: { name: rain-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 160Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: media, mountPath: /data/media }
+      volumes:
+        - name: media
+          persistentVolumeClaim: { claimName: media }

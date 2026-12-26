@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rest-api
+spec:
+  # No `replicas`: autoscale.yaml decides, and a number here would undo it on
+  # every deploy
+  selector:
+    matchLabels: { app: rest-api }
+  # Start the new pod before stopping the old one
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: rest-api }
+    spec:
+      # Kubernetes would otherwise add variables like REDIS_PORT=tcp://... for
+      # every Service, and those are names our own settings use
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001 }
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: rest-api
+          image: rain/rest-api
+          ports: [{ name: http, containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: rain-config }
+            - secretRef: { name: rain-secrets }
+          # requests: what the scheduler sets aside, and what "80% CPU" is a
+          # percentage of when autoscaling. limits: memory only. A CPU limit
+          # would slow the pod down even while the machine has CPU to spare.
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 640Mi }
+          # startup: up to 90 s, because it waits for the migration.
+          # readiness: failing takes the pod out of the Service.
+          # liveness: failing restarts it, so it is the most patient.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 45
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Being removed from the Service and being told to stop happen at the
+          # same time. Waiting lets requests already on their way arrive.
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: media, mountPath: /data/media }
+      volumes:
+        - name: media
+          persistentVolumeClaim: { claimName: media }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rest-api
+spec:
+  selector: { app: rest-api }
+  ports: [{ port: 8000, targetPort: http }]

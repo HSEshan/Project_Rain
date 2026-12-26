@@ -1,12 +1,13 @@
 # Load test: concurrent chat users
 
-Eight files:
+Nine files:
 
 | File | Runs on | Does |
 |---|---|---|
 | `seed.py` | inside the rest_api container | creates `loadtest_*` accounts in rooms (guild + text channel) straight in the database, mints access tokens, and removes it all again |
 | `ws_load.py` | any machine with `websockets` | holds N sockets, each sending a timestamped message every `--interval` s; every delivery to every room member is a latency sample |
 | `connect_wave.py` | any machine with `websockets` | everyone connects within half a second, as after a gateway restart: how long until each has its `READY` |
+| `reconnect_load.py` | inside the cluster, by `k8s/local/gateway_loss.py` | users who reconnect like the web app does, while a gateway is taken away: who misses what |
 | `monitor.sh` | the server | host CPU busy, memory, load and per-container CPU/memory every few seconds |
 | `cpusnap.sh` | the server | cumulative CPU per container, host Nginx and docker-proxy; diff two snapshots |
 | `fanout_bench.py` | any Linux box | server CPU per delivered frame for four ways of fanning one event out |

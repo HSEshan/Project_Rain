@@ -1,0 +1,19 @@
+# Rain itself, the same wherever it runs. What differs (settings, secrets, image
+# names, where Postgres and Redis are) is added by the folder for that place:
+# k8s/local is a cluster on one PC.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - prepare.yaml
+  - rest-api.yaml
+  - worker.yaml
+  - ws-gateway.yaml
+  - voice.yaml
+  - frontend.yaml
+  - edge.yaml
+  - autoscale.yaml
+# Kustomize adds a hash of the contents to the name, so changing the Caddyfile
+# also replaces the pods that read it
+configMapGenerator:
+  - name: edge-config
+    files: [Caddyfile=edge.Caddyfile]

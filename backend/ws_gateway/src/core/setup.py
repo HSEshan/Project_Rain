@@ -17,6 +17,7 @@ from src.core.capacity import (
     resolve_socket_cap,
 )
 from src.core.config import settings
+from src.core.metrics import serve_metrics
 from src.database.config import engine
 from src.event.event_dispatcher import event_dispatcher
 from src.event.event_queue import event_queue
@@ -111,6 +112,7 @@ async def lifespan(app: FastAPI):
         settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB
     )
     tasks = []
+    metrics = None
     websocket_manager.delivery_available = False
     try:
         websocket_manager.set_redis_manager(redis_manager)
@@ -135,10 +137,16 @@ async def lifespan(app: FastAPI):
             logger.error(f"Failed to connect to database: {e}")
             raise e
 
+        if settings.METRICS_PORT:
+            metrics = await serve_metrics(
+                settings.METRICS_PORT, lambda: websocket_manager.open_sockets
+            )
         if not websocket_manager.delivery_available:
             raise RuntimeError("Delivery stopped during startup")
         yield
     finally:
+        if metrics:
+            metrics.close()
         websocket_manager.delivery_available = False
         # ASGI has stopped reading sockets. Keep Redis up through the drain.
         deadline = asyncio.get_running_loop().time() + 8
