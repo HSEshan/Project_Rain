@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FiCheck, FiUserPlus, FiX } from "react-icons/fi";
 import { requestAnswered, useIncomingRequests } from "./queries";
 import { useUserStore } from "../shared/userStore";
-import { useChannelStore } from "../shared/channelStore";
+import { readChannelsAgain } from "../shared/channelQueries";
 import { acceptFriendRequest, rejectFriendRequest } from "./apiClient";
 import { errorText } from "../shared/errors";
 import Avatar from "../shared/Avatar";
@@ -10,8 +10,7 @@ import EmptyState from "../shared/EmptyState";
 
 export default function FriendRequestList() {
   const { data: friendRequests = [] } = useIncomingRequests();
-  const { getUser: getUserFromStore, fetchUsers } = useUserStore();
-  const { fetchUserChannels, setParticipants } = useChannelStore();
+  const { getUser: getUserFromStore } = useUserStore();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -19,15 +18,9 @@ export default function FriendRequestList() {
     setBusy(id);
     setError("");
     try {
-      const res = await acceptFriendRequest(id);
-      const lists = requestAnswered(id);
-
-      // The new DM has to show up without a page reload
-      const { friend_id, dm_channel_id } = res.data;
-      await fetchUserChannels();
-      setParticipants(dm_channel_id, [friend_id]);
-      await fetchUsers([friend_id]);
-      await lists;
+      await acceptFriendRequest(id);
+      // The DM comes with the friendship
+      await Promise.all([requestAnswered(id), readChannelsAgain()]);
     } catch (err) {
       setError(errorText(err, "Could not accept that request."));
     } finally {

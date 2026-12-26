@@ -3,15 +3,13 @@ import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import GroupDMCreateModal from "./GroupDMCreateModal";
 import { useUiStore } from "../shared/uiStore";
+import { channelLists, seedChannels } from "../test/channels";
 import { Queries } from "../test/queries";
 
-const api = vi.hoisted(() => ({ createGroupDM: vi.fn(), addChannel: vi.fn() }));
+const api = vi.hoisted(() => ({ createGroupDM: vi.fn() }));
 const friends = vi.hoisted(() => ({ getFriends: vi.fn() }));
 vi.mock("../friends/apiClient", () => friends);
 vi.mock("../shared/channelApiClient", () => api);
-vi.mock("../shared/channelStore", () => ({
-  useChannelStore: () => ({ addChannel: api.addChannel, refreshChannel: vi.fn() }),
-}));
 
 function open() {
   useUiStore.getState().setGroupCreateOpen(true);
@@ -42,6 +40,7 @@ it("a dismissed creation adds the group without closing the next form", async ()
   friends.getFriends.mockResolvedValue([
     { id: "1", username: "Sam" }, { id: "2", username: "Alex" },
   ]);
+  seedChannels([]);
   open();
   fireEvent.click(await screen.findByText("Sam"));
   fireEvent.click(screen.getByText("Alex"));
@@ -49,6 +48,8 @@ it("a dismissed creation adds the group without closing the next form", async ()
   fireEvent.keyDown(document, { key: "Escape" });
   act(() => useUiStore.getState().setGroupCreateOpen(true));
   await act(async () => finish());
-  expect(api.addChannel).toHaveBeenCalledWith({ id: "group" });
+  expect(channelLists()).toEqual({
+    channels: [{ id: "group" }], participants: { group: ["1", "2"] },
+  });
   expect(useUiStore.getState().groupCreateOpen).toBe(true);
 });

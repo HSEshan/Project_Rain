@@ -17,7 +17,7 @@ const rtc = vi.hoisted(() => ({
     drop: () => void;
   }[],
 }));
-vi.mock("../shared/channelStore", () => ({ useChannelStore: { subscribe: vi.fn() } }));
+vi.mock("../shared/channelQueries", () => ({ onChannels: vi.fn() }));
 vi.mock("./apiClient", () => ({
   joinVoiceChannel: async () => ({ participants: rtc.participants, url_path: "", token: "" }),
   livekitUrl: () => "",

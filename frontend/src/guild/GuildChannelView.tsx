@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { FiHash, FiUsers } from "react-icons/fi";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannel, useChannels } from "../shared/channelQueries";
 import { useUiStore } from "../shared/uiStore";
 import { ChannelType } from "../shared/types";
 import { MessageView } from "../messages/MessageView";
@@ -34,9 +34,8 @@ export default function GuildChannelView() {
     guildId: string;
     channelId: string;
   }>();
-  const { getChannel } = useChannelStore();
-  const channelsStatus = useChannelStore((state) => state.channelsStatus);
-  const channel = channelId ? getChannel(channelId) : undefined;
+  const { data: channels } = useChannels();
+  const channel = useChannel(channelId);
   const isText = channel?.type === ChannelType.GUILD_TEXT;
 
   // Text channels only: reopening a guild should land in a conversation, not
@@ -53,7 +52,7 @@ export default function GuildChannelView() {
   if (!guildId || !channelId) return null;
 
   // Not "not found" while the channel list is still on its way
-  if (!channel && channelsStatus !== "ready") {
+  if (!channel && !channels) {
     return <div className="flex min-w-0 flex-1 flex-col" />;
   }
 

@@ -1,7 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { Link, useMatch } from "react-router-dom";
 import { FiPlus, FiUserPlus, FiUsers } from "react-icons/fi";
-import { useChannelStore } from "../shared/channelStore";
+import { isDirect, useChannels, useParticipants } from "../shared/channelQueries";
 import { useUserStore } from "../shared/userStore";
 import { useUiStore } from "../shared/uiStore";
 import { useIncomingRequests } from "../friends/queries";
@@ -14,18 +14,8 @@ import { Button } from "../shared/Button";
 import SidePanel from "../shared/SidePanel";
 
 export function MessageSidebar() {
-  const {
-    getDMChannels,
-    getParticipants,
-    fetchUserChannels,
-    fetchDMChannelParticipants,
-  } = useChannelStore();
-  // The list and the names in it come from two requests; a retry needs both.
-  const retry = async () => {
-    await fetchUserChannels();
-    await fetchDMChannelParticipants();
-  };
-  const channelsStatus = useChannelStore((state) => state.channelsStatus);
+  const { data, isPending, isLoadingError, refetch } = useChannels();
+  const participants = useParticipants();
   const { data: friendRequests = [] } = useIncomingRequests();
   const setAddFriendOpen = useUiStore((state) => state.setAddFriendOpen);
   const { getUser: getUserFromStore } = useUserStore();
@@ -34,7 +24,7 @@ export function MessageSidebar() {
   // dmId belongs to a child route, so it is read from the URL directly
   const dmId = useMatch("/dm/:dmId")?.params.dmId;
   const onFriends = !!useMatch("/dm");
-  const channels = getDMChannels();
+  const channels = (data ?? []).filter(isDirect);
   const reads = useReadStore(
     useShallow((state) =>
       Object.fromEntries(channels.map(({ id }) => [id, state.reads[id]]))
@@ -49,7 +39,7 @@ export function MessageSidebar() {
   );
 
   const participantNames = (channelId: string) =>
-    getParticipants(channelId)
+    (participants[channelId] ?? [])
       .map((participant) => getUserFromStore(participant)?.username)
       .filter(Boolean)
       .join(", ");
@@ -100,7 +90,7 @@ export function MessageSidebar() {
       </div>
 
       <div className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
-        {channels.length === 0 && channelsStatus === "loading" ? (
+        {isPending ? (
           <div role="status" aria-label="Loading conversations" className="space-y-1">
             {[60, 45, 70].map((w) => (
               <div
@@ -115,7 +105,7 @@ export function MessageSidebar() {
               </div>
             ))}
           </div>
-        ) : channels.length === 0 && channelsStatus === "error" ? (
+        ) : isLoadingError ? (
           <div role="alert" className="space-y-2 px-1 py-3">
             <p className="text-xs leading-relaxed text-ink-300">
               Couldn't load your conversations.
@@ -123,7 +113,7 @@ export function MessageSidebar() {
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => void retry()}
+              onClick={() => void refetch()}
             >
               Try again
             </Button>
@@ -173,7 +163,7 @@ export function MessageSidebar() {
                   // colour and photo match the chat beside it.
                   <Avatar
                     name={name}
-                    seed={getParticipants(channel.id)[0] ?? channel.id}
+                    seed={participants[channel.id]?.[0] ?? channel.id}
                     size="sm"
                   />
                 )}

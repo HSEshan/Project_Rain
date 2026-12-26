@@ -10,7 +10,7 @@ import {
 } from "react-icons/fi";
 import { useGuildDialogs } from "./guildDialogs";
 import { dropGuild, saveGuild, useGuild } from "./queries";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannels } from "../shared/channelQueries";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType, type Channel } from "../shared/types";
 import { useVoiceStore } from "../voice/voiceStore";
@@ -163,10 +163,10 @@ export default function GuildChannelsBar() {
     setInviteModalGuildId,
     setSettingsModalGuildId,
   } = useGuildDialogs();
-  const { getGuildChannels } = useChannelStore();
+  const { data: channels = [] } = useChannels();
 
   const guild = useGuild(guildId);
-  const guildChannels = getGuildChannels(guildId ?? "");
+  const guildChannels = channels.filter((channel) => channel.guild_id === guildId);
   const textChannels = guildChannels.filter(
     (channel) => channel.type === ChannelType.GUILD_TEXT
   );

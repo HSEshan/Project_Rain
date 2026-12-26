@@ -4,7 +4,7 @@ import { type Attachment, type Message } from "../shared/types";
 import { useWebSocket } from "../utils/WebsocketProvider";
 import { useMessageStore } from "../shared/messageStore";
 import { useReadStore } from "../shared/readStore";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannel } from "../shared/channelQueries";
 import { deleteMessage, patchMessage } from "../shared/messageApiClient";
 import { errorText } from "../shared/errors";
 import { useGuild, useGuildMembers } from "../guild/queries";
@@ -471,9 +471,7 @@ export function MessageView({
 
   // Moderation only exists in a guild. A DM has no guild, so `can` is false and
   // only your own messages get a delete button.
-  const guildId = useChannelStore(
-    (state) => state.channels[channelId]?.guild_id ?? undefined
-  );
+  const guildId = useChannel(channelId)?.guild_id ?? undefined;
   const guild = useGuild(guildId);
   const { data: guildMembers } = useGuildMembers(guildId);
   const canModerate = (authorId: string) => {

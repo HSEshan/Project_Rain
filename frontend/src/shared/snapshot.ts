@@ -36,21 +36,7 @@ const settle = (applied: boolean) => {
   resolvers.forEach((resolve) => resolve(applied));
 };
 
-let applied = 0;
-
-/**
- * Call before a fetch; the result says whether its answer is now out of date.
- * One asked for before a snapshot can arrive after it and would undo it. Nothing
- * is lost by dropping it: a change too late for the snapshot has an event
- * following, and that event fetches again.
- */
-export function watchForSnapshot(): () => boolean {
-  const before = applied;
-  return () => applied !== before;
-}
-
 export function applySnapshot(snapshot: Snapshot): void {
-  applied += 1;
   handlers.forEach((handler) => handler(snapshot));
   settle(true);
 }

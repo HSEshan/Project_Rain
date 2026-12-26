@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import type { AxiosResponse } from "axios";
 import { useGuildDialogs } from "./guildDialogs";
 import { saveGuild } from "./queries";
-import { useChannelStore } from "../shared/channelStore";
+import { readChannelsAgain } from "../shared/channelQueries";
 import Modal from "../shared/Modal";
 import { Button } from "../shared/Button";
 import { Input, Textarea } from "../shared/Input";
@@ -11,7 +11,6 @@ import { postCreateGuild } from "./apiClient";
 
 export default function GuildCreateModal() {
   const { modalOpen, setModalOpen } = useGuildDialogs();
-  const { fetchUserChannels } = useChannelStore();
   const guildNameRef = useRef<HTMLInputElement>(null);
   const guildDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -31,7 +30,7 @@ export default function GuildCreateModal() {
       .then(async (res: AxiosResponse) => {
         void saveGuild(res.data);
         // The guild ships with general-text / general-voice; pull them in
-        await fetchUserChannels();
+        await readChannelsAgain();
         if (guildNameRef.current === input) handleClose();
       })
       .catch((err: unknown) => {

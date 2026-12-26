@@ -6,8 +6,8 @@ import GroupDMPanel from "./GroupDMPanel";
 vi.mock("./groupDMStore", () => ({
   useGroupDMStore: () => ({ getMembers: () => [], fetchMembers: vi.fn() }),
 }));
-vi.mock("../shared/channelStore", () => ({
-  useChannelStore: () => ({ getChannel: () => ({ name: "Weekend" }) }),
+vi.mock("../shared/channelQueries", () => ({
+  useChannel: () => ({ name: "Weekend" }),
 }));
 vi.mock("../friends/queries", () => ({ useFriends: () => ({ data: [] }) }));
 

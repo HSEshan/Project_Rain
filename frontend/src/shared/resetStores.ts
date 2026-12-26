@@ -1,4 +1,3 @@
-import { useChannelStore } from "./channelStore";
 import { useMessageStore } from "./messageStore";
 import { useReadStore } from "./readStore";
 import { useUserStore } from "./userStore";
@@ -15,7 +14,6 @@ import { useTourStore } from "../tour/tourStore";
  * account that signs in on this tab never sees the previous one's data.
  */
 export function resetAllStores() {
-  useChannelStore.getState().reset();
   useMessageStore.getState().clearAllMessages();
   useReadStore.getState().reset();
   useUserStore.getState().clearUsers();

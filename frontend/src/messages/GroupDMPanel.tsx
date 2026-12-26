@@ -7,7 +7,7 @@ import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { useDrawer } from "../shared/useDrawer";
 import { errorText } from "../shared/errors";
-import { useChannelStore } from "../shared/channelStore";
+import { dropChannel, readChannelsAgain, saveChannel, useChannel } from "../shared/channelQueries";
 import {
   addGroupDMMember,
   leaveGroupDM,
@@ -34,8 +34,6 @@ export default function GroupDMPanel({
   onClose: () => void;
 }) {
   const { getMembers, fetchMembers, setMembers, forget } = useGroupDMStore();
-  const { getChannel, addChannel, removeChannel, refreshChannel } =
-    useChannelStore();
   const { data: friends = [] } = useFriends();
   const navigate = useNavigate();
 
@@ -46,7 +44,7 @@ export default function GroupDMPanel({
   const drawer = useDrawer<HTMLElement>(overlay, onClose);
 
   const members = getMembers(channelId);
-  const channel = getChannel(channelId);
+  const channel = useChannel(channelId);
 
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -85,15 +83,15 @@ export default function GroupDMPanel({
    */
   const submitRename = () =>
     run(async () => {
-      addChannel(await renameGroupDM(channelId, name.trim()));
+      void saveChannel(await renameGroupDM(channelId, name.trim()));
       setRenaming(false);
     });
 
   const add = (userId: string) =>
     run(async () => {
       setMembers(channelId, await addGroupDMMember(channelId, userId));
-      // The header counts participants, which live in the channel store.
-      await refreshChannel(channelId);
+      // The header counts participants, which come with the channels
+      await readChannelsAgain();
     });
 
   const leave = () => {
@@ -103,7 +101,7 @@ export default function GroupDMPanel({
       // Drop it locally straight away. The server also publishes the change,
       // but the user is standing in a channel they are no longer a member of.
       forget(channelId);
-      removeChannel(channelId);
+      void dropChannel(channelId);
       navigate("/dm");
     });
   };

@@ -5,8 +5,8 @@ import type { Channel, ChannelMember } from "./types";
 /**
  * Lets a failure through. Returning [] here reads as "you are in no channels", so
  * one 502 during a reconnect emptied the list, and `voiceStore`, which leaves a
- * room whose channel has gone, then ended the call. `fetchUserChannels` catches
- * this and keeps what it has.
+ * room whose channel has gone, then ended the call. A failed read keeps the
+ * list as it was.
  */
 export const getUserChannels = async (): Promise<Channel[]> => {
   const response = await apiClient.get("/channels/me");
@@ -18,29 +18,13 @@ export type ChannelParticipantResponse = Record<string, string[]>;
 export const getChannelParticipants = async (
   channelIds: string[]
 ): Promise<ChannelParticipantResponse> => {
-  try {
-    // One request per slice the server accepts (someone with many DMs).
-    const pages = await Promise.all(
-      chunked(channelIds).map((slice) =>
-        apiClient.post(`/channels/bulk/participants`, slice)
-      )
-    );
-    return Object.assign({}, ...pages.map((response) => response.data));
-  } catch (error) {
-    console.error(" Failed to fetch channel participants", error);
-    return {};
-  }
-};
-
-/** One channel's current metadata. Used after a group DM is renamed. */
-export const getChannel = async (channelId: string): Promise<Channel | null> => {
-  try {
-    const response = await apiClient.get(`/channels/${channelId}`);
-    return response.data;
-  } catch (error) {
-    console.error(" Failed to fetch channel", error);
-    return null;
-  }
+  // One request per slice the server accepts (someone with many DMs).
+  const pages = await Promise.all(
+    chunked(channelIds).map((slice) =>
+      apiClient.post(`/channels/bulk/participants`, slice)
+    )
+  );
+  return Object.assign({}, ...pages.map((response) => response.data));
 };
 
 /**

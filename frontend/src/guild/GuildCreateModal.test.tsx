@@ -11,9 +11,7 @@ vi.mock("./apiClient", () => ({
   postCreateGuild: vi.fn(),
   getUserGuilds: vi.fn(async () => []),
 }));
-vi.mock("../shared/channelStore", () => ({
-  useChannelStore: () => ({ fetchUserChannels: vi.fn() }),
-}));
+vi.mock("../shared/channelQueries", () => ({ readChannelsAgain: vi.fn() }));
 
 const Guilds = () => <p>{useGuilds().data?.map((guild) => guild.name).join()}</p>;
 

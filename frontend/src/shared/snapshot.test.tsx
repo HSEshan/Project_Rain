@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppInitializer from "../utils/AppInitializer";
 import { Queries } from "../test/queries";
 import { useVoiceStore } from "../voice/voiceStore";
-import { useChannelStore } from "./channelStore";
+import { channelLists, seedChannels } from "../test/channels";
 import { useReadStore } from "./readStore";
 import { resetAllStores } from "./resetStores";
 import { emitResync } from "./resync";
@@ -62,9 +62,10 @@ describe("a snapshot", () => {
   it("fills the stores its REST routes would", () => {
     applySnapshot(snapshot);
 
-    expect(useChannelStore.getState().channelsStatus).toBe("ready");
-    expect(Object.keys(useChannelStore.getState().channels)).toEqual(["dm"]);
-    expect(useChannelStore.getState().getParticipants("dm")).toEqual(["ada"]);
+    expect(channelLists()).toEqual({
+      channels: snapshot.channels,
+      participants: { dm: ["ada"] },
+    });
     expect(useReadStore.getState().reads.dm).toEqual({
       lastReadSeq: 3,
       newestSeq: 5,
@@ -75,12 +76,10 @@ describe("a snapshot", () => {
   });
 
   it("replaces what a reconnect finds stale", () => {
-    useChannelStore.setState({
-      channels: { gone: { id: "gone" } as Snapshot["channels"][number] },
-    });
+    seedChannels([{ id: "gone" } as Snapshot["channels"][number]]);
     useVoiceStore.setState({ rosters: { dm: ["ada", "left"] } });
     applySnapshot(snapshot);
-    expect(Object.keys(useChannelStore.getState().channels)).toEqual(["dm"]);
+    expect(channelLists()?.channels).toEqual(snapshot.channels);
     expect(useVoiceStore.getState().getRoster("dm")).toEqual(["ada"]);
   });
 
@@ -120,7 +119,7 @@ describe("the first load", () => {
     expect(conversationRequests()).toEqual([]);
     snapshotUnavailable();
     await tick();
-    expect(conversationRequests()).toEqual([
+    expect(conversationRequests().sort()).toEqual([
       "/channels/me",
       "/channels/me/read-states",
     ]);
@@ -167,24 +166,31 @@ describe("a REST answer older than the snapshot", () => {
     expect(useReadStore.getState().reads.dm.unread).toBe(2);
   });
 
-  it("does not remove a channel", async () => {
-    await answerAfterSnapshot(useChannelStore.getState().fetchUserChannels, []);
-    expect(Object.keys(useChannelStore.getState().channels)).toEqual(["dm"]);
-  });
-
-  it("does not change who is in a DM", async () => {
-    useChannelStore.setState({ channels: { dm: snapshot.channels[0] } });
-    await answerAfterSnapshot(
-      useChannelStore.getState().fetchDMChannelParticipants,
-      { dm: ["someone who left"] }
-    );
-    expect(useChannelStore.getState().getParticipants("dm")).toEqual(["ada"]);
+  it.each([
+    ["on the first load", () => {}],
+    ["later", () => void seedChannels([])],
+  ])("does not remove a channel, %s", async (_, before) => {
+    let answer: (response: { data: unknown }) => void = () => {};
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    before();
+    render(<AppInitializer />, { wrapper: Queries });
+    snapshotUnavailable();
+    await tick();
+    expect(conversationRequests()).toContain("/channels/me");
+    await tick();
+    applySnapshot(snapshot);
+    answer({ data: [] });
+    await tick(10);
+    expect(channelLists()?.channels).toEqual(snapshot.channels);
+    expect(channelLists()?.participants).toEqual({ dm: ["ada"] });
   });
 });
 
 describe("a reconnect", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    render(<AppInitializer />, { wrapper: Queries });
     applySnapshot(snapshot);
+    await tick();
   });
 
   it("fetches nothing the snapshot already brought", async () => {

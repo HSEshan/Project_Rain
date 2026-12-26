@@ -6,9 +6,8 @@ import { useWebSocket } from "../utils/WebsocketProvider";
 import { useGuildInvites } from "../guild/queries";
 import { useIncomingRequests } from "../friends/queries";
 import { resetAllStores } from "../shared/resetStores";
-import { useChannelStore } from "../shared/channelStore";
+import { isDirect, useChannels } from "../shared/channelQueries";
 import { useReadStore } from "../shared/readStore";
-import { DIRECT_CHANNEL_TYPES } from "../shared/types";
 import Avatar from "../shared/Avatar";
 import ProfileTrigger from "../profile/ProfileTrigger";
 import ConnectionDot from "../shared/ConnectionDot";
@@ -33,12 +32,9 @@ export function Sidebar() {
   // answered from the Messages page. It used to count requests alone, so it
   // read as an unread message that was not there.
   const reads = useReadStore((state) => state.reads);
-  const channels = useChannelStore((state) => state.channels);
-  const unreadDMs = Object.entries(reads).filter(
-    ([id, read]) =>
-      read.unread > 0 &&
-      !!channels[id] &&
-      DIRECT_CHANNEL_TYPES.includes(channels[id].type)
+  const { data: channels = [] } = useChannels();
+  const unreadDMs = channels.filter(
+    (channel) => isDirect(channel) && (reads[channel.id]?.unread ?? 0) > 0
   ).length;
   const user = getCurrentUser();
   // Log out sits one slot from your avatar in the phone's bottom bar, so it

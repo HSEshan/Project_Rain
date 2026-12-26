@@ -7,7 +7,7 @@ import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { errorText } from "../shared/errors";
 import { useFriends } from "../friends/queries";
-import { useChannelStore } from "../shared/channelStore";
+import { saveChannel } from "../shared/channelQueries";
 import { createGroupDM } from "../shared/channelApiClient";
 import { useUiStore } from "../shared/uiStore";
 
@@ -24,7 +24,6 @@ const MAX_MEMBERS = 10;
 export default function GroupDMCreateModal() {
   const { groupCreateOpen, setGroupCreateOpen } = useUiStore();
   const { data: friends = [], isPending, isLoadingError, refetch } = useFriends();
-  const { addChannel, refreshChannel } = useChannelStore();
   const navigate = useNavigate();
 
   const nameRef = useRef<HTMLInputElement>(null);
@@ -61,13 +60,8 @@ export default function GroupDMCreateModal() {
     setError("");
     try {
       const channel = await createGroupDM(selected, name);
-      // Add it locally rather than waiting for the round trip through the
-      // event pipeline, so the group opens at once. The participant list has
-      // to come with it, or the group opens claiming one member. The
-      // `channels_changed` that follows (for this tab and the creator's
-      // others) refetches the same thing and changes nothing here.
-      addChannel(channel);
-      await refreshChannel(channel.id);
+      // With its people, or the group opens claiming one member
+      void saveChannel(channel, selected);
       if (nameRef.current !== input) return;
       close();
       navigate(`/dm/${channel.id}`);

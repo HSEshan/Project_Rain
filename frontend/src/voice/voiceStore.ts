@@ -11,7 +11,7 @@ import { create } from "zustand";
 import { eventBus } from "../utils/EventBus";
 import { onResync } from "../shared/resync";
 import { onSnapshot } from "../shared/snapshot";
-import { useChannelStore } from "../shared/channelStore";
+import { onChannels } from "../shared/channelQueries";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import { getVoiceParticipants, joinVoiceChannel, livekitUrl } from "./apiClient";
 
@@ -918,9 +918,10 @@ eventBus.on(EventType.VOICE_STATE, (event: EventPayload) => {
 // A channel you are connected to can stop being yours: it was deleted, its guild
 // was, or you were removed. Nothing in the room says so, and the token stays
 // valid, so a client that did not leave would sit in a room nobody can see.
-useChannelStore.subscribe((state) => {
+onChannels((channels) => {
   const { activeChannelId, leave } = useVoiceStore.getState();
-  if (activeChannelId && !state.channels[activeChannelId]) void leave();
+  if (!activeChannelId) return;
+  if (!channels.some((channel) => channel.id === activeChannelId)) void leave();
 });
 
 // VOICE_STATE deltas missed during a disconnect leave the roster wrong in both

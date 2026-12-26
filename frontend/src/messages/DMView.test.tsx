@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { useChannelStore } from "../shared/channelStore";
+import { seedChannels } from "../test/channels";
+import { dropChannel } from "../shared/channelQueries";
+import { queryClient } from "../shared/queryClient";
+import { Queries } from "../test/queries";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType } from "../shared/types";
 import { useGroupDMStore } from "./groupDMStore";
@@ -16,7 +19,6 @@ vi.mock("./MessageView", () => ({
 }));
 
 beforeEach(() => {
-  useChannelStore.getState().reset();
   useGroupDMStore.getState().reset();
   useUserStore.getState().clearUsers();
 });
@@ -29,7 +31,8 @@ function openDM() {
         <Route path="/dm/:dmId" element={<DMView />} />
         <Route path="/dm" element={<div>Inbox</div>} />
       </Routes>
-    </MemoryRouter>
+    </MemoryRouter>,
+    { wrapper: Queries }
   );
   expect(screen.getByText("Viewing group")).toBeTruthy();
 }
@@ -37,24 +40,24 @@ function openDM() {
 const group = { id: "group", type: ChannelType.GROUP_DM, created_at: "today" };
 
 it("returns to /dm and forgets the roster when a displayed group disappears", async () => {
-  useChannelStore.setState({ channelsStatus: "ready", channels: { group } });
+  seedChannels([group]);
   useGroupDMStore.getState().setMembers("group", []);
   openDM();
-  act(() => useChannelStore.getState().removeChannel("group"));
+  act(() => void dropChannel("group"));
   expect(await screen.findByText("Inbox")).toBeTruthy();
   expect(useGroupDMStore.getState().members.group).toBeUndefined();
 });
 
 it("stays on a new DM that has never appeared in the list", () => {
-  useChannelStore.setState({ channelsStatus: "ready" });
+  seedChannels([]);
   openDM();
 });
 
-it("waits for a ready list before treating a shown channel as gone", async () => {
-  useChannelStore.getState().addChannel(group);
+it("waits for a list before treating a shown channel as gone", async () => {
+  seedChannels([group]);
   openDM();
-  act(() => useChannelStore.getState().removeChannel("group"));
+  await act(async () => void queryClient.resetQueries());
   expect(screen.getByText("Viewing group")).toBeTruthy();
-  act(() => useChannelStore.setState({ channelsStatus: "ready" }));
+  act(() => void seedChannels([]));
   expect(await screen.findByText("Inbox")).toBeTruthy();
 });

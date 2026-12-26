@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { useChannelStore } from "../shared/channelStore";
+import { useEffect, useState } from "react";
+import { useLoadChannels, useParticipants } from "../shared/channelQueries";
 import { useGuildInvites, useGuilds } from "../guild/queries";
 import { useUserStore } from "../shared/userStore";
 import {
@@ -16,8 +16,11 @@ export default function AppInitializer() {
   // First, so it runs before any list below or on the page is subscribed to
   useEffect(() => void distrustCache(), []);
 
-  const { participants, fetchUserChannels, fetchDMChannelParticipants } =
-    useChannelStore();
+  // The gateway's first frame carries the channels and read states. rest_api
+  // answers when it does not: the socket was refused, is slow, or had none.
+  const [snapshotDue, setSnapshotDue] = useState(true);
+  useLoadChannels(!snapshotDue);
+  const participants = useParticipants();
   const { fetchUsers, mergeUsers } = useUserStore();
   // Mounted for the whole session, so these stay loaded on every page
   const { data: friends } = useFriends();
@@ -41,25 +44,17 @@ export default function AppInitializer() {
   }, [selfId, fetchUsers]);
 
   useEffect(() => {
-    // The gateway's first frame carries these. rest_api answers when it does
-    // not: the socket was refused, is slow, or had no snapshot to send.
     let unmounted = false;
-    const loadConversations = async () => {
-      const applied = await waitForSnapshot();
-      // Signed out while waiting: these would fail, and mark the next
-      // account's list as broken
-      if (applied || unmounted) return;
-      await Promise.all([fetchUserChannels(), fetchReadStates()]);
-      await fetchDMChannelParticipants();
-    };
-
-    loadConversations().catch((error) =>
-      console.error("Failed to load conversations:", error)
-    );
+    void waitForSnapshot().then((applied) => {
+      // Signed out while waiting: asking now would fail
+      if (unmounted) return;
+      setSnapshotDue(false);
+      if (!applied) void fetchReadStates();
+    });
     return () => {
       unmounted = true;
     };
-  }, [fetchUserChannels, fetchDMChannelParticipants, fetchReadStates]);
+  }, [fetchReadStates]);
 
   // The friends endpoint already returns usernames; seed the user store with
   // them so friend rows never flash "Loading...".

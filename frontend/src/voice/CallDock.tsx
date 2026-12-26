@@ -10,7 +10,7 @@ import {
   FiVolumeX,
 } from "react-icons/fi";
 import Avatar from "../shared/Avatar";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannel, useParticipants } from "../shared/channelQueries";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType } from "../shared/types";
 import { useGuild } from "../guild/queries";
@@ -50,12 +50,8 @@ export default function CallDock() {
     leave,
     getRoster,
   } = useVoiceStore();
-  const channel = useChannelStore((state) =>
-    activeChannelId ? state.channels[activeChannelId] : undefined
-  );
-  const participants = useChannelStore((state) =>
-    activeChannelId ? state.participants[activeChannelId] : undefined
-  );
+  const channel = useChannel(activeChannelId);
+  const participants = useParticipants()[activeChannelId ?? ""];
   const guild = useGuild(channel?.guild_id);
   const { getUser, fetchUsers } = useUserStore();
   const { pathname } = useLocation();

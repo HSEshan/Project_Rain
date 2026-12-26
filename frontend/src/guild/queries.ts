@@ -20,7 +20,10 @@ export const guildKeys = {
   members: (guildId: string | undefined) => ["guilds", "members", guildId],
 };
 
-/** Until `data` is there, "not in this guild" means "not known yet". */
+/**
+ * Until `data` is there, "not in this guild" means "not known yet".
+ * Ask `data`, not `isSuccess`: a failed refresh clears that and keeps the list.
+ */
 export const useGuilds = () =>
   useQuery({ queryKey: guildKeys.list, queryFn: getUserGuilds });
 

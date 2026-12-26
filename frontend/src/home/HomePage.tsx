@@ -13,14 +13,13 @@ import { useIncomingRequests } from "../friends/queries";
 import { useUiStore } from "../shared/uiStore";
 import { useGuildDialogs } from "../guild/guildDialogs";
 import { useGuildInvites, useGuilds } from "../guild/queries";
-import { useChannelStore } from "../shared/channelStore";
+import { isDirect, useChannels, useParticipants } from "../shared/channelQueries";
 import { useUserStore } from "../shared/userStore";
 import { useReadStore } from "../shared/readStore";
 import { useVoiceStore } from "../voice/voiceStore";
 import { useAuth } from "../auth/AuthContext";
 import {
   ChannelType,
-  DIRECT_CHANNEL_TYPES,
   type Channel,
 } from "../shared/types";
 import Avatar from "../shared/Avatar";
@@ -67,12 +66,16 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 export default function HomePage() {
   const { data: friendRequests = [] } = useIncomingRequests();
   const openAddFriend = useUiStore((state) => state.setAddFriendOpen);
-  const { data: guilds = [], isSuccess: guildsLoaded } = useGuilds();
+  const { data: guildList } = useGuilds();
+  const guilds = guildList ?? [];
   const { data: invites = [] } = useGuildInvites();
   const { setModalOpen: openCreateGuild, setInviteInboxOpen } = useGuildDialogs();
-  const channels = useChannelStore((state) => state.channels);
-  const channelsStatus = useChannelStore((state) => state.channelsStatus);
-  const { getParticipants } = useChannelStore();
+  const {
+    data: channels,
+    isLoadingError: channelsFailed,
+  } = useChannels();
+  const all = channels ?? [];
+  const participants = useParticipants();
   const users = useUserStore((state) => state.users);
   const reads = useReadStore((state) => state.reads);
   const rosters = useVoiceStore((state) => state.rosters);
@@ -81,16 +84,15 @@ export default function HomePage() {
   const startTour = useTourStore((state) => state.start);
   const user = getCurrentUser();
 
-  const all = Object.values(channels);
   const guildName = (id: string | null | undefined) =>
     guilds.find((g) => g.id === id)?.name ?? "Guild";
   const pathOf = (channel: Channel) =>
-    DIRECT_CHANNEL_TYPES.includes(channel.type)
+    isDirect(channel)
       ? `/dm/${channel.id}`
       : `/guild/${channel.guild_id}/channel/${channel.id}`;
   const dmName = (channel: Channel) => {
     if (channel.type === ChannelType.GROUP_DM && channel.name) return channel.name;
-    const names = getParticipants(channel.id)
+    const names = (participants[channel.id] ?? [])
       .map((id) => users[id]?.username)
       .filter(Boolean);
     return names.join(", ") || "Conversation";
@@ -101,7 +103,7 @@ export default function HomePage() {
   const liveCalls = all.filter(
     (channel) =>
       (channel.type === ChannelType.GUILD_VOICE ||
-        DIRECT_CHANNEL_TYPES.includes(channel.type)) &&
+        isDirect(channel)) &&
       (rosters[channel.id] ?? []).length > 0
   );
 
@@ -122,10 +124,10 @@ export default function HomePage() {
   const waiting = friendRequests.length + invites.length;
   const unreadTotal = Object.values(reads).filter((r) => r.unread > 0).length;
   const firstRun =
-    channelsStatus === "ready" &&
-    guildsLoaded &&
+    !!channels &&
+    !!guildList &&
     guilds.length === 0 &&
-    !all.some((c) => DIRECT_CHANNEL_TYPES.includes(c.type));
+    !all.some((c) => isDirect(c));
 
   const status = [
     unreadTotal &&
@@ -149,9 +151,9 @@ export default function HomePage() {
               </h1>
               <p className="mt-0.5 text-sm text-ink-300">
                 {status ||
-                  (channelsStatus === "error"
+                  (channelsFailed
                     ? "Couldn't load your conversations."
-                    : channelsStatus === "loading"
+                    : !channels
                     ? "Loading…"
                     : firstRun
                     ? "Nothing here yet."
@@ -186,24 +188,24 @@ export default function HomePage() {
               <ul className="space-y-1.5">
                 {liveCalls.map((channel) => {
                   const people = rosters[channel.id] ?? [];
-                  const isDirect = DIRECT_CHANNEL_TYPES.includes(channel.type);
+                  const direct = isDirect(channel);
                   return (
                     <li key={channel.id}>
                       <Link
                         to={pathOf(channel)}
                         className="flex items-center gap-3 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] px-3.5 py-3 transition-colors hover:bg-emerald-400/[0.1]"
                       >
-                        {isDirect ? (
+                        {direct ? (
                           <FiPhone className="shrink-0 text-emerald-300" size={16} />
                         ) : (
                           <FiVolume2 className="shrink-0 text-emerald-300" size={16} />
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-white">
-                            {isDirect ? dmName(channel) : channel.name}
+                            {direct ? dmName(channel) : channel.name}
                           </span>
                           <span className="block truncate text-xs text-ink-300">
-                            {isDirect ? "Call" : guildName(channel.guild_id)} ·{" "}
+                            {direct ? "Call" : guildName(channel.guild_id)} ·{" "}
                             {people
                               .map((id) => users[id]?.username ?? "someone")
                               .join(", ")}
@@ -275,9 +277,9 @@ export default function HomePage() {
               <ul className="space-y-0.5">
                 {recent.map((channel) => {
                   const read = reads[channel.id]!;
-                  const isDirect = DIRECT_CHANNEL_TYPES.includes(channel.type);
+                  const direct = isDirect(channel);
                   const isGroup = channel.type === ChannelType.GROUP_DM;
-                  const other = getParticipants(channel.id)[0];
+                  const other = (participants[channel.id] ?? [])[0];
                   return (
                     <li key={channel.id}>
                       <Link
@@ -286,7 +288,7 @@ export default function HomePage() {
                           read.unread ? "text-white" : "text-ink-200"
                         }`}
                       >
-                        {isDirect && !isGroup ? (
+                        {direct && !isGroup ? (
                           <Avatar name={dmName(channel)} seed={other ?? channel.id} size="sm" />
                         ) : (
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-ink-200">
@@ -299,9 +301,9 @@ export default function HomePage() {
                               read.unread ? "font-semibold" : ""
                             }`}
                           >
-                            {isDirect ? dmName(channel) : channel.name}
+                            {direct ? dmName(channel) : channel.name}
                           </span>
-                          {!isDirect && (
+                          {!direct && (
                             <span className="block truncate text-xs text-ink-400">
                               {guildName(channel.guild_id)}
                             </span>

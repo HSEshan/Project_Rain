@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useMessageStore } from "../shared/messageStore";
 import { useUserStore } from "../shared/userStore";
 import { MessageView } from "./MessageView";
-import { useChannelStore } from "../shared/channelStore";
+import { seedChannels } from "../test/channels";
 import type { Channel } from "../shared/types";
 import { Queries } from "../test/queries";
 import { GuildMemberRole } from "../guild/types";
@@ -254,7 +254,7 @@ it.each([
   ["an admin, on another admin's", adminView, false, false],
   ["a member", memberView, false, false],
 ])("offers to delete someone else's message: %s", (_, view, below_me, offered) => {
-  useChannelStore.setState({ channels: { b: { id: "b", guild_id: "g" } as Channel } });
+  seedChannels([{ id: "b", guild_id: "g" } as Channel]);
   seedGuilds([guildFixture(view)]);
   seedMembers("g", [{ guild_id: "g", user_id: "b", status: "active", role: GuildMemberRole.MEMBER, below_me }]);
   render(<MessageView channelId="b" title="B" />, { wrapper: Queries });

@@ -8,7 +8,7 @@ import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 /**
  * Rosters for group DMs, keyed by channel.
  *
- * Separate from `channelStore.participants` on purpose: that map holds ids and
+ * Separate from `useParticipants` (`channelQueries.ts`) on purpose: that map holds ids and
  * deliberately leaves the current user out, because it exists to title a DM
  * ("alice, bob"). A group's member panel has to show everyone, with usernames
  * and who owns the room, so it reads the real roster endpoint.

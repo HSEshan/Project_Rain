@@ -7,7 +7,7 @@ import Modal from "../shared/Modal";
 import { Button } from "../shared/Button";
 import { Input, Textarea } from "../shared/Input";
 import { errorText } from "../shared/errors";
-import { useChannelStore } from "../shared/channelStore";
+import { dropChannel, useChannels } from "../shared/channelQueries";
 import { ChannelType, type Channel } from "../shared/types";
 import { deleteGuildIcon } from "../media/apiClient";
 import {
@@ -128,7 +128,6 @@ function RemoveIcon({ guild }: { guild: Guild }) {
 }
 
 function ChannelRow({ channel, guildId }: { channel: Channel; guildId: string }) {
-  const removeChannel = useChannelStore((state) => state.removeChannel);
   const navigate = useNavigate();
   const viewing =
     useMatch("/guild/:guildId/channel/:channelId")?.params.channelId ===
@@ -144,7 +143,7 @@ function ChannelRow({ channel, guildId }: { channel: Channel; guildId: string })
     try {
       await deleteGuildChannel(channel.id);
       if (viewing) navigate(`/guild/${guildId}`);
-      removeChannel(channel.id);
+      void dropChannel(channel.id);
     } catch (err) {
       setError(errorText(err, "Could not delete that channel."));
       setBusy(false);
@@ -362,12 +361,12 @@ function DeleteGuild({ guild, onDone }: { guild: Guild; onDone: () => void }) {
 export default function GuildSettingsModal() {
   const { settingsModalGuildId, setSettingsModalGuildId } = useGuildDialogs();
   const guild = useGuild(settingsModalGuildId);
-  const channels = useChannelStore((state) => state.channels);
+  const { data: channels = [] } = useChannels();
   const close = () => setSettingsModalGuildId(null);
 
   if (!guild) return null;
 
-  const guildChannels = Object.values(channels).filter(
+  const guildChannels = channels.filter(
     (channel) => channel.guild_id === guild.id
   );
 

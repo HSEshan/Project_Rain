@@ -1,5 +1,5 @@
 import { Navigate, useParams } from "react-router-dom";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannels } from "../shared/channelQueries";
 import { ChannelType } from "../shared/types";
 import { useIsDesktop } from "../shared/useMediaQuery";
 import EmptyState from "../shared/EmptyState";
@@ -14,10 +14,9 @@ import { lastChannelOf } from "./lastChannel";
 export default function GuildIndex() {
   const { guildId } = useParams<{ guildId: string }>();
   const isDesktop = useIsDesktop();
-  const channelsStatus = useChannelStore((state) => state.channelsStatus);
-  const channels = useChannelStore((state) => state.channels);
+  const { data: channels } = useChannels();
 
-  const textChannels = Object.values(channels).filter(
+  const textChannels = (channels ?? []).filter(
     (c) => c.guild_id === guildId && c.type === ChannelType.GUILD_TEXT
   );
   const remembered = guildId ? lastChannelOf(guildId) : undefined;
@@ -30,7 +29,7 @@ export default function GuildIndex() {
 
   return (
     <div className="hidden min-w-0 flex-1 flex-col lg:flex">
-      {channelsStatus === "ready" && (
+      {channels && (
         <EmptyState
           title="No text channels"
           hint="Pick a voice channel on the left, or ask an admin to add a text channel."

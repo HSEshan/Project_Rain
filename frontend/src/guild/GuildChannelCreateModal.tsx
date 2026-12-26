@@ -6,7 +6,7 @@ import { Button } from "../shared/Button";
 import { Input } from "../shared/Input";
 import { errorText } from "../shared/errors";
 import { useGuildDialogs } from "./guildDialogs";
-import { useChannelStore } from "../shared/channelStore";
+import { saveChannel } from "../shared/channelQueries";
 import { ChannelType } from "../shared/types";
 import { postCreateGuildChannel } from "./apiClient";
 
@@ -27,7 +27,6 @@ const OPTIONS = [
 
 export default function GuildChannelCreateModal() {
   const { channelModalGuildId, setChannelModalGuildId } = useGuildDialogs();
-  const { addChannel } = useChannelStore();
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
   const [type, setType] = useState<ChannelType>(ChannelType.GUILD_TEXT);
@@ -53,7 +52,7 @@ export default function GuildChannelCreateModal() {
         name,
         type,
       });
-      addChannel(res.data);
+      void saveChannel(res.data);
       if (nameRef.current !== input) return;
       const guildId = channelModalGuildId;
       handleClose();

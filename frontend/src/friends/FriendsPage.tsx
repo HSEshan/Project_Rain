@@ -1,7 +1,7 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { FiMessageCircle, FiUserPlus, FiUsers } from "react-icons/fi";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./queries";
-import { useChannelStore } from "../shared/channelStore";
+import { useFindDM } from "../shared/channelQueries";
 import { useUserStore } from "../shared/userStore";
 import { useUiStore } from "../shared/uiStore";
 import FriendRequestList from "./FriendRequestList";
@@ -22,8 +22,8 @@ export default function FriendsPage() {
   const outgoing = useOutgoingRequests();
   const { data: friends = [] } = friendList;
   const { data: outgoingRequests = [] } = outgoing;
+  const findDM = useFindDM();
   const setAddFriendOpen = useUiStore((state) => state.setAddFriendOpen);
-  const { getDMChannelWithUser } = useChannelStore();
   const { getUser: getUserFromStore } = useUserStore();
   const navigate = useNavigate();
   // The tab lives in the URL, so Home can link straight to Incoming and Back
@@ -36,7 +36,7 @@ export default function FriendsPage() {
     setParams(next === "all" ? {} : { tab: next }, { replace: false });
 
   const openDM = (userId: string) => {
-    const channel = getDMChannelWithUser(userId);
+    const channel = findDM(userId);
     if (channel) navigate(`/dm/${channel.id}`);
   };
 
@@ -128,7 +128,7 @@ export default function FriendsPage() {
             ) : (
               <ul className="space-y-1.5">
                 {friends.map((friend) => {
-                  const channel = getDMChannelWithUser(friend.id);
+                  const channel = findDM(friend.id);
                   return (
                     <li
                       key={friend.id}

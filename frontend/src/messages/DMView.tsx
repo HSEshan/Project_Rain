@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { FiAtSign, FiUsers } from "react-icons/fi";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannel, useChannels, useParticipants } from "../shared/channelQueries";
 import { useUserStore } from "../shared/userStore";
 import { ChannelType } from "../shared/types";
 import CallBar, { CallButton } from "../voice/CallBar";
@@ -18,14 +18,13 @@ import { useGroupDMStore } from "./groupDMStore";
  */
 export function DMView() {
   const { dmId } = useParams<{ dmId: string }>();
-  const { getParticipants, getChannel } = useChannelStore();
   const { getUser: getUserFromStore, fetchUsers } = useUserStore();
   const [membersOpen, setMembersOpen] = useState(false);
 
-  const participants = dmId ? getParticipants(dmId) : [];
-  const channel = dmId ? getChannel(dmId) : undefined;
+  const participants = useParticipants()[dmId ?? ""] ?? [];
+  const channel = useChannel(dmId);
   const isGroup = channel?.type === ChannelType.GROUP_DM;
-  const channelsStatus = useChannelStore((state) => state.channelsStatus);
+  const { data: channels, isPending } = useChannels();
 
   // A group's participants may include people no view has loaded yet.
   useEffect(() => {
@@ -42,12 +41,12 @@ export function DMView() {
   // Left in another tab (or the last member out deleted it): the channel was
   // here and the refetch that `channels_changed` triggers no longer has it.
   // Only a channel this view has shown counts as gone. One it has not seen
-  // yet may simply be newer than the store, such as a DM opened from a
+  // yet may simply be newer than the list, such as a DM opened from a
   // profile card a moment after a friend request was accepted elsewhere.
   const shown = useRef<string | null>(null);
   if (channel) shown.current = dmId ?? null;
   const gone =
-    !!dmId && !channel && channelsStatus === "ready" && shown.current === dmId;
+    !!dmId && !channel && !!channels && shown.current === dmId;
   const forgetRoster = useGroupDMStore((state) => state.forget);
   useEffect(() => {
     if (gone && dmId) forgetRoster(dmId);
@@ -67,7 +66,7 @@ export function DMView() {
   // channel fetch it would never resolve.
   const title =
     (isGroup ? channel?.name || names : names) ||
-    (channelsStatus === "loading" ? "Loading…" : "Conversation");
+    (isPending ? "Loading…" : "Conversation");
 
   return (
     <>

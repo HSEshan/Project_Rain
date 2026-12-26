@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { FiArrowRight, FiPlus, FiUsers } from "react-icons/fi";
 import { useGuildDialogs } from "./guildDialogs";
 import { useGuildInvites, useGuilds } from "./queries";
-import { useChannelStore } from "../shared/channelStore";
+import { useChannels } from "../shared/channelQueries";
 import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import EmptyState from "../shared/EmptyState";
@@ -14,7 +14,7 @@ export default function GuildsHome() {
   const { data: guilds = [], isPending, isLoadingError, refetch } = useGuilds();
   const { data: invites = [], isError: invitesFailed } = useGuildInvites();
   const setModalOpen = useGuildDialogs((state) => state.setModalOpen);
-  const { getGuildChannels } = useChannelStore();
+  const { data: allChannels = [] } = useChannels();
   const navigate = useNavigate();
 
   return (
@@ -83,7 +83,7 @@ export default function GuildsHome() {
               </h2>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {guilds.map((guild) => {
-                  const channels = getGuildChannels(guild.id);
+                  const channels = allChannels.filter((c) => c.guild_id === guild.id);
                   return (
                     <button
                       key={guild.id}

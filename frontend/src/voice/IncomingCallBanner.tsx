@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiPhone, FiX } from "react-icons/fi";
 import Avatar from "../shared/Avatar";
-import { useChannelStore } from "../shared/channelStore";
+import { isDirect, useChannel, useChannels } from "../shared/channelQueries";
 import { ChannelType } from "../shared/types";
 import { useUserStore } from "../shared/userStore";
 import { useIncomingCallStore, type IncomingCall } from "./incomingCall";
@@ -17,14 +17,13 @@ import { useVoiceStore } from "./voiceStore";
  */
 export default function IncomingCallBanner() {
   const calls = useIncomingCallStore((state) => state.calls);
-  const channels = useChannelStore((state) => state.channels);
+  const { data: channels } = useChannels();
 
   // Only DMs and group DMs ring. An unloaded channel waits rather than guessing.
   const ringing = Object.values(calls)
-    .filter((call) => {
-      const type = channels[call.channelId]?.type;
-      return type === ChannelType.DM || type === ChannelType.GROUP_DM;
-    })
+    .filter((call) =>
+      channels?.some((channel) => channel.id === call.channelId && isDirect(channel))
+    )
     .sort((a, b) => a.startedAt - b.startedAt);
 
   useRingingTitle(ringing.length > 0);
@@ -49,7 +48,7 @@ function Ring({ call }: { call: IncomingCall }) {
   const dismiss = useIncomingCallStore((state) => state.dismiss);
   const join = useVoiceStore((state) => state.join);
   const inOtherCall = useVoiceStore((state) => state.activeChannelId !== null);
-  const channel = useChannelStore((state) => state.channels[call.channelId]);
+  const channel = useChannel(call.channelId);
   const { getUser, fetchUsers } = useUserStore();
 
   useEffect(() => {
