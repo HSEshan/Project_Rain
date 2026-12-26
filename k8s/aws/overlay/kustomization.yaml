@@ -1,0 +1,49 @@
+# What the rented cluster changes. `up.py` writes `../generated`, which adds the
+# addresses, passwords and image names of the day on top of this.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rain
+resources:
+  - ../../base
+  - namespace.yaml
+configMapGenerator:
+  - name: rain-config
+    envs: [config.properties]
+patches:
+  # Nobody uploads during the test, so there is no disk to share, and the API
+  # can run on every machine
+  - target: { kind: Deployment, name: (rest-api|worker|edge) }
+    patch: &no_disk |
+      - op: replace
+        path: /spec/template/spec/volumes
+        value: [{ name: media, emptyDir: {} }]
+  - target: { kind: Job, name: prepare }
+    patch: *no_disk
+  # That also dropped the edge's other volume, its Caddyfile
+  - target: { kind: Deployment, name: edge }
+    patch: |
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: { name: config, configMap: { name: edge-config } }
+      # Every frame passes here twice. One pod could also run out of ports: it
+      # has about 28,000 towards the gateways
+      - { op: replace, path: /spec/replicas, value: 4 }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 3Gi }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 1000m }
+  # No calls in this test
+  - target: { kind: Deployment, name: livekit }
+    patch: |
+      - { op: replace, path: /spec/replicas, value: 0 }
+  # An estimate until the 5,000 run is measured: a gateway is one process, so one
+  # core each, and about 1,500 people on it
+  - target: { kind: Deployment, name: ws-gateway }
+    patch: |
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 900m }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 1Gi }
+  - target: { kind: HorizontalPodAutoscaler, name: ws-gateway }
+    patch: |
+      - { op: replace, path: /spec/maxReplicas, value: 40 }
+      - { op: replace, path: /spec/metrics/0/pods/target/averageValue, value: "1500" }
+  - target: { kind: HorizontalPodAutoscaler, name: rest-api }
+    patch: |
+      - { op: replace, path: /spec/maxReplicas, value: 12 }

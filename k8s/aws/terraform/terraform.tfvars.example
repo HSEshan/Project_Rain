@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+alert_email = "you@example.com"
+my_ip       = "203.0.113.7/32"
+stop_at     = "2027-01-10T22:00:00" # UTC. Set it before every session
+
+# The 50,000 run. An estimate until the 5,000 and 15,000 runs are measured.
+# app_nodes  = 7
+# load_nodes = 5
+# db_class   = "db.m7g.2xlarge"

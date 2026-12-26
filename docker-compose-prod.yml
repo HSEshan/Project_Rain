@@ -200,7 +200,9 @@ services:
   # entrypoint — host Nginx terminates TLS and proxies here, so this binds to
   # loopback and speaks plain HTTP. Use Caddyfile.example.
   edge:
-    mem_limit: 128m
+    # About 0.12 MB for each open websocket (measured with 1,000 and 2,000).
+    # At 128m it was killed near 900, which disconnects everyone at once.
+    mem_limit: 384m
     logging: *logging
     image: caddy:2.11.9
     restart: unless-stopped

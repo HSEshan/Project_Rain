@@ -7,6 +7,7 @@ and shrink with load, first on a cluster on one PC (kind), later on a rented one
 |---|---|
 | `base/` | Rain: one file per service, plus `prepare.yaml` (migrates once per release) and `autoscale.yaml` |
 | `local/` | What only the PC has: the kind cluster, Postgres, Redis, settings, and the scripts |
+| `aws/` | The rented cluster for the load test: Terraform, `up.py`, `down.py`. Not used yet |
 | `metrics/` | What autoscaling reads: metrics-server, Prometheus and its adapter |
 
 ## Run it
@@ -16,6 +17,7 @@ Needs Docker, [kind](https://kind.sigs.k8s.io) and kubectl.
 ```sh
 python k8s/local/up.py                              # about 3 minutes the first time; then http://localhost:8090
 RAIN_STACK=k8s python backend/tests/e2e/smoke.py    # the end-to-end test, against the cluster
+python k8s/load_test.py --users 1000                # how fast, and is anything lost
 python k8s/local/gateway_loss.py                    # remove a gateway while 400 people chat; --crash kills it
 kind delete cluster --name rain                     # remove everything, data included
 ```
@@ -53,6 +55,19 @@ after a release that changed the database, which older code refuses to start on)
 - **Calls connect but carry no sound or picture** on the local cluster: that needs a UDP port it does not publish.
 
 ## Measured on one PC (2026-12-26)
+
+`python k8s/load_test.py`: rooms of 20, through the edge, up to 6 gateways. No message was lost or repeated.
+
+| People | Messages a second | Deliveries a second | Median | 95% within |
+|---|---|---|---|---|
+| 1,000 | 200 | 4,000 | 19 ms | 31 ms |
+| 2,000 | 500 | 10,000 | 26 ms | 48 ms |
+| 2,000, rooms of 4 | 1,700 | 6,700 | 34 ms | 77 ms |
+
+It found the first limit too: Caddy needs about 0.12 MB of memory for each open socket, and its 256 MB ran out before
+2,000 people. The server had given it half of that.
+
+### Losing a gateway
 
 Rooms of 20, everyone sending, one gateway taken away in the middle.
 

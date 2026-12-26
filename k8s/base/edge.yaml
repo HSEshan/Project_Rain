@@ -23,7 +23,8 @@ spec:
           ports: [{ name: http, containerPort: 8080 }]
           resources:
             requests: { cpu: 100m, memory: 64Mi }
-            limits: { memory: 256Mi }
+            # About 0.12 MB for each open websocket
+            limits: { memory: 512Mi }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 5
