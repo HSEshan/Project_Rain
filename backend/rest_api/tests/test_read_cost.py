@@ -1,7 +1,7 @@
 """Measure requests in fresh sessions, excluding fixture SQL."""
 
 import pytest
-from libs.db import Channel, ChannelType, Friendship, User
+from libs.db import ChannelType, Friendship, User
 from sqlalchemy import event, or_, select
 from src.channel.schemas import GroupDMCreate
 from src.channel.service import ChannelService
@@ -83,8 +83,6 @@ def test_directory_reads(path):
                     )
                 elif path == "bulk":
                     expected = await w.scalars(select(User).where(User.id.in_(ids)))
-                elif path == "channels":
-                    expected = await w.scalars(select(Channel).where(Channel.id.in_(channels)))
 
                 samples.append(capture(w))
                 if path == "friends":
@@ -98,7 +96,7 @@ def test_directory_reads(path):
                     assert [row.id for row in result.users] == [row.id for row in expected]
                 elif path == "channels":
                     rows = await w.call(ChannelService, "get_user_channels", me)
-                    assert [row.id for row in rows] == [row.id for row in expected]
+                    assert [str(row.id) for row in rows] == channels
                 elif path == "channel":
                     row = await w.call(ChannelService, "get_channel_by_id", me, channels[0])
                     assert row.id == channels[0]

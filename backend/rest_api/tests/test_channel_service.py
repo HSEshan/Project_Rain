@@ -5,6 +5,8 @@ friends". Guild channels go through the guild policy. Reads of a channel are for
 its members, and a bulk read leaves out what is not yours rather than refusing.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -17,7 +19,7 @@ from libs.db import (
     Message,
     generate_id,
 )
-from sqlalchemy import select
+from sqlalchemy import select, update
 from src.channel.schemas import (
     GroupDMCreate,
     GroupDMMemberAdd,
@@ -62,6 +64,25 @@ def test_a_channel_is_visible_to_its_members_only(side_effects):
                 await w.call(ChannelService, "get_channel_members", c, dm)
             channel = await w.call(ChannelService, "get_channel_by_id", b, dm)
             assert str(channel.id) == dm
+
+    run(scenario())
+
+
+def test_channels_are_listed_oldest_first(side_effects):
+    async def scenario():
+        async with world() as w:
+            a, *others = [await w.user(n) for n in "abcdefg"]
+            made = [await w.channel(ChannelType.DM, a, other) for other in others]
+            async with w.session() as db:
+                for age, channel_id in enumerate(made):
+                    await db.execute(
+                        update(Channel)
+                        .where(Channel.id == channel_id)
+                        .values(created_at=datetime.now(timezone.utc) - timedelta(days=age))
+                    )
+                await db.commit()
+            listed = await w.call(ChannelService, "get_user_channels", a)
+            assert [str(channel.id) for channel in listed] == made[::-1]
 
     run(scenario())
 
