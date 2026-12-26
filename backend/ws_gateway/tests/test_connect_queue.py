@@ -108,10 +108,11 @@ class ConnectQueue(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_stuck_connect_does_not_hold_up_the_line_for_ever(self):
         n = router.MAX_CONNECTING
-        with mock.patch.object(router, "MAX_TURN_SECONDS", 0.05):
+        # Longer than a slow machine takes to open them all (90 ms seen)
+        with mock.patch.object(router, "MAX_TURN_SECONDS", 0.5):
             await self.connect(n + 1)
             self.assertFalse(self.browsers[-1].accepted)
-            async with asyncio.timeout(1):
+            async with asyncio.timeout(5):
                 while not self.browsers[-1].accepted:
                     await asyncio.sleep(0.01)
 
