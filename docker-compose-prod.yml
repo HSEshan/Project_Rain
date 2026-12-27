@@ -11,6 +11,16 @@ x-logging: &logging
     max-size: 10m
     max-file: "3"
 
+# Every check starts a process in its container, and that adds up: at one every
+# 10 s they were a fifth of the CPU in use with 250 people online. Quick while a
+# service starts, since others wait for it, then slow: nothing restarts an
+# unhealthy container, `.github/workflows/uptime.yml` is what tells someone.
+x-health: &health
+  interval: 60s
+  timeout: 5s
+  retries: 3
+  start_period: 120s
+  start_interval: 3s
 
 # A memory limit restarts the one container that runs away. Without it the kernel
 # picks what to kill, from this app or the other one on this machine. They add up
@@ -28,9 +38,7 @@ services:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *health
 
   postgres:
     mem_limit: 512m
@@ -51,9 +59,7 @@ services:
       # depends on postgres would ever start.
       test:
         ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *health
 
   rest_api:
     mem_limit: 640m
@@ -89,9 +95,7 @@ services:
           "-c",
           "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
         ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *health
 
   # Sends the events other services save (`src/realtime/relay.py`) and runs the
   # housekeeping. rest_api's image and settings, since the jobs are its code.
@@ -159,9 +163,7 @@ services:
           "-c",
           "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
         ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *health
 
   # Voice SFU. Signalling is proxied by Caddy at /livekit; media is WebRTC over
   # UDP straight to 7882, which must be open on the host firewall AND on the
@@ -184,9 +186,7 @@ services:
       - "7882:7882/udp"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:7880/"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *health
 
   frontend:
     mem_limit: 64m

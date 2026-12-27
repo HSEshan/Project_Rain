@@ -22,6 +22,7 @@ class EventQueue:
         self.batch_size = 0
         self._in_flight = 0
         self._stopping = asyncio.Event()
+        self._wake = asyncio.Event()
         self._batch_task: asyncio.Task | None = None
         self.event_dispatcher: EventDispatcher | None = None
 
@@ -30,6 +31,8 @@ class EventQueue:
 
     async def start_batch_processor(self):
         self._stopping.clear()
+        # A new one, since an event belongs to the loop that first waited on it
+        self._wake = asyncio.Event()
         self._batch_task = asyncio.create_task(self._run_batch_loop())
         logger.info("Event batch processor started")
 
@@ -38,6 +41,7 @@ class EventQueue:
         if task is None:
             return
         self._stopping.set()
+        self._wake.set()
         # Only the existing worker may take a batch, even during shutdown.
         _, pending = await asyncio.wait([task], timeout=DRAIN_SECONDS)
         if pending:
@@ -84,12 +88,19 @@ class EventQueue:
             raise RuntimeError("Event processor stopping")
         self.batch[event.event_type].append(event)
         self.batch_size += 1
+        self._wake.set()
 
     async def _run_batch_loop(self):
         while not self._stopping.is_set() or self.batch:
+            if not self.batch:
+                # Asleep until something arrives, or a stop. Looking every
+                # interval instead cost 2% of the server's CPU with nobody there.
+                self._wake.clear()
+                await self._wake.wait()
+
             if not self._stopping.is_set() and self.batch_size < settings.BATCH_SIZE:
-                # A plain sleep: this runs every interval even when idle, and a
-                # stop only waits one interval longer for it.
+                # Lets what arrives together go together. A plain sleep: a stop
+                # only waits one interval longer for it.
                 await asyncio.sleep(settings.BATCH_INTERVAL_MS / 1000)
 
             # Process batches

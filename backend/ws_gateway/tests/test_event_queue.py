@@ -144,6 +144,39 @@ class NothingIsLost(QueueTest):
         self.assertEqual(dispatcher.dispatched, ["1"])
 
 
+class Idle(QueueTest):
+    async def test_an_empty_queue_sleeps_until_something_arrives(self):
+        dispatcher = RecordingDispatcher()
+        real_sleep, naps = asyncio.sleep, 0
+
+        async def counted(seconds):
+            nonlocal naps
+            naps += 1
+            await real_sleep(seconds)
+
+        with mock.patch.object(event_queue_module.asyncio, "sleep", counted):
+            await self.start(dispatcher)
+            await real_sleep(0.1)
+            self.assertEqual(naps, 0, "an idle gateway must not poll its queue")
+
+            # And again after a batch, not only the first time
+            for n in range(2):
+                await self.queue.enqueue_event(message(n))
+                async with asyncio.timeout(1):
+                    while len(dispatcher.dispatched) <= n:
+                        await real_sleep(0.001)
+                naps = 0
+                await real_sleep(0.1)
+                self.assertEqual(naps, 0)
+
+    async def test_an_idle_queue_stops_at_once(self):
+        await self.start(RecordingDispatcher())
+        await asyncio.sleep(0.02)
+        with mock.patch.object(event_queue_module, "logger") as log:
+            await asyncio.wait_for(self.queue.stop_batch_processor(), 1)
+            log.error.assert_not_called()
+
+
 class Backpressure(QueueTest):
     async def asyncSetUp(self):
         await super().asyncSetUp()
