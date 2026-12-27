@@ -61,7 +61,11 @@ async def mark_channel_read(
     )
 
 
-@router.post("/bulk/participants", status_code=status.HTTP_200_OK)
+@router.post(
+    "/bulk/participants",
+    response_model=dict[UUID, list[UUID]],
+    status_code=status.HTTP_200_OK,
+)
 async def get_channel_participants(
     channel_ids: Annotated[list[Id], Body(max_length=MAX_BULK_IDS)],
     user: user_dependency,

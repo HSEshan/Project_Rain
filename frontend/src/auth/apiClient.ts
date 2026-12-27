@@ -1,3 +1,4 @@
+import type { components } from "../generated/api";
 import { type AxiosResponse } from "axios";
 import apiClient from "../utils/apiClientBase";
 import type { SessionAnswer } from "./sessionStore";
@@ -24,7 +25,9 @@ export const postLogin = async (
   await signedOut();
   return apiClient.post(
     "/auth/login",
-    new URLSearchParams({ username, password }),
+    new URLSearchParams(
+      { username, password } satisfies components["schemas"]["Body_login_user_auth_login_post"]
+    ),
     { headers: { "Content-Type": "application/x-www-form-urlencoded" } }
   );
 };
@@ -33,8 +36,11 @@ export const postSignup = async (
   username: string,
   email: string,
   password: string
-): Promise<AxiosResponse> =>
-  apiClient.post("/auth/register", { username, email, password });
+): Promise<AxiosResponse<components["schemas"]["src__auth__schemas__UserResponse"]>> =>
+  apiClient.post(
+    "/auth/register",
+    { username, email, password } satisfies components["schemas"]["UserCreate"]
+  );
 
 /**
  * End the session on the server as well as in this browser.

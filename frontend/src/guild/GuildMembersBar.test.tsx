@@ -1,3 +1,4 @@
+import { GuildMemberStatus } from "../generated/api";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useUserStore } from "../shared/userStore";
@@ -18,7 +19,7 @@ vi.mock("./apiClient", () => ({
   getGuildMembers: async () => [self, peer],
 }));
 
-const self = { guild_id: "g", user_id: "me", role: GuildMemberRole.ADMIN, status: "active", below_me: false };
+const self = { guild_id: "g", user_id: "me", role: GuildMemberRole.ADMIN, status: GuildMemberStatus.ACTIVE, below_me: false };
 const peer = { ...self, user_id: "1", role: GuildMemberRole.MEMBER, below_me: true };
 const fetchUsers = vi.fn();
 /** The cache tells components a timer later. */

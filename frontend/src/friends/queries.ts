@@ -1,3 +1,4 @@
+import type { components } from "../generated/api";
 import { useQuery } from "@tanstack/react-query";
 import {
   getFriends,
@@ -11,12 +12,7 @@ import { useUserStore } from "../shared/userStore";
 import { eventBus } from "../utils/EventBus";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 
-export interface FriendRequest {
-  id: string;
-  from_user_id: string;
-  to_user_id: string;
-  created_at: string;
-}
+export type FriendRequest = components["schemas"]["FriendRequestResponse"];
 
 const ALL = ["friends"];
 const LIST = [...ALL, "list"];

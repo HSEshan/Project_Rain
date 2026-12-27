@@ -1,18 +1,10 @@
+import type { components } from "../generated/api";
 import apiClient from "../utils/apiClientBase";
 
-export type VoiceJoinResponse = {
-  room: string;
-  token: string;
-  /** Path on this origin that Caddy proxies to LiveKit, e.g. "/livekit" */
-  url_path: string;
-  identity: string;
-  participants: string[];
-};
+/** url_path is a path on this origin that Caddy proxies to LiveKit, such as "/livekit". */
+export type VoiceJoinResponse = components["schemas"]["VoiceJoinResponse"];
 
-export type VoiceParticipants = {
-  channel_id: string;
-  participants: string[];
-};
+export type VoiceParticipants = components["schemas"]["VoiceParticipants"];
 
 /**
  * Deliberately throws rather than returning an empty result. Joining a voice
@@ -26,14 +18,14 @@ export type VoiceParticipants = {
 export const joinVoiceChannel = async (
   channelId: string
 ): Promise<VoiceJoinResponse> => {
-  const response = await apiClient.post(`/channels/${channelId}/voice/join`);
+  const response = await apiClient.post<VoiceJoinResponse>(`/channels/${channelId}/voice/join`);
   return response.data;
 };
 
 export const getVoiceParticipants = async (
   channelId: string
 ): Promise<string[]> => {
-  const response = await apiClient.get(
+  const response = await apiClient.get<VoiceParticipants>(
     `/channels/${channelId}/voice/participants`
   );
   return response.data.participants;

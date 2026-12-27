@@ -1,4 +1,4 @@
-import type { ReadState } from "./channelApiClient";
+import type { ChannelParticipantResponse, ReadState } from "./channelApiClient";
 import type { Channel } from "./types";
 import type { User } from "./userStore";
 import type { FriendRequest } from "../friends/queries";
@@ -22,7 +22,7 @@ export interface Snapshot {
   channels: Channel[];
   read_states: ReadState[];
   /** The other people in each DM and group DM. */
-  participants: Record<string, string[]>;
+  participants: ChannelParticipantResponse;
   /** Who is in each call, for every channel that can hold one. */
   voice_rosters: Record<string, string[]>;
   /** Missing from a gateway older than this tab. */

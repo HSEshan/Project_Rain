@@ -1,14 +1,12 @@
+import type { components } from "../generated/api";
 import { signedOut } from "../auth/apiClient";
 import type { SessionAnswer } from "../auth/sessionStore";
 import apiClient from "../utils/apiClientBase";
 
-export type DemoStatus = {
-  enabled: boolean;
-  /** False when the API did not answer at all, as opposed to answering "no demo". */
-  reachable: boolean;
-  username?: string | null;
-  notice?: string | null;
-};
+type Status = components["schemas"]["DemoStatus"];
+export type DemoStatus =
+  | (Status & { reachable: true })
+  | { enabled: false; reachable: false };
 
 /**
  * Whether this deployment offers a demo account, and whether the API answered.
@@ -19,7 +17,7 @@ export type DemoStatus = {
  */
 export const getDemoStatus = async (): Promise<DemoStatus> => {
   try {
-    const res = await apiClient.get<Omit<DemoStatus, "reachable">>("/demo/status");
+    const res = await apiClient.get<Status>("/demo/status");
     return { ...res.data, reachable: true };
   } catch {
     return { enabled: false, reachable: false };
@@ -32,6 +30,6 @@ export const getDemoStatus = async (): Promise<DemoStatus> => {
  */
 export const postDemoLogin = async (): Promise<SessionAnswer> => {
   await signedOut();
-  const res = await apiClient.post<SessionAnswer>("/demo/login");
+  const res = await apiClient.post<components["schemas"]["DemoSession"]>("/demo/login");
   return res.data;
 };

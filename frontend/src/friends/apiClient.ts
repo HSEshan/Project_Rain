@@ -1,3 +1,4 @@
+import type { components } from "../generated/api";
 import { type AxiosResponse } from "axios";
 import apiClient from "../utils/apiClientBase";
 import type { FriendRequest } from "./queries";
@@ -12,17 +13,17 @@ import type { User } from "../shared/userStore";
  */
 
 export const getUserFriendRequests = async (): Promise<FriendRequest[]> => {
-  const response = await apiClient.get("/friendship/friends/request/me");
+  const response = await apiClient.get<FriendRequest[]>("/friendship/friends/request/me");
   return response.data;
 };
 
 export const getOutgoingFriendRequests = async (): Promise<FriendRequest[]> => {
-  const response = await apiClient.get("/friendship/friends/request/outgoing");
+  const response = await apiClient.get<FriendRequest[]>("/friendship/friends/request/outgoing");
   return response.data;
 };
 
 export const getFriends = async (): Promise<User[]> => {
-  const response = await apiClient.get("/friendship/friends/me");
+  const response = await apiClient.get<User[]>("/friendship/friends/me");
   return response.data;
 };
 
@@ -35,10 +36,7 @@ export const createFriendRequest = async (
     )}`
   );
 
-export type FriendRequestAccepted = {
-  friend_id: string;
-  dm_channel_id: string;
-};
+export type FriendRequestAccepted = components["schemas"]["FriendRequestAccept"];
 
 export const acceptFriendRequest = async (
   friend_request_id: string
@@ -47,5 +45,5 @@ export const acceptFriendRequest = async (
 
 export const rejectFriendRequest = async (
   friend_request_id: string
-): Promise<AxiosResponse> =>
+): Promise<AxiosResponse<boolean>> =>
   apiClient.post(`/friendship/friends/request/${friend_request_id}/reject`);

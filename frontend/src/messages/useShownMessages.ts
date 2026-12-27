@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
-import type { Message } from "../shared/types";
+import type { StoredMessage } from "../shared/messageStore";
 
 /** As many as the server sends in one page. */
 const PAGE = 50;
 
 /** The oldest number to show so that `count` are shown; 0 for all there are. */
-const startAt = (messages: Message[], count: number) =>
+const startAt = (messages: StoredMessage[], count: number) =>
   count >= messages.length ? 0 : messages[messages.length - count].seq;
 
 /**
@@ -16,7 +16,7 @@ const startAt = (messages: Message[], count: number) =>
  * what made reopening a long conversation slow. The start is a message number,
  * not a count, so a message arriving does not push the oldest one off the top.
  */
-export function useShownMessages(channelId: string, messages: Message[]) {
+export function useShownMessages(channelId: string, messages: StoredMessage[]) {
   const [start, setStart] = useState(() => ({
     channelId,
     seq: startAt(messages, PAGE),

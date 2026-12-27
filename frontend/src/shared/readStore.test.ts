@@ -38,6 +38,9 @@ function msg(n: number, sender = OTHER): Message {
     created_at: at(n),
     seq: n,
     change_seq: n,
+    attachments: [],
+    edited_at: null,
+    deleted_at: null,
   };
 }
 

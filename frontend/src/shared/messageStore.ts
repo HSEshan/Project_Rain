@@ -13,6 +13,10 @@ import {
   type EventPayload,
 } from "../utils/eventType";
 
+// Live messages have no edit or deletion timestamp until history is loaded.
+type Timestamps = "edited_at" | "deleted_at";
+export type StoredMessage = Omit<Message, Timestamps> & Partial<Pick<Message, Timestamps>>;
+
 /**
  * Whether a channel's history has been read. `ready` means the server answered
  * at least once; after that a failed refetch keeps what is on screen rather
@@ -47,7 +51,7 @@ export type OlderStatus = "idle" | "loading" | "error";
  * answer instead of a request per channel.
  */
 interface MessageStore {
-  messages: Record<string, Message>; // messageId -> Message object
+  messages: Record<string, StoredMessage>; // messageId -> Message object
   byChannel: Record<string, string[]>; // channelId -> [messageIds], by seq
   status: Record<string, HistoryStatus>; // channelId -> history status
   /**
@@ -62,10 +66,10 @@ interface MessageStore {
    * because that page will include them. */
   cursor: Record<string, number>;
 
-  getChannelMessages: (channelId: string) => Message[];
+  getChannelMessages: (channelId: string) => StoredMessage[];
   /** Apply what the server says this message now is. Ignored if older than
    * the copy held. A tombstone removes it. */
-  applyMessage: (msg: Message) => void;
+  applyMessage: (msg: StoredMessage) => void;
   /** Apply part of a change to a held message, such as an edit's new text.
    * Ignored if the message is not held or the change is older. */
   updateMessage: (messageId: string, changes: Edit) => void;
@@ -86,7 +90,7 @@ interface MessageStore {
   receiveChange: (channelId: string, changeSeq: number, apply: () => void) => void;
 }
 
-const bySeq = (ids: string[], messages: Record<string, Message>) =>
+const bySeq = (ids: string[], messages: Record<string, StoredMessage>) =>
   [...ids].sort((a, b) => messages[a].seq - messages[b].seq);
 
 /**

@@ -1,3 +1,4 @@
+import { GuildMemberStatus } from "../generated/api";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { emitResync } from "../shared/resync";
@@ -30,7 +31,7 @@ vi.mock("./apiClient", () => api);
 
 const guild = guildFixture({ name: "Games", owner_id: "1" });
 const member: GuildMember = {
-  guild_id: "g", user_id: "1", status: "active", role: GuildMemberRole.MEMBER, below_me: false,
+  guild_id: "g", user_id: "1", status: GuildMemberStatus.ACTIVE, role: GuildMemberRole.MEMBER, below_me: false,
 };
 const peer = { ...member, user_id: "2" };
 const invite = {

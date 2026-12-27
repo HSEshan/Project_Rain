@@ -1,3 +1,4 @@
+import type { components } from "../generated/api";
 import { Cookies } from "react-cookie";
 
 /**
@@ -36,11 +37,7 @@ export type SessionUser = {
 };
 
 /** What the server answers to a sign-in or a renewal. */
-export type SessionAnswer = {
-  user_id: string;
-  username: string;
-  expires_at: number;
-};
+export type SessionAnswer = components["schemas"]["Token"];
 
 /** Remember this session until its access token expires, and return its user. */
 export function storeSession(answer: SessionAnswer): SessionUser {

@@ -37,7 +37,10 @@ function openDM() {
   expect(screen.getByText("Viewing group")).toBeTruthy();
 }
 
-const group = { id: "group", type: ChannelType.GROUP_DM, created_at: "today" };
+const group = {
+  id: "group", type: ChannelType.GROUP_DM, created_at: "today",
+  name: null, description: null, owner_id: null, guild_id: null,
+};
 
 it("returns to /dm and forgets the roster when a displayed group disappears", async () => {
   seedChannels([group]);

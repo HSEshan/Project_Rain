@@ -21,6 +21,7 @@ afterEach(() => {
 function renderSidebar() {
   const channels = Array.from({ length: 30 }, (_, i) => ({
     id: String(i), name: "Group " + i, type: ChannelType.GROUP_DM,
+    description: null, owner_id: null, guild_id: null,
     created_at: "2026-01-01T00:00:00Z",
   }));
   seedChannels(channels, Object.fromEntries(channels.map(({ id }) => [id, ["ada"]])));

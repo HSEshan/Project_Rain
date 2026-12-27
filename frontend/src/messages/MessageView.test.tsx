@@ -1,3 +1,4 @@
+import { GuildMemberStatus } from "../generated/api";
 import { Profiler } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -36,6 +37,7 @@ beforeEach(() => {
     getChannelMessages: (id) => [{
       id, sender_id: id, channel_id: id, content: "hello",
       created_at: "2026-01-01T00:00:00Z", seq: 1, change_seq: 1,
+      attachments: [], edited_at: null, deleted_at: null,
     }],
   });
 });
@@ -148,6 +150,7 @@ it("keeps the picker open during IME Escape and closes it before cancelling an e
 const message = (id: string, seq: number, sender_id = "other") => ({
   id, sender_id, channel_id: "a", content: id,
   created_at: "2026-01-01T00:00:00Z", seq, change_seq: seq,
+  attachments: [], edited_at: null, deleted_at: null,
 });
 
 it("leaves someone reading further up where they are when a message arrives", () => {
@@ -258,7 +261,7 @@ it.each([
 ])("offers to delete someone else's message: %s", (_, view, below_me, offered) => {
   seedChannels([{ id: "b", guild_id: "g" } as Channel]);
   seedGuilds([guildFixture(view)]);
-  seedMembers("g", [{ guild_id: "g", user_id: "b", status: "active", role: GuildMemberRole.MEMBER, below_me }]);
+  seedMembers("g", [{ guild_id: "g", user_id: "b", status: GuildMemberStatus.ACTIVE, role: GuildMemberRole.MEMBER, below_me }]);
   render(<MessageView channelId="b" title="B" />, { wrapper: Queries });
   expect(screen.queryByLabelText("Delete message") !== null).toBe(offered);
 });

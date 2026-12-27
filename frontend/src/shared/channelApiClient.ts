@@ -1,3 +1,4 @@
+import type { components, paths } from "../generated/api";
 import apiClient from "../utils/apiClientBase";
 import { chunked } from "./bulk";
 import type { Channel, ChannelMember } from "./types";
@@ -9,19 +10,22 @@ import type { Channel, ChannelMember } from "./types";
  * list as it was.
  */
 export const getUserChannels = async (): Promise<Channel[]> => {
-  const response = await apiClient.get("/channels/me");
+  const response = await apiClient.get<Channel[]>("/channels/me");
   return response.data;
 };
 
-export type ChannelParticipantResponse = Record<string, string[]>;
+type ChannelMembers = components["schemas"]["ChannelMembers"];
+type Participants = paths["/channels/bulk/participants"]["post"];
+export type ChannelParticipantResponse =
+  Participants["responses"][200]["content"]["application/json"];
 
 export const getChannelParticipants = async (
-  channelIds: string[]
+  channelIds: Participants["requestBody"]["content"]["application/json"]
 ): Promise<ChannelParticipantResponse> => {
   // One request per slice the server accepts (someone with many DMs).
   const pages = await Promise.all(
     chunked(channelIds).map((slice) =>
-      apiClient.post(`/channels/bulk/participants`, slice)
+      apiClient.post<ChannelParticipantResponse>(`/channels/bulk/participants`, slice)
     )
   );
   return Object.assign({}, ...pages.map((response) => response.data));
@@ -34,7 +38,7 @@ export const getChannelParticipants = async (
 export const getChannelMembers = async (
   channelId: string
 ): Promise<ChannelMember[]> => {
-  const response = await apiClient.get(`/channels/${channelId}/members`);
+  const response = await apiClient.get<ChannelMembers>(`/channels/${channelId}/members`);
   return response.data.members;
 };
 
@@ -48,10 +52,10 @@ export const createGroupDM = async (
   userIds: string[],
   name?: string
 ): Promise<Channel> => {
-  const response = await apiClient.post("/channels/group", {
+  const response = await apiClient.post<Channel>("/channels/group", {
     user_ids: userIds,
     name: name?.trim() || null,
-  });
+  } satisfies components["schemas"]["GroupDMCreate"]);
   return response.data;
 };
 
@@ -59,9 +63,9 @@ export const addGroupDMMember = async (
   channelId: string,
   userId: string
 ): Promise<ChannelMember[]> => {
-  const response = await apiClient.post(`/channels/${channelId}/members`, {
+  const response = await apiClient.post<ChannelMembers>(`/channels/${channelId}/members`, {
     user_id: userId,
-  });
+  } satisfies components["schemas"]["GroupDMMemberAdd"]);
   return response.data.members;
 };
 
@@ -69,7 +73,10 @@ export const renameGroupDM = async (
   channelId: string,
   name: string
 ): Promise<Channel> => {
-  const response = await apiClient.patch(`/channels/${channelId}`, { name });
+  const response = await apiClient.patch<Channel>(
+    `/channels/${channelId}`,
+    { name } satisfies components["schemas"]["GroupDMUpdate"]
+  );
   return response.data;
 };
 
@@ -77,19 +84,12 @@ export const leaveGroupDM = async (channelId: string): Promise<void> => {
   await apiClient.delete(`/channels/${channelId}/members/me`);
 };
 
-export interface ReadState {
-  channel_id: string;
-  /** Every message numbered at or below this has been read. */
-  last_read_seq: number;
-  /** The newest visible message's number, 0 when there is none. */
-  last_message_seq: number;
-  last_message_at: string | null;
-  unread_count: number;
-}
+/** last_message_seq is zero when there is no visible message. */
+export type ReadState = components["schemas"]["ReadState"];
 
 /** Unread counts and last activity for every channel you are in. Throws. */
 export const getReadStates = async (): Promise<ReadState[]> => {
-  const response = await apiClient.get("/channels/me/read-states");
+  const response = await apiClient.get<ReadState[]>("/channels/me/read-states");
   return response.data;
 };
 
@@ -98,8 +98,8 @@ export const markChannelRead = async (
   channelId: string,
   seq?: number
 ): Promise<void> => {
-  await apiClient.post(
+  await apiClient.post<components["schemas"]["MarkReadResponse"]>(
     `/channels/${channelId}/read`,
-    seq === undefined ? {} : { seq }
+    (seq === undefined ? {} : { seq }) satisfies components["schemas"]["MarkRead"]
   );
 };

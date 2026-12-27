@@ -1,5 +1,6 @@
 import apiClient from "../utils/apiClientBase";
 import { chunked } from "./bulk";
+import type { components } from "../generated/api";
 import type { User } from "./userStore";
 
 /**
@@ -9,7 +10,12 @@ import type { User } from "./userStore";
  */
 export const getUsers = async (ids: string[]): Promise<User[]> => {
   const pages = await Promise.all(
-    chunked(ids).map((slice) => apiClient.post("/users/bulk", { ids: slice }))
+    chunked(ids).map((slice) =>
+      apiClient.post<components["schemas"]["BulkUserResponse"]>(
+        "/users/bulk",
+        { ids: slice } satisfies components["schemas"]["BulkUserRequest"]
+      )
+    )
   );
-  return pages.flatMap((response) => response.data.users as User[]);
+  return pages.flatMap((response) => response.data.users);
 };

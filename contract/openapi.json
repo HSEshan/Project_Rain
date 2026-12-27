@@ -1,0 +1,5000 @@
+{
+  "components": {
+    "schemas": {
+      "AttachmentResponse": {
+        "description": "One image, as a message or the uploader sees it.\n\nCarries a URL and never the key. The key is an implementation detail of\nwhichever storage backend is running; the URL is the only thing a client\ncan use, and it is the same shape on every backend.",
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_type",
+          "height",
+          "id",
+          "size_bytes",
+          "url",
+          "width"
+        ],
+        "title": "AttachmentResponse",
+        "type": "object"
+      },
+      "AuditEntryResponse": {
+        "description": "Names are null for a deleted account. `details` depends on the action.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Username"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Username"
+          }
+        },
+        "required": [
+          "action",
+          "actor_username",
+          "created_at",
+          "details",
+          "id",
+          "target_username"
+        ],
+        "title": "AuditEntryResponse",
+        "type": "object"
+      },
+      "Body_login_user_auth_login_post": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "format": "password",
+            "title": "Client Secret"
+          },
+          "grant_type": {
+            "anyOf": [
+              {
+                "pattern": "^password$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Type"
+          },
+          "password": {
+            "format": "password",
+            "title": "Password",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "Body_login_user_auth_login_post",
+        "type": "object"
+      },
+      "Body_set_guild_icon_guilds__guild_id__icon_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_set_guild_icon_guilds__guild_id__icon_put",
+        "type": "object"
+      },
+      "Body_set_my_avatar_users_me_avatar_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_set_my_avatar_users_me_avatar_put",
+        "type": "object"
+      },
+      "Body_upload_attachment_uploads_attachments_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_attachment_uploads_attachments_post",
+        "type": "object"
+      },
+      "BulkUserRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "BulkUserRequest",
+        "type": "object"
+      },
+      "BulkUserResponse": {
+        "properties": {
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/libs__db__people_guilds__UserResponse"
+            },
+            "title": "Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "users"
+        ],
+        "title": "BulkUserResponse",
+        "type": "object"
+      },
+      "ChangeFeed": {
+        "description": "Every message created, edited or deleted in a channel after a number.\n\n`changes` is in the order they happened, each row as it is now: a message\nedited twice appears once, at its latest number. Apply them, then ask again\nwith `after=cursor` until `has_more` is false. `cursor` may be ahead of the\nlast change listed, because numbers a later change superseded belong to no\nrow any more; it is still the right place to continue from.\n\n`reload` means this cursor cannot be caught up from: drop what is held for\nthe channel and load its newest page again. That is a cursor ahead of the\nchannel, which no number this channel gave out can be, or one older than\nthe tombstones it still keeps (`src/message/purge.py`).",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/MessageResponse"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "cursor": {
+            "title": "Cursor",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "reload": {
+            "default": false,
+            "title": "Reload",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changes",
+          "cursor",
+          "has_more",
+          "reload"
+        ],
+        "title": "ChangeFeed",
+        "type": "object"
+      },
+      "ChannelMemberResponse": {
+        "properties": {
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_owner",
+          "user_id",
+          "username"
+        ],
+        "title": "ChannelMemberResponse",
+        "type": "object"
+      },
+      "ChannelMembers": {
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelMemberResponse"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel_id",
+          "members"
+        ],
+        "title": "ChannelMembers",
+        "type": "object"
+      },
+      "ChannelResponse": {
+        "description": "A channel as the client sees it.\n\nDeclared rather than returning the ORM row, so that adding a column does\nnot silently widen the API. `Channel` has nothing secret on it today, which\nis exactly the assumption that was wrong about `User`.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "guild_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guild Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelType"
+          }
+        },
+        "required": [
+          "created_at",
+          "description",
+          "guild_id",
+          "id",
+          "name",
+          "owner_id",
+          "type"
+        ],
+        "title": "ChannelResponse",
+        "type": "object"
+      },
+      "ChannelType": {
+        "enum": [
+          "dm",
+          "group_dm",
+          "guild_text",
+          "guild_voice"
+        ],
+        "title": "ChannelType",
+        "type": "string",
+        "x-enum-varnames": [
+          "DM",
+          "GROUP_DM",
+          "GUILD_TEXT",
+          "GUILD_VOICE"
+        ]
+      },
+      "DemoSession": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "token_type": {
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_at",
+          "notice",
+          "token_type",
+          "user_id",
+          "username"
+        ],
+        "title": "DemoSession",
+        "type": "object"
+      },
+      "DemoStatus": {
+        "description": "Whether this deployment offers a demo, for the landing page.\n\nThe client asks before rendering the button rather than discovering a 503\nafter someone clicks it.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "enabled",
+          "notice",
+          "username"
+        ],
+        "title": "DemoStatus",
+        "type": "object"
+      },
+      "Event": {
+        "description": "One thing that happened, on its way to whoever needs to hear about it.\n\nThe producer states who it is for. Nothing is inferred from the event type.",
+        "properties": {
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/EventType"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Metadata"
+          },
+          "sender_id": {
+            "title": "Sender Id",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/TargetType"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "event_type",
+          "metadata",
+          "sender_id",
+          "target_id",
+          "target_type",
+          "text",
+          "timestamp"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "EventAction": {
+        "description": "Values for `Event.metadata[\"action\"]`.\n\nUser-addressed events all look alike on the wire, so the action tells the\ngateway and the client what actually happened.",
+        "enum": [
+          "friend_request_received",
+          "friend_request_accepted",
+          "friends_changed",
+          "guild_invite_received",
+          "guild_invite_removed",
+          "channels_changed",
+          "group_dm_updated",
+          "guild_updated",
+          "user_updated",
+          "read_state_updated",
+          "rate_limited",
+          "session_revoked",
+          "message_edited",
+          "message_deleted",
+          "voice_joined",
+          "voice_left"
+        ],
+        "title": "EventAction",
+        "type": "string",
+        "x-enum-varnames": [
+          "FRIEND_REQUEST_RECEIVED",
+          "FRIEND_REQUEST_ACCEPTED",
+          "FRIENDS_CHANGED",
+          "GUILD_INVITE_RECEIVED",
+          "GUILD_INVITE_REMOVED",
+          "CHANNELS_CHANGED",
+          "GROUP_DM_UPDATED",
+          "GUILD_UPDATED",
+          "USER_UPDATED",
+          "READ_STATE_UPDATED",
+          "RATE_LIMITED",
+          "SESSION_REVOKED",
+          "MESSAGE_EDITED",
+          "MESSAGE_DELETED",
+          "VOICE_JOINED",
+          "VOICE_LEFT"
+        ]
+      },
+      "EventType": {
+        "enum": [
+          "message",
+          "call",
+          "notification",
+          "friend_request",
+          "voice_state",
+          "message_update"
+        ],
+        "title": "EventType",
+        "type": "string",
+        "x-enum-varnames": [
+          "MESSAGE",
+          "CALL",
+          "NOTIFICATION",
+          "FRIEND_REQUEST",
+          "VOICE_STATE",
+          "MESSAGE_UPDATE"
+        ]
+      },
+      "FriendRequestAccept": {
+        "properties": {
+          "dm_channel_id": {
+            "title": "Dm Channel Id",
+            "type": "string"
+          },
+          "friend_id": {
+            "title": "Friend Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dm_channel_id",
+          "friend_id"
+        ],
+        "title": "FriendRequestAccept",
+        "type": "object"
+      },
+      "FriendRequestResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_user_id": {
+            "title": "From User Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "to_user_id": {
+            "title": "To User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "from_user_id",
+          "id",
+          "to_user_id"
+        ],
+        "title": "FriendRequestResponse",
+        "type": "object"
+      },
+      "FriendState": {
+        "description": "Where the viewer and this user stand with each other.",
+        "enum": [
+          "self",
+          "friends",
+          "request_sent",
+          "request_received",
+          "none"
+        ],
+        "title": "FriendState",
+        "type": "string",
+        "x-enum-varnames": [
+          "SELF",
+          "FRIENDS",
+          "REQUEST_SENT",
+          "REQUEST_RECEIVED",
+          "NONE"
+        ]
+      },
+      "GroupDMCreate": {
+        "description": "Everyone except the creator, who is added implicitly.\n\nAt least two others, so a group DM is never just a DM wearing a different\ntype. One other person is already a supported conversation and it has its\nown channel type, its own creation path and no member list to manage.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "user_ids": {
+            "items": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            },
+            "maxItems": 9,
+            "minItems": 2,
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_ids"
+        ],
+        "title": "GroupDMCreate",
+        "type": "object"
+      },
+      "GroupDMMemberAdd": {
+        "properties": {
+          "user_id": {
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "GroupDMMemberAdd",
+        "type": "object"
+      },
+      "GroupDMUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "GroupDMUpdate",
+        "type": "object"
+      },
+      "GuildBanCreate": {
+        "properties": {
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "title": "GuildBanCreate",
+        "type": "object"
+      },
+      "GuildBanResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "user_id",
+          "username"
+        ],
+        "title": "GuildBanResponse",
+        "type": "object"
+      },
+      "GuildChannelCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelType"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "title": "GuildChannelCreate",
+        "type": "object"
+      },
+      "GuildCreate": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "title": "GuildCreate",
+        "type": "object"
+      },
+      "GuildInviteResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "guild_id": {
+            "title": "Guild Id",
+            "type": "string"
+          },
+          "invite_id": {
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "inviter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inviter Id"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at",
+          "guild_id",
+          "invite_id",
+          "inviter_id",
+          "user_id"
+        ],
+        "title": "GuildInviteResponse",
+        "type": "object"
+      },
+      "GuildInviteSummary": {
+        "description": "A pending invite, as the invited user needs to see it.\n\nCarries the guild name so the list does not need a second round trip, and\nthe guild id because accepting is scoped to the guild's route. The inviter\nis optional: invites created before the column existed have none, and the\ninviter may have deleted their account since.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "guild_id": {
+            "title": "Guild Id",
+            "type": "string"
+          },
+          "guild_name": {
+            "title": "Guild Name",
+            "type": "string"
+          },
+          "invite_id": {
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "inviter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inviter Id"
+          },
+          "inviter_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inviter Username"
+          }
+        },
+        "required": [
+          "expires_at",
+          "guild_id",
+          "guild_name",
+          "invite_id",
+          "inviter_id",
+          "inviter_username"
+        ],
+        "title": "GuildInviteSummary",
+        "type": "object"
+      },
+      "GuildMemberInvite": {
+        "description": "Who to invite, by id or by username.\n\nThe id is the canonical form; the username exists because that is what a\nperson types. Friend requests already work by username, so requiring the\nclient to resolve one itself would be the odd case, not this.",
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "title": "GuildMemberInvite",
+        "type": "object"
+      },
+      "GuildMemberResponse": {
+        "properties": {
+          "below_me": {
+            "title": "Below Me",
+            "type": "boolean"
+          },
+          "guild_id": {
+            "title": "Guild Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/GuildMemberRole"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GuildMemberStatus"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "below_me",
+          "guild_id",
+          "role",
+          "status",
+          "user_id"
+        ],
+        "title": "GuildMemberResponse",
+        "type": "object"
+      },
+      "GuildMemberRole": {
+        "enum": [
+          "admin",
+          "moderator",
+          "member"
+        ],
+        "title": "GuildMemberRole",
+        "type": "string",
+        "x-enum-varnames": [
+          "ADMIN",
+          "MODERATOR",
+          "MEMBER"
+        ]
+      },
+      "GuildMemberRoleUpdate": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/GuildMemberRole"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "GuildMemberRoleUpdate",
+        "type": "object"
+      },
+      "GuildMemberStatus": {
+        "enum": [
+          "pending",
+          "active",
+          "inactive",
+          "banned"
+        ],
+        "title": "GuildMemberStatus",
+        "type": "string",
+        "x-enum-varnames": [
+          "PENDING",
+          "ACTIVE",
+          "INACTIVE",
+          "BANNED"
+        ]
+      },
+      "GuildPermission": {
+        "enum": [
+          "invite",
+          "kick",
+          "manage_messages",
+          "manage_channels",
+          "manage_guild",
+          "manage_roles",
+          "view_audit_log",
+          "delete_guild",
+          "transfer_ownership"
+        ],
+        "title": "GuildPermission",
+        "type": "string",
+        "x-enum-varnames": [
+          "INVITE",
+          "KICK",
+          "MANAGE_MESSAGES",
+          "MANAGE_CHANNELS",
+          "MANAGE_GUILD",
+          "MANAGE_ROLES",
+          "VIEW_AUDIT_LOG",
+          "DELETE_GUILD",
+          "TRANSFER_OWNERSHIP"
+        ]
+      },
+      "GuildResponse": {
+        "description": "A guild as one of its members sees it, with what that member may do.\n\nAdded with the icon (Phase 19). These routes used to return the ORM row\nwith no response model, which was harmless only while every column was\npublic; a response model is the allowlist, and the icon added the first\ncolumn (`icon_key`) that should not leave the server as-is.",
+        "properties": {
+          "assignable_roles": {
+            "items": {
+              "$ref": "#/components/schemas/GuildMemberRole"
+            },
+            "title": "Assignable Roles",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "icon_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Url"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "my_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/GuildPermission"
+            },
+            "title": "My Permissions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignable_roles",
+          "created_at",
+          "description",
+          "icon_url",
+          "id",
+          "my_permissions",
+          "name",
+          "owner_id",
+          "updated_at"
+        ],
+        "title": "GuildResponse",
+        "type": "object"
+      },
+      "GuildTransfer": {
+        "properties": {
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "GuildTransfer",
+        "type": "object"
+      },
+      "GuildUpdate": {
+        "description": "What an admin may change. Only fields present in the body are applied.\n\nRead through `model_fields_set`, as `PATCH /users/me` does: a missing field\nparses to None, and that must not read as \"clear it\".",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "GuildUpdate",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InviteLinkAccepted": {
+        "properties": {
+          "already_member": {
+            "title": "Already Member",
+            "type": "boolean"
+          },
+          "guild_id": {
+            "title": "Guild Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "already_member",
+          "guild_id"
+        ],
+        "title": "InviteLinkAccepted",
+        "type": "object"
+      },
+      "InviteLinkCreate": {
+        "description": "Both optional: a link with neither never expires and has no use limit.",
+        "properties": {
+          "expires_in_hours": {
+            "anyOf": [
+              {
+                "maximum": 720.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In Hours"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          }
+        },
+        "title": "InviteLinkCreate",
+        "type": "object"
+      },
+      "InviteLinkPreview": {
+        "properties": {
+          "guild_description": {
+            "title": "Guild Description",
+            "type": "string"
+          },
+          "guild_name": {
+            "title": "Guild Name",
+            "type": "string"
+          },
+          "icon_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Url"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "guild_description",
+          "guild_name",
+          "icon_url",
+          "member_count"
+        ],
+        "title": "InviteLinkPreview",
+        "type": "object"
+      },
+      "InviteLinkResponse": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "creator_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creator Id"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "guild_id": {
+            "title": "Guild Id",
+            "type": "string"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          },
+          "uses": {
+            "title": "Uses",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "created_at",
+          "creator_id",
+          "expires_at",
+          "guild_id",
+          "max_uses",
+          "uses"
+        ],
+        "title": "InviteLinkResponse",
+        "type": "object"
+      },
+      "MarkRead": {
+        "description": "`seq` is the newest message the client has shown. Omitted, everything.\n\nRead up to what was seen rather than up to the moment of the request, so a\nmessage that lands while this is in flight stays unread.",
+        "properties": {
+          "seq": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          }
+        },
+        "title": "MarkRead",
+        "type": "object"
+      },
+      "MarkReadResponse": {
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "last_read_seq": {
+            "title": "Last Read Seq",
+            "type": "integer"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel_id",
+          "last_read_seq",
+          "unread_count"
+        ],
+        "title": "MarkReadResponse",
+        "type": "object"
+      },
+      "MessageEdit": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "MessageEdit",
+        "type": "object"
+      },
+      "MessagePage": {
+        "description": "One page of a channel's history, oldest first.\n\n`next_cursor` fetches the page before this one, and is null once this page\nreaches the start of the channel. It is opaque: pass it back as `before`.\n\n`head` is the channel's newest change number, read before the messages:\nevery change up to it is reflected in them, so a client that loads the\nnewest page can follow the channel from `head` on, live and through\n`GET /channels/{id}/changes`.",
+        "properties": {
+          "head": {
+            "title": "Head",
+            "type": "integer"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageResponse"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "head",
+          "messages",
+          "next_cursor"
+        ],
+        "title": "MessagePage",
+        "type": "object"
+      },
+      "MessageResponse": {
+        "description": "A message in a channel's history, with its images in composed order.\n\nSame shape the gateway delivers live (`metadata.attachments` on a message\nevent carries these objects), so the client builds one `Message` from\neither source.",
+        "properties": {
+          "attachments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentResponse"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "change_seq": {
+            "title": "Change Seq",
+            "type": "integer"
+          },
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "sender_id": {
+            "title": "Sender Id",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "attachments",
+          "change_seq",
+          "channel_id",
+          "content",
+          "created_at",
+          "deleted_at",
+          "edited_at",
+          "id",
+          "sender_id",
+          "seq"
+        ],
+        "title": "MessageResponse",
+        "type": "object"
+      },
+      "MutualGuild": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MutualGuild",
+        "type": "object"
+      },
+      "ReadState": {
+        "description": "Where the caller is in one channel.\n\nEvery message numbered at or below `last_read_seq` has been read.\n`unread_count` counts other people's messages after it, so your own\nmessages never make a channel unread. `last_message_seq` and\n`last_message_at` are the newest visible message, anyone's (0 and null when\nthere is none): the time orders the conversation list, and the number lets\na client tell a message it has already counted from a new one.",
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          },
+          "last_message_seq": {
+            "default": 0,
+            "title": "Last Message Seq",
+            "type": "integer"
+          },
+          "last_read_seq": {
+            "title": "Last Read Seq",
+            "type": "integer"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel_id",
+          "last_message_at",
+          "last_message_seq",
+          "last_read_seq",
+          "unread_count"
+        ],
+        "title": "ReadState",
+        "type": "object"
+      },
+      "TargetType": {
+        "description": "What kind of thing an event is addressed to.\n\nUSER goes out on `u:{id}`, CHANNEL on `ch:{id}` (`libs.event.bus`).\n\nAdding a third member (GUILD is the likely one) is the point of the exercise:\na guild-wide event is neither channel- nor single-user-addressed, and today\nit has to be faked by publishing one user-addressed event per member.",
+        "enum": [
+          "user",
+          "channel"
+        ],
+        "title": "TargetType",
+        "type": "string",
+        "x-enum-varnames": [
+          "USER",
+          "CHANNEL"
+        ]
+      },
+      "Token": {
+        "description": "What a sign-in or a renewal answers.\n\nA browser gets the token as an `httpOnly` cookie and uses only the rest, which\nsays who is signed in and when to renew. `access_token` is for clients without\ncookies, and for tabs loaded before the cookie existed.",
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "token_type": {
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_at",
+          "token_type",
+          "user_id",
+          "username"
+        ],
+        "title": "Token",
+        "type": "object"
+      },
+      "UserCreate": {
+        "description": "Registration input.\n\n**Every message here is written to be shown to a person**, because it is.\nA 422 from this model is the only thing standing between a failed signup and\nsomeone guessing what was wrong with their password, so the validators build\none readable sentence rather than leaning on pydantic's defaults or handing\nback a list. Raising `ValueError([...])` looks tidy in Python and arrives at\nthe browser as the literal text `Value error, ['Password must be between 8\nand 20 characters', ...]`, which is what it used to do.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "email",
+          "password"
+        ],
+        "title": "UserCreate",
+        "type": "object"
+      },
+      "UserProfile": {
+        "description": "What the profile card shows.\n\nDeliberately more than a username: a card that only echoes the name the\ncaller already clicked on is not worth a request. The relationship fields\nare what let the card offer the right action (message, add friend, or\nnothing) without the client stitching together three stores and guessing.\n\nStill no email. Who someone is to *you* is shareable; their login is not.",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dm_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Channel Id"
+          },
+          "friend_state": {
+            "$ref": "#/components/schemas/FriendState"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mutual_guilds": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MutualGuild"
+            },
+            "title": "Mutual Guilds",
+            "type": "array"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar_url",
+          "bio",
+          "created_at",
+          "dm_channel_id",
+          "friend_state",
+          "id",
+          "mutual_guilds",
+          "username"
+        ],
+        "title": "UserProfile",
+        "type": "object"
+      },
+      "UserUpdate": {
+        "description": "What a user may change about themselves.\n\nOne field today, and the shape is chosen for the second one: `PATCH` means\n\"change what I named\", so the service reads `model_fields_set` rather than\ntreating a missing key as `null`. Without that, a later request that only\nsets an avatar would silently erase a bio.\n\n**The bio is plain text and is never HTML.** It is written by one person and\nrendered to others, which is the definition of untrusted input; React\nescapes it on the way out, and nothing here should ever hand it to\n`dangerouslySetInnerHTML`. Normalising is not sanitising and does not\nreplace that.",
+        "properties": {
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          }
+        },
+        "title": "UserUpdate",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VoiceJoinResponse": {
+        "description": "Everything the client needs to connect to the SFU.",
+        "properties": {
+          "identity": {
+            "title": "Identity",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Participants",
+            "type": "array"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "url_path": {
+            "title": "Url Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity",
+          "participants",
+          "room",
+          "token",
+          "url_path"
+        ],
+        "title": "VoiceJoinResponse",
+        "type": "object"
+      },
+      "VoiceParticipants": {
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Participants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel_id",
+          "participants"
+        ],
+        "title": "VoiceParticipants",
+        "type": "object"
+      },
+      "libs__db__people_guilds__UserResponse": {
+        "description": "A user as anyone else is allowed to see them.\n\n**Every route that returns a `User` must declare a response model.** The ORM\nobject carries `email` and `password_hash`, and FastAPI serialises whatever\nit is handed: without this, `GET /users/` returned both to any authenticated\ncaller. Fixed 2026-08-25; do not remove a `response_model` from these routes.",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar_url",
+          "id",
+          "username"
+        ],
+        "title": "UserResponse",
+        "type": "object"
+      },
+      "src__auth__schemas__UserResponse": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "id",
+          "username"
+        ],
+        "title": "UserResponse",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "OAuth2PasswordBearer": {
+        "flows": {
+          "password": {
+            "scopes": {},
+            "tokenUrl": "api/auth/login"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "description": "API for Project Rain",
+    "title": "Project Rain API",
+    "version": "0.5.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "description": "Both tokens are set as cookies the page cannot read (`src/auth/cookies.py`).",
+        "operationId": "login_user_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_login_user_auth_login_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login User",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "description": "Revoke the session server-side, then clear the cookie.\n\nUntil this existed, signing out only deleted the client's copy of a token\nthat stayed valid until it expired. It answers 204 whether or not there was\nanything to revoke: the caller cannot act on the difference, and a sign-out\nthat can fail is one people learn to distrust.",
+        "operationId": "logout_auth_logout_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "rain_refresh",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rain Refresh"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "rain_access",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rain Access"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "description": "Exchange the refresh cookie for a new access token, and rotate it.\n\nTakes no body and no `Authorization` header on purpose: an expired access\ntoken is the ordinary reason to be here, so requiring a live one would make\nthe route useless exactly when it is needed. The cookie is the credential.\n\nEvery failure is 401 with one message, and clears the cookie on the way\nout \u2014 a refresh token the server has refused is not going to start working,\nand leaving it in the browser means the client retries it forever.\n\nThe failure path builds its own response rather than re-raising, because\nFastAPI's exception handler discards the injected `Response`: cookies set\non it survive a returned value and vanish on a raise, so a `raise` here\nwould leave the dead token exactly where it was.",
+        "operationId": "refresh_session_auth_refresh_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "rain_refresh",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rain Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "operationId": "register_user_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__auth__schemas__UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register User",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/channels/bulk/participants": {
+      "post": {
+        "operationId": "get_channel_participants_channels_bulk_participants_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "title": "Channel Ids",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "propertyNames": {
+                    "format": "uuid"
+                  },
+                  "title": "Response Get Channel Participants Channels Bulk Participants Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Channel Participants",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/group": {
+      "post": {
+        "description": "A DM with more than two people. Everyone named must already be a friend.",
+        "operationId": "create_group_dm_channels_group_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupDMCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Group Dm",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/guild/{guild_id}": {
+      "post": {
+        "operationId": "create_guild_channel_channels_guild__guild_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildChannelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Guild Channel",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/me": {
+      "get": {
+        "operationId": "get_user_channels_channels_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelResponse"
+                  },
+                  "title": "Response Get User Channels Channels Me Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User Channels",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/me/read-states": {
+      "get": {
+        "description": "Unread counts and last activity for every channel you are in.",
+        "operationId": "get_read_states_channels_me_read_states_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReadState"
+                  },
+                  "title": "Response Get Read States Channels Me Read States Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Read States",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/{channel_id}": {
+      "delete": {
+        "description": "Delete a guild channel and its messages. Admins and the owner.",
+        "operationId": "delete_guild_channel_channels__channel_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Guild Channel",
+        "tags": [
+          "channels"
+        ]
+      },
+      "get": {
+        "operationId": "get_channel_by_id_channels__channel_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Channel By Id",
+        "tags": [
+          "channels"
+        ]
+      },
+      "patch": {
+        "description": "Rename a group DM. Any member may; there is no hierarchy in one.",
+        "operationId": "update_group_dm_channels__channel_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupDMUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Group Dm",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/{channel_id}/changes": {
+      "get": {
+        "description": "Messages created, edited or deleted after `after`, in the order they\nhappened, deleted ones as tombstones. For members only.",
+        "operationId": "get_changes_channels__channel_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The highest change number already applied. 0 for everything",
+            "in": "query",
+            "name": "after",
+            "required": true,
+            "schema": {
+              "description": "The highest change number already applied. 0 for everything",
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeFeed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Changes",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/channels/{channel_id}/members": {
+      "get": {
+        "description": "The full roster, caller included. `/bulk/participants` excludes them.",
+        "operationId": "get_channel_members_channels__channel_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelMembers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Channel Members",
+        "tags": [
+          "channels"
+        ]
+      },
+      "post": {
+        "operationId": "add_group_dm_member_channels__channel_id__members_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupDMMemberAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelMembers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add Group Dm Member",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/{channel_id}/members/me": {
+      "delete": {
+        "description": "Leave a group. The last one out takes the channel with them.",
+        "operationId": "leave_group_dm_channels__channel_id__members_me_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Leave Group Dm",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/{channel_id}/messages": {
+      "get": {
+        "description": "A page of the channel's history, oldest first, for members only.",
+        "operationId": "get_message_page_channels__channel_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`next_cursor` from the previous page. Omit for the newest page",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` from the previous page. Omit for the newest page",
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Message Page",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/channels/{channel_id}/read": {
+      "post": {
+        "description": "Mark a channel read up to message `seq`, or all of it. 404 if you are not in it.",
+        "operationId": "mark_channel_read_channels__channel_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MarkRead"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkReadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Mark Channel Read",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/{channel_id}/voice/join": {
+      "post": {
+        "operationId": "join_voice_channel_channels__channel_id__voice_join_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceJoinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Join Voice Channel",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/channels/{channel_id}/voice/participants": {
+      "get": {
+        "operationId": "get_voice_participants_channels__channel_id__voice_participants_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceParticipants"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Voice Participants",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/demo/login": {
+      "post": {
+        "description": "Reset the demo account and return a token for it.\n\n503 when `DEMO_ENABLED` is false. Sets the same cookies a real\nsign-in does, so a demo session renews itself like any other.",
+        "operationId": "login_as_demo_demo_login_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoSession"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Login As Demo",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
+    "/demo/status": {
+      "get": {
+        "description": "Whether this deployment offers a demo account.\n\nUnauthenticated on purpose: the landing page is public and needs to know\nbefore it renders the button.",
+        "operationId": "get_demo_status_demo_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Demo Status",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
+    "/friendship/friends/me": {
+      "get": {
+        "operationId": "get_user_friends_friendship_friends_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/libs__db__people_guilds__UserResponse"
+                  },
+                  "title": "Response Get User Friends Friendship Friends Me Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User Friends",
+        "tags": [
+          "friendship"
+        ]
+      }
+    },
+    "/friendship/friends/request": {
+      "post": {
+        "operationId": "create_friend_request_friendship_friends_request_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "to_username",
+            "required": true,
+            "schema": {
+              "title": "To Username",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Friend Request",
+        "tags": [
+          "friendship"
+        ]
+      }
+    },
+    "/friendship/friends/request/me": {
+      "get": {
+        "operationId": "get_user_friend_requests_friendship_friends_request_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FriendRequestResponse"
+                  },
+                  "title": "Response Get User Friend Requests Friendship Friends Request Me Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User Friend Requests",
+        "tags": [
+          "friendship"
+        ]
+      }
+    },
+    "/friendship/friends/request/outgoing": {
+      "get": {
+        "operationId": "get_outgoing_friend_requests_friendship_friends_request_outgoing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FriendRequestResponse"
+                  },
+                  "title": "Response Get Outgoing Friend Requests Friendship Friends Request Outgoing Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Outgoing Friend Requests",
+        "tags": [
+          "friendship"
+        ]
+      }
+    },
+    "/friendship/friends/request/{friend_request_id}/accept": {
+      "post": {
+        "operationId": "accept_friend_request_friendship_friends_request__friend_request_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "friend_request_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Friend Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendRequestAccept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Accept Friend Request",
+        "tags": [
+          "friendship"
+        ]
+      }
+    },
+    "/friendship/friends/request/{friend_request_id}/reject": {
+      "post": {
+        "operationId": "reject_friend_request_friendship_friends_request__friend_request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "friend_request_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Friend Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Reject Friend Request Friendship Friends Request  Friend Request Id  Reject Post",
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reject Friend Request",
+        "tags": [
+          "friendship"
+        ]
+      }
+    },
+    "/guilds/": {
+      "post": {
+        "operationId": "create_guild_guilds__post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Guild",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/invites/me": {
+      "get": {
+        "operationId": "get_user_guild_invites_guilds_invites_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GuildInviteSummary"
+                  },
+                  "title": "Response Get User Guild Invites Guilds Invites Me Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User Guild Invites",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/me": {
+      "get": {
+        "operationId": "get_user_guilds_guilds_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GuildResponse"
+                  },
+                  "title": "Response Get User Guilds Guilds Me Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User Guilds",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}": {
+      "delete": {
+        "description": "Delete a guild, its channels and their messages. The owner only.",
+        "operationId": "delete_guild_guilds__guild_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Guild",
+        "tags": [
+          "guilds"
+        ]
+      },
+      "get": {
+        "operationId": "get_guild_by_id_guilds__guild_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Guild By Id",
+        "tags": [
+          "guilds"
+        ]
+      },
+      "patch": {
+        "description": "Rename or redescribe a guild. Admins and the owner.",
+        "operationId": "update_guild_guilds__guild_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Guild",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/audit-log": {
+      "get": {
+        "operationId": "list_audit_log_guilds__guild_id__audit_log_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntryResponse"
+                  },
+                  "title": "Response List Audit Log Guilds  Guild Id  Audit Log Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Audit Log",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/bans": {
+      "get": {
+        "operationId": "list_guild_bans_guilds__guild_id__bans_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GuildBanResponse"
+                  },
+                  "title": "Response List Guild Bans Guilds  Guild Id  Bans Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Guild Bans",
+        "tags": [
+          "guilds"
+        ]
+      },
+      "post": {
+        "operationId": "ban_by_username_guilds__guild_id__bans_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildBanCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Ban By Username",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/bans/{banned_id}": {
+      "delete": {
+        "operationId": "remove_guild_ban_guilds__guild_id__bans__banned_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "banned_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Banned Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Remove Guild Ban",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/bans/{member_id}": {
+      "post": {
+        "description": "Remove someone you outrank, and keep them out.\n\nAlso works on someone who is not in the guild (left, kicked, or never\njoined), so leaving is no way to dodge a ban. Banning twice is a no-op,\nand an id that is no account gets the same 204 (no row written).",
+        "operationId": "ban_guild_member_guilds__guild_id__bans__member_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Ban Guild Member",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/icon": {
+      "delete": {
+        "description": "Back to the letter icon. Admins only.",
+        "operationId": "clear_guild_icon_guilds__guild_id__icon_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Clear Guild Icon",
+        "tags": [
+          "guilds"
+        ]
+      },
+      "put": {
+        "description": "Replace the guild's icon. Admins only.",
+        "operationId": "set_guild_icon_guilds__guild_id__icon_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_guild_icon_guilds__guild_id__icon_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set Guild Icon",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/invite": {
+      "post": {
+        "operationId": "create_guild_invite_guilds__guild_id__invite_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildMemberInvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildInviteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Guild Invite",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/invite-links": {
+      "get": {
+        "description": "Live links. Admins see all of them, anyone else the ones they made.",
+        "operationId": "list_invite_links_guilds__guild_id__invite_links_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InviteLinkResponse"
+                  },
+                  "title": "Response List Invite Links Guilds  Guild Id  Invite Links Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Invite Links",
+        "tags": [
+          "guilds"
+        ]
+      },
+      "post": {
+        "operationId": "create_invite_link_guilds__guild_id__invite_links_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteLinkCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Invite Link",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/invite-links/{code}": {
+      "delete": {
+        "operationId": "revoke_invite_link_guilds__guild_id__invite_links__code__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Revoke Invite Link",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/invites/{invite_id}": {
+      "delete": {
+        "operationId": "decline_guild_invite_guilds__guild_id__invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Decline Guild Invite",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/invites/{invite_id}/accept": {
+      "post": {
+        "operationId": "accept_guild_invite_guilds__guild_id__invites__invite_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildMemberResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Accept Guild Invite",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/members": {
+      "get": {
+        "operationId": "get_guild_members_guilds__guild_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GuildMemberResponse"
+                  },
+                  "title": "Response Get Guild Members Guilds  Guild Id  Members Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Guild Members",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/members/me": {
+      "delete": {
+        "description": "Leave. The owner has to transfer the guild or delete it instead.",
+        "operationId": "leave_guild_guilds__guild_id__members_me_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Leave Guild",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/members/{member_id}": {
+      "delete": {
+        "operationId": "remove_guild_member_guilds__guild_id__members__member_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Remove Guild Member",
+        "tags": [
+          "guilds"
+        ]
+      },
+      "patch": {
+        "description": "Change someone's role. Only for someone you outrank.",
+        "operationId": "update_guild_member_role_guilds__guild_id__members__member_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildMemberRoleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildMemberResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Guild Member Role",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/guilds/{guild_id}/transfer": {
+      "post": {
+        "description": "Give the guild to another member. The owner only; they stay an admin.",
+        "operationId": "transfer_guild_guilds__guild_id__transfer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guild_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Guild Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildTransfer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Transfer Guild",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "read_root_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Root",
+        "tags": [
+          "Health Check"
+        ]
+      }
+    },
+    "/health/disk": {
+      "get": {
+        "description": "For the uptime check. Containers share the host's disk, so `/` is it.",
+        "operationId": "disk_health_health_disk_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disk Health",
+        "tags": [
+          "Health Check"
+        ]
+      }
+    },
+    "/health/realtime": {
+      "get": {
+        "description": "For the uptime check: whether saved events are being sent.",
+        "operationId": "realtime_health_health_realtime_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Realtime Health",
+        "tags": [
+          "Health Check"
+        ]
+      }
+    },
+    "/invites/{code}": {
+      "get": {
+        "description": "Public: this is what someone sees before they have an account.",
+        "operationId": "preview_invite_link_invites__code__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLinkPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Invite Link",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/invites/{code}/accept": {
+      "post": {
+        "operationId": "accept_invite_link_invites__code__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLinkAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Accept Invite Link",
+        "tags": [
+          "guilds"
+        ]
+      }
+    },
+    "/messages/{message_id}": {
+      "delete": {
+        "description": "Delete your own message, or in a guild, that of someone you outrank.",
+        "operationId": "delete_message_messages__message_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Message",
+        "tags": [
+          "messages"
+        ]
+      },
+      "patch": {
+        "description": "Change your own message's text. Nobody can edit anyone else's.",
+        "operationId": "edit_message_messages__message_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Edit Message",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/uploads/attachments": {
+      "post": {
+        "description": "Upload an image for a message you are about to send.\n\nThe image belongs to you and to no message yet. Send its `id` in the\nmessage's `metadata.attachment_ids` over the websocket and the gateway\nlinks it; anything left unsent is deleted after an hour.",
+        "operationId": "upload_attachment_uploads_attachments_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_attachment_uploads_attachments_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Upload Attachment",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/users/": {
+      "get": {
+        "operationId": "get_user_by_id_users__get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/libs__db__people_guilds__UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User By Id",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/bulk": {
+      "post": {
+        "operationId": "get_users_by_ids_users_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Users By Ids",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me": {
+      "patch": {
+        "description": "Edit your own profile.\n\n`me` rather than an id in the path: the only account anyone may edit is the\none their token names, and a route that cannot express any other target\ncannot fail to check which one it was given.",
+        "operationId": "update_me_users_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Me",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/avatar": {
+      "delete": {
+        "description": "Go back to the letter avatar.",
+        "operationId": "clear_my_avatar_users_me_avatar_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Clear My Avatar",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "description": "Upload a new avatar. PNG, JPEG, WebP or GIF; cropped square and re-encoded.",
+        "operationId": "set_my_avatar_users_me_avatar_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_my_avatar_users_me_avatar_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set My Avatar",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/{user_id}/profile": {
+      "get": {
+        "description": "Everything the profile card shows, scoped to whoever is asking.",
+        "operationId": "get_user_profile_users__user_id__profile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get User Profile",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/voice/webhook": {
+      "post": {
+        "description": "Presence, straight from the SFU.\n\nThis is what makes the roster honest. A client that refreshes, crashes or\nis killed never sends a \"leave\", but LiveKit always notices the connection\ndrop, so this is the only writer of the roster.\n\n**Never answer non-2xx once the signature checks out.** LiveKit retries a\nfailed webhook, and its notifier is a single serialized queue per URL \u2014 one\nendlessly-failing event holds up every later one, so a bug here stops all\npresence rather than losing one event. Anything we cannot process is logged\nand acknowledged.",
+        "operationId": "livekit_webhook_voice_webhook_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Livekit Webhook",
+        "tags": [
+          "voice"
+        ]
+      }
+    }
+  }
+}

@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FiEdit2, FiImage, FiSend, FiTrash2, FiX } from "react-icons/fi";
-import { type Attachment, type Message } from "../shared/types";
+import type { Attachment } from "../shared/types";
 import { useWebSocket } from "../utils/WebsocketProvider";
-import { useMessageStore } from "../shared/messageStore";
+import { useMessageStore, type StoredMessage } from "../shared/messageStore";
 import { useReadStore } from "../shared/readStore";
 import { useChannel } from "../shared/channelQueries";
 import { deleteMessage, patchMessage } from "../shared/messageApiClient";
@@ -100,17 +100,17 @@ const shortTimeLabel = (iso: string) =>
 
 type Row =
   | { kind: "day"; key: string; label: string }
-  | { kind: "message"; key: string; message: Message; grouped: boolean };
+  | { kind: "message"; key: string; message: StoredMessage; grouped: boolean };
 
 /**
  * Flatten the message list into render rows: date separators, plus a flag for
  * whether each message continues the previous author's run. Doing this once
  * here keeps the row component free of neighbour lookups.
  */
-function buildRows(messages: Message[], today: string): Row[] {
+function buildRows(messages: StoredMessage[], today: string): Row[] {
   const rows: Row[] = [];
   let lastDay = "";
-  let previous: Message | undefined;
+  let previous: StoredMessage | undefined;
 
   for (const message of messages) {
     const day = new Date(message.created_at).toDateString();
@@ -141,7 +141,7 @@ function MessageEditor({
   message,
   onDone,
 }: {
-  message: Message;
+  message: StoredMessage;
   onDone: () => void;
 }) {
   const updateMessage = useMessageStore((state) => state.updateMessage);
@@ -221,7 +221,7 @@ const MessageRow = memo(function MessageRow({
   selfName,
   onEdited,
 }: {
-  message: Message;
+  message: StoredMessage;
   grouped: boolean;
   isMine: boolean;
   canDelete: boolean;
@@ -433,7 +433,7 @@ function HistorySkeleton() {
 function channelSelector(channelId: string) {
   type State = ReturnType<typeof useMessageStore.getState>;
   let previous: State | undefined;
-  let messages: Message[] = [];
+  let messages: StoredMessage[] = [];
   return (state: State) => {
     if (state === previous) return messages;
     const next = state.getChannelMessages(channelId);

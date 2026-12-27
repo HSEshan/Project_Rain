@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, status
 from libs.db.people_guilds import FriendRequestResponse, UserResponse
 from src.auth.utils import user_dependency
 from src.core.rate_limit import FRIEND_REQUEST_USER, limit_user
+from src.friendship.schemas import FriendRequestAccept
 from src.friendship.service import FriendshipService, get_friendship_service
 from src.utils.ids import PathId
 
@@ -68,7 +69,7 @@ async def accept_friend_request(
     friend_request_id: PathId,
     current_user: user_dependency,
     friendship_service: FriendshipService = Depends(get_friendship_service),
-):
+) -> FriendRequestAccept:
     return await friendship_service.accept_friend_request(
         current_user, friend_request_id
     )
@@ -81,7 +82,7 @@ async def reject_friend_request(
     friend_request_id: PathId,
     current_user: user_dependency,
     friendship_service: FriendshipService = Depends(get_friendship_service),
-):
+) -> bool:
     return await friendship_service.reject_friend_request(
         current_user.id, friend_request_id
     )

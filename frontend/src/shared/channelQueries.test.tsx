@@ -22,7 +22,10 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./channelApiClient", () => api);
 
-const dm = { id: "dm", type: ChannelType.DM, created_at: "today" };
+const dm = {
+  id: "dm", type: ChannelType.DM, created_at: "today",
+  name: null, description: null, owner_id: null, guild_id: null,
+};
 const group = { ...dm, id: "group", type: ChannelType.GROUP_DM };
 const text = { ...dm, id: "text", type: ChannelType.GUILD_TEXT, guild_id: "g" };
 

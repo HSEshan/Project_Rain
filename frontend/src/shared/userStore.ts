@@ -1,21 +1,20 @@
+import type { components } from "../generated/api";
 import { create } from "zustand";
 import { getUsers } from "./userApiClient";
 import { eventBus } from "../utils/EventBus";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 
-export interface User {
-  id: string;
-  username: string;
-  /** Null for anyone who has not uploaded one; `Avatar` falls back to initials. */
-  avatar_url?: string | null;
-}
+export type User = components["schemas"]["libs__db__people_guilds__UserResponse"];
+
+// Friend events supply only an id and username.
+type CachedUser = Omit<User, "avatar_url"> & Partial<Pick<User, "avatar_url">>;
 
 export interface UserStore {
-  users: Record<string, User>;
-  mergeUsers: (users: User[]) => void;
+  users: Record<string, CachedUser>;
+  mergeUsers: (users: CachedUser[]) => void;
   fetchUsers: (ids: string[]) => Promise<void>;
-  getUser: (id: string) => User | undefined;
-  getMultipleUsers: (ids: string[]) => User[];
+  getUser: (id: string) => CachedUser | undefined;
+  getMultipleUsers: (ids: string[]) => CachedUser[];
   isUserLoaded: (id: string) => boolean;
   getMissingUserIds: (ids: string[]) => string[];
   clearUsers: () => void;
@@ -39,7 +38,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
   getUser: (id) => get().users[id],
 
   getMultipleUsers: (ids) =>
-    ids.map((id) => get().users[id]).filter(Boolean) as User[],
+    ids.map((id) => get().users[id]).filter(Boolean),
 
   isUserLoaded: (id) => !!get().users[id],
 

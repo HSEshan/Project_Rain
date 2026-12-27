@@ -1,36 +1,18 @@
+import type { components } from "../generated/api";
 import apiClient from "../utils/apiClientBase";
 
-export enum FriendState {
-  SELF = "self",
-  FRIENDS = "friends",
-  REQUEST_SENT = "request_sent",
-  REQUEST_RECEIVED = "request_received",
-  NONE = "none",
-}
+export { FriendState } from "../generated/api";
 
-export type MutualGuild = {
-  id: string;
-  name: string;
-};
+export type MutualGuild = components["schemas"]["MutualGuild"];
 
 /** Mirrors BIO_MAX_LENGTH in `libs.db`, which is where the real cap lives. */
 export const BIO_MAX_LENGTH = 190;
 
-export type UserProfile = {
-  id: string;
-  username: string;
-  avatar_url: string | null;
-  /** Null when nobody has written one. Never HTML, and never rendered as any. */
-  bio: string | null;
-  created_at: string;
-  friend_state: FriendState;
-  /** An existing two-person DM, if there is one. Never a group. */
-  dm_channel_id: string | null;
-  mutual_guilds: MutualGuild[];
-};
+/** bio is plain text: never render it as HTML. dm_channel_id is a two-person DM, never a group. */
+export type UserProfile = components["schemas"]["UserProfile"];
 
 export const getUserProfile = async (userId: string): Promise<UserProfile> => {
-  const response = await apiClient.get(`/users/${userId}/profile`);
+  const response = await apiClient.get<UserProfile>(`/users/${userId}/profile`);
   return response.data;
 };
 
@@ -42,9 +24,9 @@ export const getUserProfile = async (userId: string): Promise<UserProfile> => {
  * updated profile comes back rather than a bare 204, because the person who
  * made the change is the one client rest_api does *not* send an event to.
  */
-export const updateMyProfile = async (update: {
-  bio?: string | null;
-}): Promise<UserProfile> => {
-  const response = await apiClient.patch("/users/me", update);
+export const updateMyProfile = async (
+  update: components["schemas"]["UserUpdate"]
+): Promise<UserProfile> => {
+  const response = await apiClient.patch<UserProfile>("/users/me", update);
   return response.data;
 };

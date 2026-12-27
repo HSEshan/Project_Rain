@@ -6,6 +6,8 @@ import { refreshSession } from "./refresh";
 import * as store from "./sessionStore";
 
 const answer = (id: string, seconds = 3600) => ({
+  access_token: "test",
+  token_type: "bearer",
   user_id: id,
   username: id,
   expires_at: Math.floor(Date.now() / 1000) + seconds,

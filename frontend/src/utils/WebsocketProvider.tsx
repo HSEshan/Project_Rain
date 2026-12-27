@@ -20,7 +20,7 @@ import { emitResync } from "../shared/resync";
 import { applySnapshot, snapshotUnavailable } from "../shared/snapshot";
 import { emitSessionExpired } from "../shared/session";
 import { sendUnseen } from "../shared/unseenMessages";
-import { EventType, type EventPayload } from "./eventType";
+import { FrameType, type EventPayload } from "./eventType";
 
 interface WebSocketContextType {
   getWs: () => WebSocket | null;
@@ -227,7 +227,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       // A frame from the server means the gateway registered this socket.
       try {
         const data = JSON.parse(msg.data);
-        if (data.event_type === EventType.READY) {
+        if (data.event_type === FrameType.READY) {
           // Replaces whole stores, so never from a socket already let go of:
           // the next account may have signed in since.
           if (wsRef.current !== newWs) return;
@@ -236,7 +236,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
           markEstablished(Boolean(data.snapshot), data.keeps_ids === true);
           return;
         }
-        if (data.event_type === EventType.RESUMED) {
+        if (data.event_type === FrameType.RESUMED) {
           if (wsRef.current === newWs) resumeAnswered(data.channels);
           return;
         }

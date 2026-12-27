@@ -29,6 +29,7 @@ export const guildFixture = (fields: Partial<Guild> = {}): Guild => ({
   name: "G",
   description: "",
   owner_id: "owner",
+  icon_url: null,
   created_at: "",
   updated_at: "",
   ...memberView,

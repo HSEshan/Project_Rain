@@ -32,7 +32,7 @@ export const uploadAttachment = async (
   onProgress?: (fraction: number) => void
 ): Promise<Attachment> => {
   const [form, config] = formFor(file);
-  const response = await apiClient.post("/uploads/attachments", form, {
+  const response = await apiClient.post<Attachment>("/uploads/attachments", form, {
     ...config,
     onUploadProgress: (event) => {
       if (onProgress && event.total) onProgress(event.loaded / event.total);
@@ -43,23 +43,23 @@ export const uploadAttachment = async (
 
 export const putMyAvatar = async (file: File): Promise<UserProfile> => {
   const [form, config] = formFor(file);
-  const response = await apiClient.put("/users/me/avatar", form, config);
+  const response = await apiClient.put<UserProfile>("/users/me/avatar", form, config);
   return response.data;
 };
 
 export const deleteMyAvatar = async (): Promise<UserProfile> => {
-  const response = await apiClient.delete("/users/me/avatar");
+  const response = await apiClient.delete<UserProfile>("/users/me/avatar");
   return response.data;
 };
 
 export const putGuildIcon = async (guildId: string, file: File): Promise<Guild> => {
   const [form, config] = formFor(file);
-  const response = await apiClient.put(`/guilds/${guildId}/icon`, form, config);
+  const response = await apiClient.put<Guild>(`/guilds/${guildId}/icon`, form, config);
   return response.data;
 };
 
 export const deleteGuildIcon = async (guildId: string): Promise<Guild> => {
-  const response = await apiClient.delete(`/guilds/${guildId}/icon`);
+  const response = await apiClient.delete<Guild>(`/guilds/${guildId}/icon`);
   return response.data;
 };
 

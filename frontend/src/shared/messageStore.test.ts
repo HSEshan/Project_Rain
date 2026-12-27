@@ -29,6 +29,9 @@ function msg(n: number, changes: Partial<Message> = {}): Message {
     created_at: new Date(T0 + n * 60_000).toISOString(),
     seq: n,
     change_seq: n,
+    attachments: [],
+    edited_at: null,
+    deleted_at: null,
     ...changes,
   };
 }

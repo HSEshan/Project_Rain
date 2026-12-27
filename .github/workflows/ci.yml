@@ -59,6 +59,13 @@ jobs:
           # The rest_api service tests run the real services on in-memory SQLite.
           pip install aiosqlite
 
+      - name: Check API contract
+        run: |
+          set -a
+          . ./rest_api.dev.env
+          set +a
+          python backend/export_contract.py --check
+
       - name: libs tests
         run: python -m unittest discover -s backend/libs/tests -v
 
@@ -106,6 +113,7 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run types:check
       - run: npm run lint
 
       # Vitest in jsdom: the websocket provider's reconnect rules, session.ts
