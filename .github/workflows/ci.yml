@@ -234,7 +234,16 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # The log needs a sign-in to read; an ::error:: line does not.
+          push() {
+            for try in 1 2 3; do
+              docker push -q "$1" 2>error.txt && return
+              echo "::error::Push $try of $1: $(tail -c 500 error.txt | tr '\n' ' ')"
+              sleep 10
+            done
+            return 1
+          }
           for service in rest_api ws_gateway frontend; do
-            docker push "$IMAGE-$service:$GITHUB_SHA"
-            docker push "$IMAGE-$service:main"
+            push "$IMAGE-$service:$GITHUB_SHA"
+            push "$IMAGE-$service:main"
           done
