@@ -13,11 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY ./libs /app/libs
 RUN pip install --no-cache-dir "/app/libs[db]"
 
-# Copy service code and requirements
-COPY ./rest_api /app
+# Before the code, so a code change does not make the server download them again
 COPY ./rest_api/requirements.txt /app/requirements.txt
-
-# Install requirements (pinned versions recommended)
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Non-root, with a fixed uid: a volume keeps the owner it was chowned to,
@@ -28,6 +25,7 @@ RUN useradd --uid 10001 --create-home appuser
 # copies its ownership from the image, and without this it is root's and every
 # upload fails. Dev runs as root, so only production can show this.
 RUN mkdir -p /data/media && chown appuser:appuser /data/media
+COPY ./rest_api /app
 USER appuser
 
 # Expose API port

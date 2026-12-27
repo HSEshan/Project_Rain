@@ -1,10 +1,10 @@
 # CI for Project Rain.
 #
-# Production builds its images on the VPS, so until this existed nothing
-# verified a build before it was deployed and a broken `git pull && up --build`
-# was discovered at deploy time. That is what these three jobs are for.
+# Three jobs test every push. When all pass on main, a fourth builds the
+# production images and stores them in GitHub's registry, where a release gets
+# them. Nothing here can reach the server: a person starts every deploy.
 #
-# They run in parallel because they fail for different reasons: `checks` for a
+# The three run in parallel because they fail for different reasons: `checks` for a
 # unit-level regression, `frontend` for a type or lint error, `e2e` for a break
 # in the seam between services, which is where this project's bugs actually
 # live.
@@ -188,3 +188,53 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  images:
+    name: Build and store the production images
+    # Building on the VPS left it 150 MB of memory with 250 people online.
+    needs: [checks, frontend, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/hseshan/project-rain
+    steps:
+      - uses: actions/checkout@v4
+
+      # Before the env files exist, so none can end up in an image.
+      - name: Build
+        # Starting from the last image keeps unchanged layers the same, so the
+        # server downloads only what changed.
+        run: |
+          build() {
+            docker buildx build --load \
+              --cache-from "type=registry,ref=$IMAGE-$1:main" --cache-to type=inline \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              -t "$IMAGE-$1:$GITHUB_SHA" -t "$IMAGE-$1:main" -f "$2" "$3"
+          }
+          build rest_api backend/rest_api/Dockerfile.prod backend
+          build ws_gateway backend/ws_gateway/Dockerfile.prod backend
+          build frontend frontend/Dockerfile.prod frontend
+
+      - name: Each image loads its code
+        # The e2e job runs the dev images, so a package missing from these
+        # would otherwise show up on the server.
+        run: |
+          python3 -c "import generate_env_files as g; g.main()"
+          docker run --rm --env-file rest_api.dev.env "$IMAGE-rest_api:$GITHUB_SHA" python -c "import main, src.worker"
+          docker run --rm --env-file ws_gateway.dev.env "$IMAGE-ws_gateway:$GITHUB_SHA" python -c "import main"
+          docker run --rm "$IMAGE-frontend:$GITHUB_SHA" sh -c "nginx -t && test -s /usr/share/nginx/html/index.html"
+
+      - name: Store
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in rest_api ws_gateway frontend; do
+            docker push "$IMAGE-$service:$GITHUB_SHA"
+            docker push "$IMAGE-$service:main"
+          done

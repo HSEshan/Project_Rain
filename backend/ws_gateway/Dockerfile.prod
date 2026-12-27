@@ -12,17 +12,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY ./libs /app/libs
 RUN pip install --no-cache-dir "/app/libs[db]"
 
-# Copy service code and requirements
-COPY ./ws_gateway /app
+# Before the code, so a code change does not make the server download them again
 COPY ./ws_gateway/requirements.txt /app/requirements.txt
-
-# Install service requirements
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Non-root, with a fixed uid: a volume keeps the owner it was chowned to,
 # so the number must not change between builds. 10001 is clear of any
 # account the base image or the host is likely to have.
 RUN useradd --uid 10001 --create-home appuser
+COPY ./ws_gateway /app
 USER appuser
 
 EXPOSE 8000
