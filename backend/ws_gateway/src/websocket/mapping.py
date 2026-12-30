@@ -46,12 +46,6 @@ class UserMapping:
         """
         return self.channel_id_to_user_ids.get(channel_id, [])
 
-    def get_all_channel_ids(self) -> list[str]:
-        """
-        Get all channel IDs.
-        """
-        return list(self.channel_id_to_user_ids.keys())
-
     def remove_user_from_channels(self, user_id: str) -> list[str]:
         """
         Remove a user from all channels. If a channel is empty, remove it.

@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from libs.db import GuildMember, GuildMemberRole, GuildMemberStatus
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -46,19 +45,19 @@ class GuildUpdate(BaseModel):
     parses to None, and that must not read as "clear it".
     """
 
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
 
     @field_validator("name")
     @classmethod
-    def _name(cls, value: Optional[str]) -> str:
+    def _name(cls, value: str | None) -> str:
         # Present and null is a request for a guild with no name, which there
         # is no such thing as.
         return _clean_name(value or "")
 
     @field_validator("description")
     @classmethod
-    def _description(cls, value: Optional[str]) -> str:
+    def _description(cls, value: str | None) -> str:
         return _clean_description(value or "")
 
 
@@ -81,8 +80,8 @@ class AuditEntryResponse(BaseModel):
 
     id: int
     action: str
-    actor_username: Optional[str] = None
-    target_username: Optional[str] = None
+    actor_username: str | None = None
+    target_username: str | None = None
     details: dict[str, str]
     created_at: datetime
 
@@ -94,17 +93,17 @@ class GuildTransfer(BaseModel):
 class InviteLinkCreate(BaseModel):
     """Both optional: a link with neither never expires and has no use limit."""
 
-    expires_in_hours: Optional[int] = Field(default=None, ge=1, le=24 * 30)
-    max_uses: Optional[int] = Field(default=None, ge=1, le=1000)
+    expires_in_hours: int | None = Field(default=None, ge=1, le=24 * 30)
+    max_uses: int | None = Field(default=None, ge=1, le=1000)
 
 
 class InviteLinkResponse(BaseModel):
     code: str
     guild_id: str
-    creator_id: Optional[str] = None
-    max_uses: Optional[int] = None
+    creator_id: str | None = None
+    max_uses: int | None = None
     uses: int
-    expires_at: Optional[datetime] = None
+    expires_at: datetime | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -118,7 +117,7 @@ class InviteLinkResponse(BaseModel):
 class InviteLinkPreview(BaseModel):
     guild_name: str
     guild_description: str
-    icon_url: Optional[str] = None
+    icon_url: str | None = None
     member_count: int
 
 
@@ -159,8 +158,8 @@ class GuildMemberInvite(BaseModel):
     client to resolve one itself would be the odd case, not this.
     """
 
-    user_id: Optional[str] = None
-    username: Optional[str] = None
+    user_id: str | None = None
+    username: str | None = None
 
     @model_validator(mode="after")
     def exactly_one_identifier(self):
@@ -173,7 +172,7 @@ class GuildInviteResponse(BaseModel):
     invite_id: str
     guild_id: str
     user_id: str
-    inviter_id: Optional[str] = None
+    inviter_id: str | None = None
     expires_at: datetime
 
     model_config = {"from_attributes": True}
@@ -182,8 +181,3 @@ class GuildInviteResponse(BaseModel):
     @classmethod
     def _as_str(cls, value):
         return str(value) if value is not None else None
-
-
-class GuildMemberRemove(BaseModel):
-    guild_id: str
-    member_id: str

@@ -6,8 +6,8 @@ same way, so there is one copy. Neither checks membership here: callers do.
 """
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Optional, Sequence
 
 from libs.db.models import Attachment, Channel, Message
 from libs.media import media_url
@@ -61,10 +61,10 @@ class MessageResponse(BaseModel):
     # (equal on a message never edited). See `libs.db.sequence`.
     seq: int
     change_seq: int
-    edited_at: Optional[datetime] = None
+    edited_at: datetime | None = None
     # Set only in the change feed: history leaves deleted messages out. A
     # deleted message has no text and no images.
-    deleted_at: Optional[datetime] = None
+    deleted_at: datetime | None = None
     attachments: list[AttachmentResponse] = []
 
     @field_validator("id", "sender_id", "channel_id", mode="before")

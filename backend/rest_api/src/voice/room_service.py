@@ -16,15 +16,15 @@ get to stay: the `participant_joined` webhook checks membership too
 (`VoiceService.handle_participant_change`), removes a non-member again and never
 puts them on the roster. What is left is the moment between their connect and
 that webhook. A shorter token lifetime would narrow when this can happen at all;
-the 6 h default is unchanged for now (review finding M2, 2026-11-28).
+the 6 h default is unchanged for now.
 """
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
-import structlog
 import jwt
+import structlog
 from src.core.config import settings
 
 logger = structlog.get_logger()
@@ -34,7 +34,7 @@ REQUEST_TIMEOUT_SECONDS = 3
 
 def _admin_token(room: str | None = None) -> str:
     """For one room, or without one, for listing them."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return jwt.encode(
         payload={
             "iss": settings.LIVEKIT_API_KEY,

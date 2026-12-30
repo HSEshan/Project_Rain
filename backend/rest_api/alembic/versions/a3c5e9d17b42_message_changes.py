@@ -1,6 +1,6 @@
 """message changes
 
-Two steps of tasks.md Phase 26 in one revision.
+Two steps in one revision.
 
 **A2b, contract.** `messages.seq` becomes NOT NULL. Any row a gateway from
 before A2 inserted while that deploy was rolling has no number; it is given

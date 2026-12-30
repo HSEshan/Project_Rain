@@ -4,7 +4,6 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Depends, status
 from libs.db.conversations import ChannelResponse, ReadState
 from src.auth.utils import user_dependency
-from src.core.rate_limit import GROUP_DM_USER, MARK_READ_USER, limit_user
 from src.channel.schemas import (
     ChannelMembers,
     GroupDMCreate,
@@ -14,6 +13,7 @@ from src.channel.schemas import (
     MarkRead,
 )
 from src.channel.service import ChannelService, get_channel_service
+from src.core.rate_limit import GROUP_DM_USER, MARK_READ_USER, limit_user
 from src.utils.ids import MAX_BULK_IDS, Id, PathId
 
 router = APIRouter(prefix="/channels", tags=["channels"])

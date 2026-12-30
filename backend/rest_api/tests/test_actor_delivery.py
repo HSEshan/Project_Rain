@@ -1,4 +1,4 @@
-"""Phase 26 B1: whoever makes a change hears about it too.
+"""Whoever makes a change hears about it too.
 
 The tab that made a change applies the REST response itself; the actor's other
 tabs only learn of it from an event. These pin that every mutation which used
@@ -10,7 +10,7 @@ from libs.event.schema import EventAction
 from src.channel.schemas import GroupDMCreate, GroupDMMemberAdd, GroupDMUpdate
 from src.channel.service import ChannelService
 from src.friendship.service import FriendshipService
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 def actions_for(recorder, user) -> list[str]:

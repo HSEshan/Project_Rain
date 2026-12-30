@@ -13,17 +13,17 @@ A ban can land on someone who has already left (`remove_guild_member`).
 """
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends
 from libs.db import Guild, GuildInviteLink, GuildMember, outbox
+from libs.permissions import GuildPermission, allows
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.database.core import get_db
 from src.guild import audit
 from src.guild.audit import AuditAction
-from libs.permissions import GuildPermission, allows
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
     InviteLinkAccepted,
@@ -67,7 +67,7 @@ class InviteLinkService(GuildService):
             await GuildRepository.require_permission(
                 self.db, guild_id, user.id, GuildPermission.INVITE
             )
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             # Dead links have no use and nothing else ever removes them
             await self.db.execute(
                 delete(GuildInviteLink).where(
@@ -110,7 +110,7 @@ class InviteLinkService(GuildService):
             )
             query = select(GuildInviteLink).where(
                 GuildInviteLink.guild_id == guild_id,
-                *_usable(datetime.now(timezone.utc)),
+                *_usable(datetime.now(UTC)),
             )
             if not allows(standing, GuildPermission.MANAGE_GUILD):
                 query = query.where(GuildInviteLink.creator_id == user.id)
@@ -149,7 +149,7 @@ class InviteLinkService(GuildService):
     async def preview(self, code: str) -> InviteLinkPreview:
         """What the link is for, shown before signing in. Public, so it says only
         what the person holding the link is being invited to."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         async with self.db.begin():
             result = await self.db.execute(
                 select(Guild)
@@ -194,7 +194,7 @@ class InviteLinkService(GuildService):
             # The check and the increment are one statement. Read-then-write here
             # lets two people through on the last use of a limited link.
             # Read the clock here, not on entry: the lookups above can take a while.
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             spent = await self.db.execute(
                 update(GuildInviteLink)
                 .where(GuildInviteLink.code == code, *_usable(now))

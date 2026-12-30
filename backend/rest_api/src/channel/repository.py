@@ -1,6 +1,6 @@
+from libs.db import Channel, ChannelMember, ChannelType, Message, User, generate_timestamp
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from libs.db import Channel, ChannelMember, ChannelType, Message, User, generate_timestamp
 from src.channel.schemas import DMChannelCreate
 from src.utils.exceptions import NotFoundException
 

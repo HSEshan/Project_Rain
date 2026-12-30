@@ -216,9 +216,9 @@ served over plain http. `POST /auth/logout` revokes the family server-side.
 
 `backup.sh` dumps Postgres, gzips it, refuses to keep a dump that is not valid
 gzip or contains no tables, and prunes to the newest 30. `restore.sh` asks you
-to type the database name rather than `y`. Both are documented in `DEPLOY.md`
-R10a, including the cron line and the `OFFSITE_CMD` hook for copying a dump off
-the box, which is the part a same-machine backup does not cover.
+to type the database name rather than `y`. Set `OFFSITE_CMD` to copy each dump
+off the box, which is the part a same-machine backup does not cover; the header
+of `backup.sh` shows it and the cron line.
 
 Run the restore against the dev stack before you need it in anger. A backup
 nobody has restored is a hope.

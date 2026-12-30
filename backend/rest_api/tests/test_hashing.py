@@ -80,7 +80,7 @@ def test_registration_rejects_nul_with_validation_error() -> None:
     import pydantic
     from src.auth.schemas import UserCreate
 
-    fields = {name: None for name in UserCreate.model_fields}
+    fields = dict.fromkeys(UserCreate.model_fields)
     with pytest.raises(pydantic.ValidationError) as err:
         UserCreate.model_validate({**fields, "password": "Abc1!x\x00yz"})
     assert "NUL" in str(err.value)

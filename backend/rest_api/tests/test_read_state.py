@@ -9,11 +9,12 @@ import pytest
 from libs.db import ChannelMember, Message, conversations
 from libs.event.schema import EventAction
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from src.channel.schemas import MarkRead
 from src.channel.service import ChannelService
 from src.message.service import MessageService
 from src.utils.exceptions import NotFoundException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 from tests.test_message_service import guild_text, head, post
 
 
@@ -55,7 +56,7 @@ def test_a_membership_needs_a_read_position(side_effects):
             _, text, p = await guild_text(w)
             async with w.session() as db:
                 db.add(ChannelMember(channel_id=text, user_id=p["out"].id))
-                with pytest.raises(Exception):
+                with pytest.raises(IntegrityError):
                     await db.flush()
 
     run(scenario())
@@ -100,7 +101,7 @@ def test_a_position_past_the_counter_is_capped(side_effects):
 
 
 def test_a_time_from_an_old_tab_is_ignored(side_effects):
-    """`up_to` was removed in A5b. A tab from before A5 still sends it, and it
+    """`up_to` was replaced by `seq`. A tab from before that still sends it, and it
     is dropped like any unknown field, so that tab reads everything: what it
     meant, give or take a message that landed in flight. Refusing it instead
     would leave that tab unable to clear an unread mark at all."""

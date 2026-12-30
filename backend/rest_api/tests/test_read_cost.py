@@ -11,7 +11,7 @@ from src.message.service import MessageService
 from src.user.schemas import BulkUserRequest, UserResponse
 from src.user.service import UserService
 from src.utils.exceptions import ForbiddenException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 from tests.test_message_service import post
 
 

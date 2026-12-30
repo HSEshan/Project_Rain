@@ -23,10 +23,9 @@ from datetime import timedelta
 
 import structlog
 from libs.db import (
+    DIRECT_CHANNEL_TYPES,
     Channel,
     ChannelMember,
-    DIRECT_CHANNEL_TYPES,
-    allocate_seqs,
     ChannelType,
     FriendRequest,
     Friendship,
@@ -40,6 +39,7 @@ from libs.db import (
     GuildMemberStatus,
     Message,
     User,
+    allocate_seqs,
     generate_id,
     generate_timestamp,
 )
@@ -618,9 +618,8 @@ async def _seed_read_state(
 async def seed_demo(session_factory) -> None:
     """Create the demo account if missing and reset it. One transaction."""
     stale_media: list[str] = []
-    async with session_factory() as session:
-        async with session.begin():
-            await reset_demo_state(session, stale_media)
+    async with session_factory() as session, session.begin():
+        await reset_demo_state(session, stale_media)
     await delete_quietly(stale_media)
     logger.info("Demo data is seeded")
 

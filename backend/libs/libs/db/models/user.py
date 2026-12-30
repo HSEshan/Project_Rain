@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from libs.media import media_url
@@ -32,12 +31,12 @@ class User(Base):
     # The first thing a user may say about themselves. Nullable rather than
     # defaulted to "": null means "never wrote one", which is what the card
     # renders a prompt for, and it is also what clearing a bio returns to.
-    bio: Mapped[Optional[str]] = mapped_column(
+    bio: Mapped[str | None] = mapped_column(
         String(BIO_MAX_LENGTH), nullable=True
     )
     # Storage key of the avatar, never a URL: the URL depends on where media is
     # served from (see libs.media), and a key survives a change of backend.
-    avatar_key: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    avatar_key: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp
     )
@@ -48,7 +47,7 @@ class User(Base):
     )
 
     @property
-    def avatar_url(self) -> Optional[str]:
+    def avatar_url(self) -> str | None:
         """What response models read. The key stays server-side."""
         return media_url(self.avatar_key)
 

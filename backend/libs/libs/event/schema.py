@@ -1,13 +1,12 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Optional
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
 
 def get_timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def generate_id() -> str:
@@ -16,7 +15,6 @@ def generate_id() -> str:
 
 class EventType(str, Enum):
     MESSAGE = "message"
-    CALL = "call"
     NOTIFICATION = "notification"
     FRIEND_REQUEST = "friend_request"
     # Someone joined or left a voice channel. Addressed to that channel, so it
@@ -120,7 +118,7 @@ class Event(BaseModel):
     # A user id or a channel id, by `target_type`
     target_id: str
     text: str
-    metadata: Optional[dict] = None
+    metadata: dict | None = None
     timestamp: str = Field(default_factory=get_timestamp)
 
     @field_validator("sender_id", "target_id")
@@ -128,8 +126,8 @@ class Event(BaseModel):
     def validate_ids(cls, v: str) -> str:
         try:
             UUID(v, version=4)
-        except ValueError:
-            raise ValueError(f"Invalid UUID: {v}")
+        except ValueError as error:
+            raise ValueError(f"Invalid UUID: {v}") from error
         return v
 
     @field_validator("timestamp")
@@ -137,8 +135,8 @@ class Event(BaseModel):
     def validate_timestamp(cls, v: str) -> str:
         try:
             datetime.fromisoformat(v)
-        except Exception:
-            raise ValueError(f"Invalid ISO8601 timestamp: {v}")
+        except Exception as error:
+            raise ValueError(f"Invalid ISO8601 timestamp: {v}") from error
         return v
 
     @property

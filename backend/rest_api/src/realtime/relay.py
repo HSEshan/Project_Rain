@@ -107,7 +107,7 @@ class OutboxRelay:
                     raw = await connection.get_raw_connection()
                     driver = raw.driver_connection
                     closed = asyncio.Event()
-                    driver.add_termination_listener(lambda _: closed.set())
+                    driver.add_termination_listener(lambda _, closed=closed: closed.set())
                     await driver.add_listener(NOTIFY_CHANNEL, self._on_notice)
                     try:
                         self._wake.set()

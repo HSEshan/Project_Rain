@@ -134,7 +134,7 @@ class AuthService(BaseService):
         return await self.issue_session(user_to_login)
 
     # ------------------------------------------------------------------
-    # Sessions (Phase 15)
+    # Sessions
     #
     # Three entry points, one shape: `issue_session` starts a family at
     # sign-in, `rotate_session` moves it forward, `revoke_session` ends it.
@@ -150,8 +150,7 @@ class AuthService(BaseService):
         )
         # An explicit commit rather than `async with self.db.begin()`. The
         # caller has already run selects on this session, so the transaction is
-        # open — opening another raises "transaction already begun", which is
-        # the Phase 1 bug that cost an afternoon in `create_guild_channel`.
+        # open, and opening another raises "transaction already begun".
         await self.db.commit()
 
         access = await self._access_token(user, family_id)
@@ -298,14 +297,13 @@ class AuthService(BaseService):
         head = await self._family_head(row.family_id) or await self._family_head(
             row.family_id
         )
-        if head is not None and row.revoked_at is not None:
-            if now - row.revoked_at <= grace:
-                logger.info(
-                    "Refresh token replayed inside the grace window",
-                    user_id=str(row.user_id),
-                    family_id=str(row.family_id),
-                )
-                return head
+        if head is not None and row.revoked_at is not None and now - row.revoked_at <= grace:
+            logger.info(
+                "Refresh token replayed inside the grace window",
+                user_id=str(row.user_id),
+                family_id=str(row.family_id),
+            )
+            return head
 
         logger.warning(
             "Refresh token reuse detected, revoking family",

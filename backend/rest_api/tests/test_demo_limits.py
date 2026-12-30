@@ -18,7 +18,7 @@ from src.guild.service import GuildService, get_guild_service
 from src.utils.exceptions import AlreadyExistsException, ForbiddenException
 from src.voice import service as voice
 from tests.conftest import override_dependency
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 GUILD = "00000000-0000-4000-8000-000000000001"
 
@@ -117,7 +117,7 @@ def test_a_username_is_taken_whatever_its_case(side_effects):
 
 
 def test_a_username_has_a_longest_length():
-    ok = dict(email="e@example.com", password="Passw0rd!")
+    ok = {"email": "e@example.com", "password": "Passw0rd!"}
     UserCreate(username="a" * USERNAME_MAX_LENGTH, **ok)
     with pytest.raises(ValueError, match="at most 32"):
         UserCreate(username="a" * (USERNAME_MAX_LENGTH + 1), **ok)

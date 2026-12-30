@@ -5,7 +5,7 @@ link answers exactly like one that never existed, and nothing that refuses
 spends a use.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from libs.db import GuildInviteLink, GuildMember, GuildMemberRole
@@ -17,7 +17,7 @@ from src.utils.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 async def setup(w):
@@ -28,7 +28,7 @@ async def setup(w):
     await w.member(guild_id, admin, GuildMemberRole.ADMIN)
     await w.member(guild_id, mem)
     await w.member(guild_id, mem2)
-    return guild_id, dict(owner=owner, admin=admin, mem=mem, mem2=mem2, out=out)
+    return guild_id, {"owner": owner, "admin": admin, "mem": mem, "mem2": mem2, "out": out}
 
 
 async def uses(w, code):
@@ -69,9 +69,9 @@ def test_members_see_their_own_links_and_admins_see_all(side_effects):
             mine = await make(w, p["mem"], guild_id)
             theirs = await make(w, p["mem2"], guild_id)
 
-            seen = {l.code for l in await w.call(InviteLinkService, "list_links", p["mem"], guild_id)}
+            seen = {link.code for link in await w.call(InviteLinkService, "list_links", p["mem"], guild_id)}
             assert seen == {mine.code}
-            seen = {l.code for l in await w.call(InviteLinkService, "list_links", p["admin"], guild_id)}
+            seen = {link.code for link in await w.call(InviteLinkService, "list_links", p["admin"], guild_id)}
             assert seen == {mine.code, theirs.code}
             with pytest.raises(NotFoundException):
                 await w.call(InviteLinkService, "list_links", p["out"], guild_id)
@@ -167,7 +167,7 @@ def test_an_expired_link_is_dead(side_effects):
                 await db.execute(
                     update(GuildInviteLink)
                     .where(GuildInviteLink.code == link.code)
-                    .values(expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+                    .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
                 )
                 await db.commit()
             with pytest.raises(NotFoundException) as refused:

@@ -1,7 +1,6 @@
 """Where uploaded bytes live. Three operations and two implementations.
 
-The seam exists so image upload could ship on the VPS without waiting on AWS
-(tasks.md, Phase 19). `LocalStorage` writes to a volume that Caddy serves at
+`LocalStorage` writes to a volume that Caddy serves at
 `/media`; `S3Storage` writes to a private bucket that CloudFront serves at the
 same path. Nothing outside this module knows which is running: callers store
 the key, and `libs.media.media_url` turns a key into `/media/{key}` for both.
@@ -163,8 +162,7 @@ def check_media_writable() -> bool:
     except OSError as error:
         logger.error(
             "Media root is not writable, every upload will fail. If the volume "
-            "predates the non-root image, chown it to the image user once "
-            "(DEPLOY.md, non-root containers)",
+            "predates the non-root image, chown it to the image user once",
             media_root=str(root),
             uid=os.getuid() if hasattr(os, "getuid") else None,
             error=str(error),

@@ -1,4 +1,4 @@
-"""The gateway survives running out of file descriptors (Phase 23).
+"""The gateway survives running out of file descriptors.
 
 At 976 sockets against a limit of 1024 the 2026-11-28 load test hit `EMFILE`,
 and latency collapsed for everyone (`backend/tests/load/README.md`). Two
@@ -23,23 +23,23 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.core import capacity  # noqa: E402
-from src.core import setup as setup_module  # noqa: E402
-from src.core.capacity import (  # noqa: E402
+from src.core import capacity
+from src.core import setup as setup_module
+from src.core.capacity import (
     MIN_FD_RESERVE,
     RateLimitedLog,
     install_fd_exhaustion_handler,
     is_fd_exhaustion,
     resolve_socket_cap,
 )
-from src.websocket import manager as manager_module  # noqa: E402
-from src.websocket.manager import (  # noqa: E402
+from src.websocket import manager as manager_module
+from src.websocket.manager import (
     MAX_SOCKETS_PER_USER,
     WS_1013_TRY_AGAIN_LATER,
     websocket_manager,
 )
-from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
-from test_socket_lifecycle import (  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis
+from test_socket_lifecycle import (
     USER,
     FailingRedis,
     ScriptedSocket,

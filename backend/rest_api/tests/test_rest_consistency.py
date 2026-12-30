@@ -4,13 +4,12 @@ import pytest
 from libs.db import FriendRequest, Friendship, User
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-
 from src.friendship.service import FriendshipService
 from src.media.images import ProcessedImage
 from src.media.service import MediaService
 from src.user.service import UserService
 from src.utils.exceptions import AlreadyExistsException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 def test_accept_during_repeat_request(side_effects, monkeypatch):

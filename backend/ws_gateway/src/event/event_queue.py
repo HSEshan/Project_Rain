@@ -1,6 +1,5 @@
 import asyncio
 from collections import defaultdict
-from typing import Dict, List
 
 import structlog
 from libs.event.schema import Event
@@ -18,7 +17,7 @@ DRAIN_SECONDS = 5
 
 class EventQueue:
     def __init__(self):
-        self.batch: Dict[str, List[Event]] = defaultdict(list)
+        self.batch: dict[str, list[Event]] = defaultdict(list)
         self.batch_size = 0
         self._in_flight = 0
         self._stopping = asyncio.Event()
@@ -77,12 +76,12 @@ class EventQueue:
                 async with asyncio.timeout(BACKPRESSURE_TIMEOUT_SECONDS):
                     while self.batch_size + self._in_flight >= settings.MAX_PENDING_EVENTS:
                         await asyncio.sleep(0.01)
-            except TimeoutError:
+            except TimeoutError as error:
                 # The batch loop is not draining. Refusing loudly beats queueing
                 # into a process that is already failing.
                 raise RuntimeError(
                     "Event buffer full and not draining; dropping inbound event"
-                )
+                ) from error
 
         if self._stopping.is_set():
             raise RuntimeError("Event processor stopping")

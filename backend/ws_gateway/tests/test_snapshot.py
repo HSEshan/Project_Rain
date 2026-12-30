@@ -19,13 +19,13 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.api import router  # noqa: E402
-from src.database import bounded  # noqa: E402
-from src.websocket import snapshot  # noqa: E402
-from src.websocket.manager import MAX_PENDING_FRAMES, websocket_manager  # noqa: E402
-from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
-from signed_in import open_as  # noqa: E402
-from test_socket_lifecycle import USER, ScriptedSocket, token  # noqa: E402
+from signed_in import open_as
+from src.api import router
+from src.database import bounded
+from src.websocket import snapshot
+from src.websocket.manager import MAX_PENDING_FRAMES, websocket_manager
+from test_routing_race import CHANNELS, FakeBus, FakeRedis
+from test_socket_lifecycle import USER, ScriptedSocket, token
 
 READY = {"event_type": "ready", "snapshot": {"channels": []}}
 

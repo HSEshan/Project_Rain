@@ -1,11 +1,10 @@
 # Logs off the box, one metric derived from them, and alarms that actually
-# reach a person. tasks.md Phase 21: "logs off the box and one alarm that
-# actually fires". scripts/test-alarm.sh fires it for real, end to end.
+# reach a person. scripts/test-alarm.sh fires it for real, end to end.
 #
 # Every container logs straight to this group through Docker's awslogs driver
 # (aws/docker-compose.aws.yml), one stream per container. No agent to install
-# or keep running, and nothing is written to the instance's disk, which is the
-# log-rotation problem the VPS still has (Phase 6).
+# or keep running, and nothing is written to the instance's disk,
+# so nothing needs rotating.
 
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/${var.project}/${var.environment}"

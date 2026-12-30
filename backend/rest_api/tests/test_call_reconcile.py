@@ -6,7 +6,7 @@ from src.auth.utils import CurrentUser
 from src.voice import reconcile
 from src.voice import service as voice_service
 from src.voice.service import VoiceService
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 from tests.test_friendship_and_voice import guild_voice_channel, voice_events
 
 
@@ -62,7 +62,7 @@ async def call_with(w, *names):
     return await guild_voice_channel(w, guild), people
 
 
-def test_someone_whose_leaving_was_lost_is_removed_and_announced(compare, side_effects):  # noqa: F811
+def test_someone_whose_leaving_was_lost_is_removed_and_announced(compare, side_effects):
     async def scenario():
         async with world() as w:
             room, (ann,) = await call_with(w, "ann")
@@ -75,7 +75,7 @@ def test_someone_whose_leaving_was_lost_is_removed_and_announced(compare, side_e
     run(scenario())
 
 
-def test_someone_whose_joining_was_lost_is_added(compare, side_effects):  # noqa: F811
+def test_someone_whose_joining_was_lost_is_added(compare, side_effects):
     async def scenario():
         async with world() as w:
             room, (ann,) = await call_with(w, "ann")
@@ -88,7 +88,7 @@ def test_someone_whose_joining_was_lost_is_added(compare, side_effects):  # noqa
     run(scenario())
 
 
-def test_a_roster_that_is_right_is_left_alone(compare, side_effects):  # noqa: F811
+def test_a_roster_that_is_right_is_left_alone(compare, side_effects):
     async def scenario():
         async with world() as w:
             room, (ann,) = await call_with(w, "ann")
@@ -101,7 +101,7 @@ def test_a_roster_that_is_right_is_left_alone(compare, side_effects):  # noqa: F
     run(scenario())
 
 
-def test_someone_who_reconnects_during_the_check_stays(compare, side_effects):  # noqa: F811
+def test_someone_who_reconnects_during_the_check_stays(compare, side_effects):
     async def scenario():
         async with world() as w:
             room, (ann,) = await call_with(w, "ann")
@@ -121,7 +121,7 @@ def test_someone_who_reconnects_during_the_check_stays(compare, side_effects):  
 
 
 @pytest.mark.parametrize("silent", ["livekit", "redis", "room"])
-def test_no_answer_changes_nothing(compare, side_effects, silent):  # noqa: F811
+def test_no_answer_changes_nothing(compare, side_effects, silent):
     async def scenario():
         async with world() as w:
             room, (ann,) = await call_with(w, "ann")

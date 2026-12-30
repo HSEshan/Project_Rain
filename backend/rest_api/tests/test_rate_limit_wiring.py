@@ -2,11 +2,11 @@
 
 `test_rate_limit.py` covers the limiter itself. A limit nobody attached does
 nothing, and removing one from a route's `dependencies` is a one-line diff that
-no other test would notice. The table below is AGENTS.md's list ("login
+no other test would notice. The table below lists every limit: login
 (address and account), register, refresh, demo login, uploads, PATCH /users/me
-and websocket messages", plus the invite-link routes, message writes, and the
+and websocket messages, plus the invite-link routes, message writes, and the
 social actions that land on someone else: friend requests, guild invites by
-username, group-DM create/add, and marking a channel read).
+username, group-DM create/add, and marking a channel read.
 """
 
 import pytest

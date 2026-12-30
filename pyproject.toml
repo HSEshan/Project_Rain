@@ -1,0 +1,37 @@
+# Lint and format rules for all the Python here. Each service installs its own
+# packages from its own requirements file, so there is no project to build.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# Migrations are a record of what ran, so they are left as they were
+extend-exclude = ["backend/rest_api/alembic/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F",  # plain mistakes
+    "I",       # import order
+    "B",       # likely bugs
+    "UP",      # current Python syntax
+    "C4", "SIM",
+    "RUF100",  # a "noqa" that hides nothing
+]
+ignore = [
+    "E501",   # the formatter wraps code; long comments and strings are fine
+    "B008",   # FastAPI declares dependencies as default arguments
+    "B905",   # zip(strict=...) where the lengths are equal by construction
+    "SIM105", "SIM117", "UP047",  # style, no clearer here
+    "UP042",  # StrEnum changes what str() gives, and that is sent to clients
+]
+
+[tool.ruff.lint.isort]
+# Installed or run from its own folder, so sorted with the packages
+known-third-party = ["libs", "src", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# Pytest fixtures are imported by name and then shadowed by the argument
+"**/tests/**" = ["F811", "F401"]
+# Something has to run before these imports: logging, the path, env values
+"backend/rest_api/main.py" = ["E402"]
+"backend/export_contract.py" = ["E402"]
+"backend/rest_api/tests/{service_db,test_contract}.py" = ["E402"]

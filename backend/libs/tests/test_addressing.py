@@ -6,9 +6,8 @@
 import unittest
 from uuid import uuid4
 
-from pydantic import ValidationError
-
 from libs.event.schema import Event, EventType, TargetType
+from pydantic import ValidationError
 
 SENDER = str(uuid4())
 CHANNEL = str(uuid4())
@@ -37,11 +36,11 @@ class Accessors(unittest.TestCase):
 
     def test_reading_a_user_event_as_a_channel_raises(self):
         with self.assertRaises(ValueError):
-            event(target_type=TargetType.USER, target_id=USER).channel_id
+            _ = event(target_type=TargetType.USER, target_id=USER).channel_id
 
     def test_reading_a_channel_event_as_a_user_raises(self):
         with self.assertRaises(ValueError):
-            event().user_id
+            _ = event().user_id
 
 
 class Refused(unittest.TestCase):

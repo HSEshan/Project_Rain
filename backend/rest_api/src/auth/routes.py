@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from fastapi.responses import JSONResponse
@@ -66,7 +66,7 @@ async def login_user(
 )
 async def refresh_session(
     response: Response,
-    rain_refresh: Annotated[Optional[str], Cookie(alias=REFRESH_COOKIE_NAME)] = None,
+    rain_refresh: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
     service: AuthService = Depends(get_auth_service),
 ):
     """Exchange the refresh cookie for a new access token, and rotate it.
@@ -101,8 +101,8 @@ async def refresh_session(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     response: Response,
-    rain_refresh: Annotated[Optional[str], Cookie(alias=REFRESH_COOKIE_NAME)] = None,
-    access: Annotated[Optional[str], Cookie(alias=ACCESS_COOKIE_NAME)] = None,
+    rain_refresh: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
+    access: Annotated[str | None, Cookie(alias=ACCESS_COOKIE_NAME)] = None,
     service: AuthService = Depends(get_auth_service),
 ):
     """Revoke the session server-side, then clear the cookie.

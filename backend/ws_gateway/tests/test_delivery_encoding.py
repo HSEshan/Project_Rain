@@ -1,4 +1,4 @@
-"""One event that cannot be encoded skips only itself (hot-path review L1).
+"""One event that cannot be encoded skips only itself.
 
 Delivery serialises each event once with orjson, outside the per-socket
 sends. orjson refuses integers above 64 bits, which the stdlib json it
@@ -19,12 +19,12 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from libs.event.schema import Event, EventType, TargetType  # noqa: E402
-from src.auth.models import CurrentUser  # noqa: E402
-from src.event import event_dispatcher as dispatcher_module  # noqa: E402
-from src.event.event_dispatcher import EventDispatcher  # noqa: E402
-from test_routing_race import FakeRedis, make_manager  # noqa: E402
-from test_token_expiry import RecordingSocket  # noqa: E402
+from libs.event.schema import Event, EventType, TargetType
+from src.auth.models import CurrentUser
+from src.event import event_dispatcher as dispatcher_module
+from src.event.event_dispatcher import EventDispatcher
+from test_routing_race import FakeRedis, make_manager
+from test_token_expiry import RecordingSocket
 
 USER = str(uuid4())
 SENDER = str(uuid4())
@@ -214,7 +214,7 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
 
 
 class TheActorsOwnChange(unittest.IsolatedAsyncioTestCase):
-    """A change reaches every tab of the person who made it (numbering review L5).
+    """A change reaches every tab of the person who made it.
 
     The editing tab applies the REST response at once, but its cursor moves on
     this event, and the actor's other tabs see the edit only through it. A

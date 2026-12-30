@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 from libs.db import DIRECT_CHANNEL_TYPES, MAX_GROUP_DM_MEMBERS, ChannelType
 from pydantic import AfterValidator, BaseModel, Field, field_validator
@@ -15,7 +15,7 @@ class DMChannelCreate(BaseModel):
 class GuildChannelCreate(BaseModel):
     type: ChannelType
     name: str
-    description: Optional[str] = None
+    description: str | None = None
 
     @field_validator("type")
     @classmethod
@@ -24,7 +24,7 @@ class GuildChannelCreate(BaseModel):
 
         The group-DM routes authorise by channel type, so a guild channel
         created as `group_dm` let any member add a friend from outside the
-        guild to it, and rename it (review finding L2, 2026-11-28).
+        guild to it, and rename it.
         """
         if type in DIRECT_CHANNEL_TYPES:
             raise ValueError("A guild channel must be a text or voice channel")
@@ -40,7 +40,7 @@ class GroupDMCreate(BaseModel):
     """
 
     user_ids: list[MemberId] = Field(min_length=2, max_length=MAX_GROUP_DM_MEMBERS - 1)
-    name: Optional[str] = Field(default=None, max_length=80)
+    name: str | None = Field(default=None, max_length=80)
 
     @field_validator("user_ids")
     @classmethod
@@ -55,7 +55,7 @@ class GroupDMMemberAdd(BaseModel):
 
 
 class GroupDMUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, max_length=80)
+    name: str | None = Field(default=None, max_length=80)
 
 
 class ChannelMemberResponse(BaseModel):
@@ -77,4 +77,4 @@ class MarkRead(BaseModel):
     """
 
     # `last_read_seq` is a BIGINT: past that the driver refuses the value, a 500.
-    seq: Optional[int] = Field(default=None, ge=0, le=2**63 - 1)
+    seq: int | None = Field(default=None, ge=0, le=2**63 - 1)

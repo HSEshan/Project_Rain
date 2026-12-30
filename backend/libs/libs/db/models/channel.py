@@ -1,11 +1,19 @@
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
-from sqlalchemy import UUID, BigInteger, DateTime
+from sqlalchemy import (
+    UUID,
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+    select,
+)
 from sqlalchemy import Enum as SQLAlchemyEnum
-from sqlalchemy import ForeignKey, Index, String, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -43,17 +51,17 @@ class Channel(Base):
     id: Mapped[str] = mapped_column(
         UUID, primary_key=True, default=generate_id
     )
-    name: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
+    name: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
     type: Mapped[ChannelType] = mapped_column(SQLAlchemyEnum(ChannelType), index=True)
-    guild_id: Mapped[Optional[str]] = mapped_column(
+    guild_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("guilds.id"), index=True, nullable=True
     )
-    description: Mapped[Optional[str]] = mapped_column(String, index=True)
+    description: Mapped[str | None] = mapped_column(String, index=True)
     # Group DMs only. Null for every other type: a guild channel's owner is the
     # guild's, and a two-person DM has no asymmetry to record. It moves to the
     # longest-standing remaining member when the owner leaves, so it never
     # points at someone who is no longer in the channel.
-    owner_id: Mapped[Optional[str]] = mapped_column(
+    owner_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -72,7 +80,7 @@ class Channel(Base):
     )
     # As `Guild.deleted_at`: nobody is a member any more, and the messages wait
     # for the purge.
-    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+    deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 

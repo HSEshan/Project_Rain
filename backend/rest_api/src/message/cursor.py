@@ -2,9 +2,8 @@
 
 Opaque on purpose. The client gets a string from one page and hands it back
 for the next, and never learns what is inside. It holds the oldest message's
-`seq`, so the next page is `seq < cursor`. It held `(created_at, id)` before
-Phase 26 A3, and because no client ever parsed it, that change needed no
-client release.
+`seq`, so the next page is `seq < cursor`. No client parses it, so what it
+holds can change without a client release.
 
 Not a secret and not signed: forging one only moves where your own page starts
 in a channel you are already allowed to read. The membership check is what
@@ -38,6 +37,6 @@ def decode_cursor(cursor: str) -> int:
         # bool is an int to Python, and is not a position
         if type(seq) is not int or not 1 <= seq <= MAX_SEQ:
             raise ValueError
-    except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError):
-        raise BadRequestException(INVALID)
+    except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError) as error:
+        raise BadRequestException(INVALID) from error
     return seq

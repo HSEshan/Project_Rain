@@ -1,4 +1,3 @@
-from typing import Optional
 
 from libs.db import MAX_MESSAGE_LENGTH
 from libs.db.changes import MessageResponse
@@ -33,5 +32,5 @@ class MessagePage(BaseModel):
     """
 
     messages: list[MessageResponse]
-    next_cursor: Optional[str] = None
+    next_cursor: str | None = None
     head: int

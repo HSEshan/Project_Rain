@@ -13,7 +13,7 @@ from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestCreate
 from src.utils.exceptions import AlreadyExistsException
 from tests.service_db import run
-from tests.test_membership_races_postgres import pytestmark, race, scratch  # noqa: F401
+from tests.test_membership_races_postgres import pytestmark, race, scratch
 
 PASSWORD = "Str0ng!pass"
 

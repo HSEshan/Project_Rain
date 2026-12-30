@@ -14,21 +14,21 @@ import json
 from datetime import timedelta
 from unittest.mock import AsyncMock
 
+import jwt
 import pytest
 from fastapi import status
-import jwt
 from libs.db import RefreshToken, User, generate_timestamp
 from libs.event.schema import EventAction
 from sqlalchemy import select, update
-from src.auth.service import AuthService
-from src.auth.utils import ALGORITHM, SECRET_KEY, create_access_token, hash_refresh_token
 from src.auth import service as auth_service
 from src.auth.revocations import relist_ended_sessions
+from src.auth.service import AuthService
+from src.auth.utils import ALGORITHM, SECRET_KEY, create_access_token, hash_refresh_token
 from src.channel.service import get_channel_service
 from src.core.config import settings
 from src.realtime.publisher import realtime_publisher
 from src.utils.exceptions import UnauthorizedException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 async def signed_in(w, name="alice"):

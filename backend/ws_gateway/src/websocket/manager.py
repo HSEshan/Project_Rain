@@ -2,7 +2,7 @@ import asyncio
 import itertools
 import random
 from collections import deque
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from weakref import WeakValueDictionary
 
 import structlog
@@ -621,8 +621,8 @@ class WebsocketManager:
 
 def seconds_until(exp: int) -> float:
     """How long until a token's `exp`; negative once it has passed."""
-    expiration = datetime.fromtimestamp(exp, tz=timezone.utc)
-    return (expiration - datetime.now(timezone.utc)).total_seconds()
+    expiration = datetime.fromtimestamp(exp, tz=UTC)
+    return (expiration - datetime.now(UTC)).total_seconds()
 
 
 websocket_manager = WebsocketManager()

@@ -5,8 +5,7 @@ over them in a guild, and is never possible in a DM. Anyone outside the channel
 is told the message does not exist.
 """
 
-from datetime import datetime, timedelta, timezone
-
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -31,7 +30,7 @@ from src.utils.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 async def post(
@@ -128,7 +127,7 @@ def test_history_pages_cover_the_channel_exactly_once(side_effects):
     async def scenario():
         async with world() as w:
             _, text, p = await guild_text(w)
-            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            start = datetime(2026, 1, 1, tzinfo=UTC)
             for i in range(120):
                 await post(w, text, p["mem"], content=f"m{i:03}", created_at=start + timedelta(seconds=i))
 
@@ -148,7 +147,7 @@ def test_messages_stamped_at_the_same_instant_are_neither_lost_nor_repeated(side
     async def scenario():
         async with world() as w:
             _, text, p = await guild_text(w)
-            same = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            same = datetime(2026, 1, 1, tzinfo=UTC)
             for i in range(7):
                 await post(w, text, p["mem"], content=f"t{i}", created_at=same)
 
@@ -165,7 +164,7 @@ def test_a_new_message_does_not_shift_the_next_page(side_effects):
     async def scenario():
         async with world() as w:
             _, text, p = await guild_text(w)
-            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            start = datetime(2026, 1, 1, tzinfo=UTC)
             for i, content in enumerate("abcdef"):
                 await post(w, text, p["mem"], content=content, created_at=start + timedelta(seconds=i))
 
@@ -515,7 +514,7 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
     async def scenario():
         async with world() as w:
             _, text, p = await guild_text(w)
-            earlier = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            earlier = datetime(2026, 1, 1, tzinfo=UTC)
             await post(w, text, p["mem"], content="kept", created_at=earlier)
             gone = await post(w, text, p["mem"], content="gone")
 
@@ -531,7 +530,7 @@ def test_a_deleted_message_is_no_longer_unread_or_the_last_activity(side_effects
             await w.call(MessageService, "delete_message", p["mem"], gone)
             unread, last, count = await state()
             assert unread == before[0] - 1 and count == before[2] - 1 == 0
-            assert last.replace(tzinfo=timezone.utc) == earlier
+            assert last.replace(tzinfo=UTC) == earlier
 
     run(scenario())
 
@@ -615,7 +614,7 @@ def test_the_purge_drops_old_tombstones_and_older_cursors_reload(side_effects):
                 await db.execute(
                     update(Message)
                     .where(Message.id == old)
-                    .values(deleted_at=datetime.now(timezone.utc) - timedelta(days=8))
+                    .values(deleted_at=datetime.now(UTC) - timedelta(days=8))
                 )
                 await db.commit()
             old_change = await w.scalar(select(Message.change_seq).where(Message.id == old))
@@ -649,7 +648,7 @@ def test_the_purge_works_in_batches_and_never_lowers_the_mark(side_effects):
             ids = [await post(w, text, p["mem"], content=str(i)) for i in range(3)]
             for message_id in ids:
                 await w.call(MessageService, "delete_message", p["mem"], message_id)
-            cutoff = datetime.now(timezone.utc) + timedelta(seconds=1)
+            cutoff = datetime.now(UTC) + timedelta(seconds=1)
 
             async with w.session() as db:
                 assert await purge_tombstones_once(db, cutoff, limit=2) == 2

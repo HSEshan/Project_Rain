@@ -8,8 +8,8 @@ it needs no host virtualenv:
 
 or, with RAIN_STACK=k8s, against the cluster in `k8s/local` (`stack.py`).
 
-It covers the Phase 1 acceptance path — register, friend, DM, guild create,
-guild channels, invite accept — plus the websocket round trip (message ->
+It covers the main path (register, friend, DM, guild create,
+guild channels, invite accept) plus the websocket round trip (message ->
 postgres -> second client), which is driven inside the ws_gateway container.
 
 It creates real rows in the dev database; user names are randomised per run.
@@ -43,7 +43,7 @@ def call(method, path, body=None, token=None, expect=None):
     except urllib.error.HTTPError as e:
         status, payload = e.code, e.read().decode()
     except urllib.error.URLError as e:
-        raise SystemExit(f"Cannot reach {BASE} ({e}). Is `docker compose up` running?")
+        raise SystemExit(f"Cannot reach {BASE} ({e}). Is `docker compose up` running?") from e
 
     try:
         parsed = json.loads(payload) if payload else None
@@ -302,7 +302,7 @@ check(
 )
 
 print("== refresh tokens ==")
-# Phase 15. The rules being checked are the ones that make rotation worth
+# The rules being checked are the ones that make rotation worth
 # having rather than a longer login: the refresh token is unreadable to the
 # page, it is spent exactly once, replaying a spent one kills the session, and
 # signing out actually revokes something.
@@ -906,7 +906,7 @@ status, _ = call("GET", f"/users/{bob['id']}/profile")
 check("profile requires auth", status == 401, f"got {status}")
 
 print("== profile bio ==")
-# Phase 16. The first route where a user edits themselves, so the checks are as
+# The first route where a user edits themselves, so the checks are as
 # much about what it refuses as what it stores.
 
 status, profile = call("GET", f"/users/{alice['id']}/profile", token=alice["token"])
@@ -1777,7 +1777,7 @@ check(
     str(state),
 )
 check(
-    "a read state carries no time-based position (removed in A5b)",
+    "a read state carries no time-based position",
     state is not None and "last_read_at" not in state,
     str(state),
 )
@@ -1981,16 +1981,16 @@ check("joining by link uses up a pending invite", pending == [], str(pending))
 _, member_links = call("GET", f"/guilds/{ig}/invite-links", token=il_member["token"])
 check(
     "a member lists only their own links",
-    [l["code"] for l in member_links or []] == [third["code"]],
+    [link["code"] for link in member_links or []] == [third["code"]],
     str(member_links),
 )
 _, owner_links = call("GET", f"/guilds/{ig}/invite-links", token=il_owner["token"])
 check(
     "an admin lists them all, and only live ones",
-    code in [l["code"] for l in owner_links or []]
-    and third["code"] in [l["code"] for l in owner_links or []]
-    and one_use["code"] not in [l["code"] for l in owner_links or []]
-    and expiring["code"] not in [l["code"] for l in owner_links or []],
+    code in [link["code"] for link in owner_links or []]
+    and third["code"] in [link["code"] for link in owner_links or []]
+    and one_use["code"] not in [link["code"] for link in owner_links or []]
+    and expiring["code"] not in [link["code"] for link in owner_links or []],
     str(owner_links),
 )
 status, body = call("DELETE", f"/guilds/{ig}/invite-links/{code}", token=il_member["token"])

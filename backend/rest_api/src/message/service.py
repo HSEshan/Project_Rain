@@ -1,7 +1,7 @@
+from datetime import UTC, datetime
+
 import structlog
 from fastapi import Depends
-from datetime import datetime, timezone
-
 from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs, outbox
 from libs.db.changes import (
     AttachmentResponse,
@@ -12,18 +12,18 @@ from libs.db.changes import (
     read_changes,
 )
 from libs.media import PENDING_DELETE
+from libs.permissions import GuildPermission, outranks
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
-from src.message.cursor import decode_cursor, encode_cursor
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.guild import audit
 from src.guild.audit import AuditAction
-from libs.permissions import GuildPermission, outranks
 from src.guild.repository import GuildRepository
 from src.media.service import MediaService
+from src.message.cursor import decode_cursor, encode_cursor
 from src.message.schemas import (
     MessageEdit,
     MessagePage,
@@ -34,7 +34,6 @@ from src.utils.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
-
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 100
@@ -178,7 +177,7 @@ class MessageService(BaseService):
                 raise BadRequestException("A message cannot be empty")
 
             message.content = edit.content
-            message.edited_at = datetime.now(timezone.utc)
+            message.edited_at = datetime.now(UTC)
             message.change_seq = await self._next_change_seq(message)
             await self.db.flush()
             response = MessageResponse(
@@ -211,7 +210,7 @@ class MessageService(BaseService):
 
         The row stays, with no text, `deleted_at` set and a new `change_seq`,
         so a client catching up from an older number is told it went. History
-        leaves it out. The tombstone purge (Phase 26 A6) removes it later.
+        leaves it out. The tombstone purge removes it later.
 
         The images are not left to the sweep, as images under a deleted
         *channel* are. The sweep runs only once an hour,
@@ -239,7 +238,7 @@ class MessageService(BaseService):
             )
             ids = [str(id_) for id_ in reserved.scalars()]
             message.content = ""
-            message.deleted_at = datetime.now(timezone.utc)
+            message.deleted_at = datetime.now(UTC)
             message.change_seq = await self._next_change_seq(message)
             seq, change_seq = message.seq, message.change_seq
             await outbox.add(

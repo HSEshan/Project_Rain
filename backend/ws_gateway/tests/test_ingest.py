@@ -19,11 +19,11 @@ from uuid import UUID, uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from libs.db import MAX_ATTACHMENTS_PER_MESSAGE, MAX_MESSAGE_LENGTH  # noqa: E402
-from libs.event.schema import EventType, TargetType  # noqa: E402
-from sqlalchemy.exc import IntegrityError  # noqa: E402
-from src.message.dispatcher import MessageEventDispatcher  # noqa: E402
-from src.message.ingest import (  # noqa: E402
+from libs.db import MAX_ATTACHMENTS_PER_MESSAGE, MAX_MESSAGE_LENGTH
+from libs.event.schema import EventType, TargetType
+from sqlalchemy.exc import IntegrityError
+from src.message.dispatcher import MessageEventDispatcher
+from src.message.ingest import (
     build_client_event,
     parse_client_frame,
     rate_limited_frame,
@@ -277,7 +277,7 @@ class InsertIsolation(unittest.TestCase):
         self.assertEqual(session.stored, [e.event_id for e in good])
 
     def test_the_retry_locks_channels_in_sorted_order(self):
-        # Review L3: the per-event retry keeps each channel locked until the
+        # The per-event retry keeps each channel locked until the
         # outer commit, so it has to take channels in the same order as
         # `allocate_seqs`, or two gateways can deadlock. Within a channel,
         # arrival order (and so numbering order) is kept, and the caller still

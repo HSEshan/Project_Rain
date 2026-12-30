@@ -4,17 +4,25 @@ from unittest.mock import AsyncMock
 
 import pytest
 from libs.db import (
-    Channel, ChannelMember, ChannelType, FriendRequest, Friendship, Guild,
-    GuildBan, GuildMember, Message, User, generate_timestamp,
+    Channel,
+    ChannelMember,
+    ChannelType,
+    FriendRequest,
+    Friendship,
+    Guild,
+    GuildBan,
+    GuildMember,
+    Message,
+    User,
+    generate_timestamp,
 )
 from sqlalchemy import delete, select
-
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
 from src.channel.service import ChannelService
 from src.demo import seed
 from src.demo.data import DEMO, DEMO_GUILD_NAME
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 @pytest.fixture(autouse=True)

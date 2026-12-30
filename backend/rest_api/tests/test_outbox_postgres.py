@@ -12,7 +12,7 @@ from src.realtime import events, relay
 from src.realtime.relay import OutboxRelay
 from src.user.service import UserService
 from tests.service_db import run
-from tests.test_membership_races_postgres import pytestmark, scratch  # noqa: F401
+from tests.test_membership_races_postgres import pytestmark, scratch
 
 
 class Bus:

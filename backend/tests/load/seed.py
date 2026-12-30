@@ -26,9 +26,6 @@ import sys
 from datetime import timedelta
 from uuid import uuid4
 
-from redis.asyncio import Redis
-from sqlalchemy import delete, select
-
 from libs.db import (
     Channel,
     ChannelMember,
@@ -43,6 +40,8 @@ from libs.db import (
 from libs.db.models.session import RefreshToken
 from libs.db.session import create_engine, create_session_factory
 from libs.rediskeys import RediKeys
+from redis.asyncio import Redis
+from sqlalchemy import delete, select
 from src.auth.utils import create_access_token
 from src.core.config import settings
 from src.realtime.publisher import REDIS_CONNECT_TIMEOUT_SECONDS, REDIS_SOCKET_TIMEOUT_SECONDS

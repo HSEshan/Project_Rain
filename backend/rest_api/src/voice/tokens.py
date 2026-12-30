@@ -13,7 +13,7 @@ along in `name` so other participants can render it without a lookup.
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from src.core.config import settings
@@ -39,7 +39,7 @@ def create_join_token(
     # cannot publish anything else. `screen_share_audio` is the sound of a shared
     # tab or screen, a track of its own.
     sources = ["microphone", "camera", "screen_share", "screen_share_audio"]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     claims = {
         "iss": api_key,
         "sub": user_id,

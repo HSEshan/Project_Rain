@@ -6,14 +6,13 @@ and the relay (`src/realtime/relay.py` in rest_api, run by the `worker` service)
 sends it. Both are kept or neither is.
 
 An event can be sent twice, when the relay stops between sending and deleting.
-Clients already ignore a second copy (Phase 26 B1).
+Clients ignore a second copy.
 """
-
-from sqlalchemy import func, insert, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.db.models.outbox import OutboxEvent
 from libs.event.schema import Event
+from sqlalchemy import func, insert, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # The Postgres channel that wakes the relay
 NOTIFY_CHANNEL = "outbox"

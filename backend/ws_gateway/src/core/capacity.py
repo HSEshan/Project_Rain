@@ -2,7 +2,7 @@
 
 At 976 sockets against the container's old limit of 1024 the gateway hit
 `EMFILE` and latency collapsed for every connected user, not only the refused
-ones (`backend/tests/load/README.md`, Phase 23). Raising `nofile` in compose
+ones (`backend/tests/load/README.md`). Raising `nofile` in compose
 moved the cliff; it did not remove it. Two things here keep the process
 usable when it gets close:
 

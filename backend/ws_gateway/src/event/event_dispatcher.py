@@ -1,5 +1,4 @@
 import asyncio
-from typing import List
 
 import orjson
 import structlog
@@ -108,7 +107,7 @@ class EventDispatcher:
                 logger.warning("Database unavailable, retrying batch", delay=delay)
                 await asyncio.sleep(delay)
 
-    async def send_events_to_clients(self, events: List[Event]):
+    async def send_events_to_clients(self, events: list[Event]):
 
         total = failed = 0
         refreshed = False
@@ -161,7 +160,7 @@ class EventDispatcher:
         logger.debug("Delivered", queued=total - failed, failed=failed, total=total)
         return failed == 0
 
-    async def _refresh_memberships(self, events: List[Event]) -> None:
+    async def _refresh_memberships(self, events: list[Event]) -> None:
         """For everyone the batch names, at the first change in it. All of them
         were committed before any of these events was sent, so one read does."""
         user_ids = {
@@ -176,7 +175,7 @@ class EventDispatcher:
                 # The periodic membership recheck reconciles missed changes.
                 logger.exception("Channel refresh failed", users=len(user_ids))
 
-    def _resolve_recipients(self, event: Event) -> List[str]:
+    def _resolve_recipients(self, event: Event) -> list[str]:
         """User-addressed events name their recipient directly; channel-addressed
         ones fan out to whichever members of that channel are on this gateway."""
         if event.target_type is TargetType.USER:

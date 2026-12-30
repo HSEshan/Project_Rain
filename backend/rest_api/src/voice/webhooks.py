@@ -10,8 +10,8 @@ the only thing that writes the voice roster.
 import base64
 import hashlib
 
-import structlog
 import jwt
+import structlog
 from jwt import PyJWTError
 
 logger = structlog.get_logger()

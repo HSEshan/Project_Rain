@@ -1529,10 +1529,8 @@ export interface components {
          * GuildResponse
          * @description A guild as one of its members sees it, with what that member may do.
          *
-         *     Added with the icon (Phase 19). These routes used to return the ORM row
-         *     with no response model, which was harmless only while every column was
-         *     public; a response model is the allowlist, and the icon added the first
-         *     column (`icon_key`) that should not leave the server as-is.
+         *     A response model is the allowlist of what leaves the server, and `icon_key`
+         *     is a column that should not leave as it is.
          */
         GuildResponse: {
             /** Assignable Roles */
@@ -3948,7 +3946,6 @@ export enum EventAction {
 }
 export enum EventType {
     MESSAGE = "message",
-    CALL = "call",
     NOTIFICATION = "notification",
     FRIEND_REQUEST = "friend_request",
     VOICE_STATE = "voice_state",

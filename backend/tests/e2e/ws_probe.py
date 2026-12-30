@@ -140,24 +140,23 @@ async def main() -> int:
 
     snapshot_matches = await ready_matches_rest(ctx["listed"])
 
-    async with connect(ctx["receiver"]) as receiver:
-        async with connect(ctx["sender"]) as sender:
-            # both sockets must be registered in redis before the send
-            await asyncio.sleep(1)
-            await sender.send(
-                json.dumps(
-                    {"event_type": "message", "target_id": CHANNEL, "text": TEXT}
-                )
+    async with connect(ctx["receiver"]) as receiver, connect(ctx["sender"]) as sender:
+        # both sockets must be registered in redis before the send
+        await asyncio.sleep(1)
+        await sender.send(
+            json.dumps(
+                {"event_type": "message", "target_id": CHANNEL, "text": TEXT}
             )
-            try:
-                async with asyncio.timeout(10):
-                    while True:
-                        raw = await receiver.recv()
-                        if json.loads(raw)["event_type"] == "message":
-                            break
-            except asyncio.TimeoutError:
-                print("  FAIL  second client received the message (timed out)")
-                return 1
+        )
+        try:
+            async with asyncio.timeout(10):
+                while True:
+                    raw = await receiver.recv()
+                    if json.loads(raw)["event_type"] == "message":
+                        break
+        except TimeoutError:
+            print("  FAIL  second client received the message (timed out)")
+            return 1
 
     event = json.loads(raw)
     delivered = event.get("text") == TEXT and event.get("target_id") == CHANNEL

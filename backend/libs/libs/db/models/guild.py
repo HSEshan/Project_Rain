@@ -1,12 +1,10 @@
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from libs.media import media_url
-from sqlalchemy import JSON, UUID, BigInteger, DateTime
+from sqlalchemy import JSON, UUID, BigInteger, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy import Enum as SQLAlchemyEnum
-from sqlalchemy import ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -23,7 +21,7 @@ class Guild(Base):
     )
     # Storage key, like `User.avatar_key`. Null is the common case: the letter
     # avatar is what most guilds will ever show.
-    icon_key: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    icon_key: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp
     )
@@ -34,12 +32,12 @@ class Guild(Base):
     )
     # Deleted, and waiting for `src/channel/purge.py` in rest_api. Its members
     # went at once, and every read goes through a membership.
-    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+    deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 
     @property
-    def icon_url(self) -> Optional[str]:
+    def icon_url(self) -> str | None:
         return media_url(self.icon_key)
 
 
@@ -86,7 +84,7 @@ class GuildInvite(Base):
     # Who sent it, so the recipient can see more than a guild name. Nullable
     # because invites predating this column have no answer, and because the
     # inviter may later delete their account — the invite is still valid.
-    inviter_id: Mapped[Optional[str]] = mapped_column(
+    inviter_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(
@@ -110,12 +108,12 @@ class GuildInviteLink(Base):
     )
     # Nullable for the reason `GuildInvite.inviter_id` is: a link outlives its
     # creator's account.
-    creator_id: Mapped[Optional[str]] = mapped_column(
+    creator_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
-    max_uses: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    max_uses: Mapped[int | None] = mapped_column(Integer, nullable=True)
     uses: Mapped[int] = mapped_column(Integer, default=0)
-    expires_at: Mapped[Optional[datetime]] = mapped_column(
+    expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -139,7 +137,7 @@ class GuildBan(Base):
     user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
-    banned_by: Mapped[Optional[str]] = mapped_column(
+    banned_by: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -164,11 +162,11 @@ class GuildAuditEntry(Base):
     guild_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("guilds.id", ondelete="CASCADE")
     )
-    actor_id: Mapped[Optional[str]] = mapped_column(
+    actor_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     action: Mapped[str] = mapped_column(String)
-    target_id: Mapped[Optional[str]] = mapped_column(
+    target_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     details: Mapped[dict] = mapped_column(JSON, default=dict)

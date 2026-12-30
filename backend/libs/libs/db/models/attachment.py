@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from sqlalchemy import UUID, DateTime, ForeignKey, Integer, String
@@ -40,7 +39,7 @@ class Attachment(Base):
     uploader_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    message_id: Mapped[Optional[str]] = mapped_column(
+    message_id: Mapped[str | None] = mapped_column(
         UUID,
         ForeignKey("messages.id", ondelete="SET NULL"),
         nullable=True,

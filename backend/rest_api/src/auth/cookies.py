@@ -16,7 +16,7 @@ Origin, so a sibling `*.eshanhs.dev` page (same-site, so Lax sends the cookie)
 could call /auth/refresh and read the new token.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Response
 from libs.cookies import access_cookie_name
@@ -66,7 +66,7 @@ def set_session_cookies(
     response.set_cookie(
         ACCESS_COOKIE_NAME,
         access.access_token,
-        expires=datetime.fromtimestamp(access.expires_at, timezone.utc),
+        expires=datetime.fromtimestamp(access.expires_at, UTC),
         path="/",
         httponly=True,
         secure=_secure(),

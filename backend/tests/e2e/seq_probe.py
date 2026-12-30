@@ -15,11 +15,11 @@ import sys
 
 sys.path.insert(0, "/app")
 
-from libs.db import Channel, Message  # noqa: E402
-from libs.event.schema import Event, EventType, TargetType  # noqa: E402
-from sqlalchemy import select  # noqa: E402
-from src.database.config import AsyncSessionLocal  # noqa: E402
-from src.message.dispatcher import MessageEventDispatcher  # noqa: E402
+from libs.db import Channel, Message
+from libs.event.schema import Event, EventType, TargetType
+from sqlalchemy import select
+from src.database.config import AsyncSessionLocal
+from src.message.dispatcher import MessageEventDispatcher
 
 ctx = json.loads(sys.argv[1])
 CHANNEL, SENDER = ctx["channel_id"], ctx["sender_id"]

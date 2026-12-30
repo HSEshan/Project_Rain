@@ -6,7 +6,7 @@ target, and that the rows left behind match the rule (a kicked member is out of
 every channel, a banned one cannot come back, a declined invite is gone).
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from libs.db import (
@@ -18,19 +18,18 @@ from libs.db import (
     GuildMember,
     GuildMemberRole,
 )
-from sqlalchemy import select, update
 from libs.permissions import Standing, assignable_roles, permissions_of
+from sqlalchemy import select, update
+from src.guild.invite_links import InviteLinkService
 from src.guild.schemas import GuildCreate, GuildUpdate, InviteLinkCreate
+from src.guild.service import GuildService
 from src.utils.exceptions import (
     AlreadyExistsException,
     BadRequestException,
     ForbiddenException,
     NotFoundException,
 )
-from tests.service_db import run, side_effects, world  # noqa: F401
-
-from src.guild.invite_links import InviteLinkService  # noqa: E402
-from src.guild.service import GuildService  # noqa: E402
+from tests.service_db import run, side_effects, world
 
 ADMIN, MODERATOR, MEMBER = (
     GuildMemberRole.ADMIN,
@@ -203,7 +202,7 @@ def test_an_expired_invite_cannot_be_accepted(side_effects):
                 await db.execute(
                     update(GuildInvite)
                     .where(GuildInvite.user_id == target.id)
-                    .values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+                    .values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
                 )
                 await db.commit()
             with pytest.raises(NotFoundException):
@@ -1000,7 +999,7 @@ def test_guilds_are_listed_oldest_first():
                 await db.execute(
                     update(Guild)
                     .where(Guild.id == older)
-                    .values(created_at=datetime.now(timezone.utc) - timedelta(days=1))
+                    .values(created_at=datetime.now(UTC) - timedelta(days=1))
                 )
                 await db.commit()
             listed = await w.call(GuildService, "get_user_guilds", owner)

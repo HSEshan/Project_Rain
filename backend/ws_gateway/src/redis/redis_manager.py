@@ -1,5 +1,5 @@
 import asyncio
-from typing import List, Sequence
+from collections.abc import Sequence
 
 import structlog
 from libs.rediskeys import RediKeys
@@ -11,7 +11,7 @@ logger = structlog.get_logger()
 
 # A Redis that hangs (rather than refusing) must not hang us: without these a
 # connect or command blocks forever, before any fail-open path can run
-# (review R-L3, 2026-11-30). TimeoutError is a RedisError, which the callers
+# TimeoutError is a RedisError, which the callers
 # already handle as "Redis is unavailable".
 REDIS_CONNECT_TIMEOUT_SECONDS = 2
 REDIS_SOCKET_TIMEOUT_SECONDS = 5
@@ -52,7 +52,7 @@ class RedisManager:
             await self.redis.aclose()
         logger.info("Disconnected from Redis")
 
-    async def get_user_channel_ids(self, user_id: str) -> List[str]:
+    async def get_user_channel_ids(self, user_id: str) -> list[str]:
         key = RediKeys.user_channels(user_id)
         if cached := await self.redis.smembers(key):
             return [channel_id.decode() for channel_id in cached]
@@ -65,7 +65,7 @@ class RedisManager:
     async def cache_user_channel_ids(
         self,
         user_id: str,
-        channel_ids: List[str],
+        channel_ids: list[str],
         ttl: int = 120,
     ):
         key = RediKeys.user_channels(user_id)
@@ -80,14 +80,14 @@ class RedisManager:
 
     async def query_channels_for_users(
         self, user_ids: Sequence[str]
-    ) -> dict[str, List[str]]:
+    ) -> dict[str, list[str]]:
         """Every listed user's channel ids, from Postgres, in one query.
 
         For the periodic membership recheck: the cache is neither read nor
         written, so a recheck can never put back a membership rest_api has just
         invalidated. A user with no channels maps to an empty list.
         """
-        found: dict[str, List[str]] = {str(user_id): [] for user_id in user_ids}
+        found: dict[str, list[str]] = {str(user_id): [] for user_id in user_ids}
         if not found:
             return found
         sql = text(
@@ -99,7 +99,7 @@ class RedisManager:
                 found.setdefault(str(user_id), []).append(str(channel_id))
         return found
 
-    async def query_user_channels_from_db(self, user_id: str) -> List[str]:
+    async def query_user_channels_from_db(self, user_id: str) -> list[str]:
         async with AsyncSessionLocal() as session:
             sql = text(
                 """

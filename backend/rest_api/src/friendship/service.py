@@ -1,18 +1,17 @@
 from fastapi import Depends
+from libs.db import FriendRequest, User, outbox
+from libs.db.people_guilds import get_friend_requests, get_friends
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
 from src.channel.repository import ChannelRepository
 from src.channel.schemas import DMChannelCreate
 from src.database.core import get_db
 from src.database.service import BaseService
-from libs.db import FriendRequest, outbox
-from libs.db.people_guilds import get_friend_requests, get_friends
 from src.demo.limits import refuse_demo_contact
 from src.friendship.repository import FriendshipRepository
 from src.friendship.schemas import FriendRequestAccept, FriendRequestCreate
 from src.realtime import events
 from src.user.repository import UserRepository
-from libs.db import User
 
 
 class FriendshipService(BaseService):

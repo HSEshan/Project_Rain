@@ -48,7 +48,7 @@ async def expect(socket, text: str):
             return False
         try:
             raw = await asyncio.wait_for(socket.recv(), timeout=remaining)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
         if json.loads(raw).get("text") == text:
             return True
@@ -57,37 +57,36 @@ async def expect(socket, text: str):
 async def main() -> int:
     sender_token, receiver_token = ctx["sender"]["token"], ctx["receiver"]["token"]
 
-    async with connect(sender_token) as sender:
-        async with connect(receiver_token) as tab_one:
-            tab_two = await connect(receiver_token)
-            await asyncio.sleep(1)  # both sockets registered before the send
+    async with connect(sender_token) as sender, connect(receiver_token) as tab_one:
+        tab_two = await connect(receiver_token)
+        await asyncio.sleep(1)  # both sockets registered before the send
 
-            both_text = ctx["text"] + " both"
-            await sender.send(
-                json.dumps(
-                    {"event_type": "message", "target_id": CHANNEL, "text": both_text}
-                )
+        both_text = ctx["text"] + " both"
+        await sender.send(
+            json.dumps(
+                {"event_type": "message", "target_id": CHANNEL, "text": both_text}
             )
-            got_one, got_two = await asyncio.gather(
-                expect(tab_one, both_text), expect(tab_two, both_text)
-            )
-            report("first tab received the message", got_one)
-            report("second tab received the message", got_two)
+        )
+        got_one, got_two = await asyncio.gather(
+            expect(tab_one, both_text), expect(tab_two, both_text)
+        )
+        report("first tab received the message", got_one)
+        report("second tab received the message", got_two)
 
-            # Closing one tab must leave the other one routed
-            await tab_two.close()
-            await asyncio.sleep(1)
+        # Closing one tab must leave the other one routed
+        await tab_two.close()
+        await asyncio.sleep(1)
 
-            after_text = ctx["text"] + " after close"
-            await sender.send(
-                json.dumps(
-                    {"event_type": "message", "target_id": CHANNEL, "text": after_text}
-                )
+        after_text = ctx["text"] + " after close"
+        await sender.send(
+            json.dumps(
+                {"event_type": "message", "target_id": CHANNEL, "text": after_text}
             )
-            report(
-                "remaining tab still receives after the other closes",
-                await expect(tab_one, after_text),
-            )
+        )
+        report(
+            "remaining tab still receives after the other closes",
+            await expect(tab_one, after_text),
+        )
 
     return 1 if FAILED else 0
 

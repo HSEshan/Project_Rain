@@ -16,13 +16,13 @@ from enum import StrEnum
 import structlog
 from fastapi import Depends
 from libs.db import GuildAuditEntry, User, generate_timestamp
+from libs.permissions import GuildPermission
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 from src.auth.utils import CurrentUser
 from src.database.core import get_db
 from src.database.service import BaseService
-from libs.permissions import GuildPermission
 from src.guild.repository import GuildRepository
 from src.guild.schemas import AuditEntryResponse
 

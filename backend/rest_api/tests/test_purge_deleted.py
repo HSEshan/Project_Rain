@@ -25,11 +25,11 @@ from src.guild.schemas import InviteLinkCreate
 from src.guild.service import GuildService
 from src.message.service import MessageService
 from src.utils.exceptions import NotFoundException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 @pytest.fixture(autouse=True)
-def purging(monkeypatch, side_effects):  # noqa: F811
+def purging(monkeypatch, side_effects):
     monkeypatch.setattr(purge.settings, "PURGE_DELETED", True)
     monkeypatch.setattr(purge, "PURGE_BATCH", 2)
     monkeypatch.setattr(purge, "delete_quietly", side_effects.delete_quietly)

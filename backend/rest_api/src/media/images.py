@@ -120,13 +120,13 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
             )
     except (UnsupportedMediaTypeException, MemoryError):
         raise
-    except Exception:
+    except Exception as error:
         # Everything, because Pillow has no common error for a damaged file: it
         # raises OSError, SyntaxError, ValueError, TypeError or struct.error
         # depending on which byte is wrong, some only while decoding pixels.
         raise UnsupportedMediaTypeException(
             "That file is not an image we can read. Use PNG, JPEG, WebP or GIF"
-        )
+        ) from error
 
 
 def _normalise_mode(image: Image.Image) -> Image.Image:

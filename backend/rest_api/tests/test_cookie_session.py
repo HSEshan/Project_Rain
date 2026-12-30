@@ -19,7 +19,7 @@ from src.demo.service import get_demo_service
 from src.guild.service import get_guild_service
 from src.realtime.publisher import realtime_publisher
 from tests.conftest import override_dependency
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 from tests.test_session_rotation import RevocationList, signed_in
 from tests.test_sessions import StubAuthService, a_session, set_cookie_header
 
@@ -36,7 +36,7 @@ def cookie():
 def test_the_access_cookie_is_out_of_reach_of_the_page(test_client):
     override_dependency(get_auth_service, lambda: StubAuthService(a_session()))
     header = set_cookie_header(test_client.post("/auth/refresh"))
-    [line] = [l for l in header.splitlines() if l.startswith(ACCESS_COOKIE_NAME)]
+    [line] = [line for line in header.splitlines() if line.startswith(ACCESS_COOKIE_NAME)]
     assert "HttpOnly" in line and "Path=/;" in line and "samesite=lax" in line.lower()
 
 

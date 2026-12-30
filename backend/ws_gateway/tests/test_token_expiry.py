@@ -20,13 +20,13 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import jwt  # noqa: E402
-from src.api import router  # noqa: E402
-from signed_in import open_as  # noqa: E402
-from src.core.config import settings  # noqa: E402
-from src.websocket.manager import websocket_manager  # noqa: E402
-from test_routing_race import FakeBus, FakeRedis  # noqa: E402
-from test_socket_lifecycle import no_snapshot  # noqa: E402
+import jwt
+from signed_in import open_as
+from src.api import router
+from src.core.config import settings
+from src.websocket.manager import websocket_manager
+from test_routing_race import FakeBus, FakeRedis
+from test_socket_lifecycle import no_snapshot
 
 # Real ids: Event validates them, unlike the routing-race fakes
 USER = str(uuid4())
@@ -109,7 +109,6 @@ class IncompleteTokenIsRefused(unittest.IsolatedAsyncioTestCase):
 
     async def test_signed_token_without_exp_or_sid_is_1008(self):
         from fastapi import WebSocketException
-
         from src.auth.service import get_current_user_ws
 
         whole = {

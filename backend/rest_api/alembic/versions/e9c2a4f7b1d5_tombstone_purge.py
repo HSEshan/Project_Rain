@@ -1,6 +1,6 @@
 """tombstone purge: channels.purged_seq and a partial index on deleted_at
 
-tasks.md Phase 26 A6. Tombstones older than the retention window are deleted
+Tombstones older than the retention window are deleted
 for good by an hourly job (`src/message/purge.py`). Each channel records the
 highest change number it purged, so `/changes` can tell a client whose cursor
 is older than that to reload rather than hand it a feed missing deletes.

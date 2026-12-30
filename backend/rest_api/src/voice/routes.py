@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, Header, Request, status
 from src.auth.utils import user_dependency
 from src.core.config import settings
 from src.utils.exceptions import UnauthorizedException
+from src.utils.ids import PathId
 from src.voice.schemas import VoiceJoinResponse, VoiceParticipants
 from src.voice.service import VoiceService, get_voice_service
 from src.voice.webhooks import WebhookVerificationError, verify
-from src.utils.ids import PathId
 
 logger = structlog.get_logger()
 
@@ -73,7 +73,7 @@ async def livekit_webhook(
         # The only rejection. An unsigned call is not LiveKit, so refusing it
         # cannot stall LiveKit's queue.
         logger.warning("Rejected LiveKit webhook", error=str(e))
-        raise UnauthorizedException("Invalid webhook signature")
+        raise UnauthorizedException("Invalid webhook signature") from e
 
     try:
         await _handle(payload=orjson.loads(body), voice_service=voice_service)

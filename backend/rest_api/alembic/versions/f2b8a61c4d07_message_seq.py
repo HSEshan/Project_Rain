@@ -1,13 +1,13 @@
 """message seq
 
-Per-channel sequence numbers (tasks.md Phase 26 A2): `channels.last_seq` is
+Per-channel sequence numbers: `channels.last_seq` is
 the counter, `messages.seq` the number each message was given.
 
 This is the **expand** half. `messages.seq` stays nullable here because the
 rest_api container runs this migration on start, while the previous ws_gateway
 is still running and inserting messages without a number. Making it NOT NULL
 now would make those inserts fail for the seconds until ws_gateway is
-replaced. The contract revision (Phase 26 A2b) numbers any row that slipped
+replaced. The contract revision numbers any row that slipped
 through in that window and then sets NOT NULL, one deploy later.
 
 Existing messages are numbered 1..n per channel in `(created_at, id)` order,

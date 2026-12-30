@@ -1,4 +1,3 @@
-from typing import List
 
 import structlog
 from asyncpg import InternalClientError
@@ -46,7 +45,7 @@ def connection_failed(exc: Exception) -> bool:
 
 class MessageEventDispatcher:
 
-    async def committed(self, session: AsyncSession, events: List[Event]) -> List[Event]:
+    async def committed(self, session: AsyncSession, events: list[Event]) -> list[Event]:
         # Wait for an ambiguous COMMIT on the allocator's locks. A separate
         # READ COMMITTED statement then sees its outcome, even if it was slow.
         await session.execute(
@@ -70,8 +69,8 @@ class MessageEventDispatcher:
         return recovered
 
     async def authorized(
-        self, session: AsyncSession, events: List[Event]
-    ) -> List[Event]:
+        self, session: AsyncSession, events: list[Event]
+    ) -> list[Event]:
         """The events whose sender is a member of the channel they address.
 
         Nothing checked this until 2026-11-04: any signed-in user could post into
@@ -101,7 +100,7 @@ class MessageEventDispatcher:
             )
         return allowed
 
-    async def unsaved(self, session: AsyncSession, events: List[Event]) -> List[Event]:
+    async def unsaved(self, session: AsyncSession, events: list[Event]) -> list[Event]:
         """Without the ones already stored, or here twice.
 
         A client that lost its connection sends again whatever it never saw come
@@ -120,7 +119,7 @@ class MessageEventDispatcher:
                 new.append(event)
         return new
 
-    async def _insert(self, session: AsyncSession, events: List[Event]) -> None:
+    async def _insert(self, session: AsyncSession, events: list[Event]) -> None:
         """Number and insert `events`. Always called inside a savepoint.
 
         The numbers are taken here, not by the caller, so that they sit in the
@@ -154,8 +153,8 @@ class MessageEventDispatcher:
         await session.execute(insert(Message), rows)
 
     async def _insert_isolated(
-        self, session: AsyncSession, events: List[Event]
-    ) -> List[Event]:
+        self, session: AsyncSession, events: list[Event]
+    ) -> list[Event]:
         """Insert the batch, losing only the rows that cannot go in.
 
         One statement is the fast path and almost always the only one. If it fails,
@@ -193,8 +192,8 @@ class MessageEventDispatcher:
         return [event for event in events if id(event) in stored]
 
     async def dispatch_events(
-        self, session: AsyncSession, events: List[Event]
-    ) -> List[Event]:
+        self, session: AsyncSession, events: list[Event]
+    ) -> list[Event]:
         """Store the events, and return the ones that were."""
         # An insert of no rows is not a no-op: it writes one row of defaults, and
         # fails. `authorized` can drop everything, and so can `unsaved`.

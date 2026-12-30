@@ -1,16 +1,15 @@
 import hashlib
-import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-import jwt
 from jwt import PyJWTError
+from libs.demo import DEMO_EMAIL
 from libs.sessions import is_revoked
 from pydantic import BaseModel
-from libs.demo import DEMO_EMAIL
 from src.auth.cookies import ACCESS_COOKIE_NAME
 from src.auth.origin import require_own_origin
 from src.auth.schemas import Token
@@ -57,13 +56,10 @@ async def create_access_token(
         # The refresh token family. What lets one sign-in be ended at once
         # without touching the user's others (`libs.sessions`).
         encode["sid"] = session_id
-    # 300 minutes until Phase 15, because the access token *was* the session:
-    # nothing could renew it, so its lifetime was how long someone could use
-    # the app. With rotation behind it the number means something narrower —
-    # how long a copied access token keeps working — and it is configurable
-    # rather than a literal buried in a default argument.
+    # A refresh token renews the session, so this is only how long a copied
+    # access token keeps working.
     lifetime = expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_MINUTES)
-    expire_time = datetime.now(timezone.utc) + lifetime
+    expire_time = datetime.now(UTC) + lifetime
     expires_at = int(expire_time.timestamp())
     encode["exp"] = expires_at
 
@@ -135,10 +131,10 @@ async def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Token"
             )
 
-    except PyJWTError:
+    except PyJWTError as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not verify user"
-        )
+        ) from error
     if await is_revoked(realtime_publisher.redis, payload["sid"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended"

@@ -10,12 +10,11 @@ the tuned gateway.
 
 import asyncio
 import json
+import os
 import struct
 import sys
 import time
 import uuid
-
-import os
 
 import orjson
 
@@ -164,7 +163,7 @@ async def client(n, port, expected):
 
     async def one(i):
         nonlocal got
-        for attempt in range(60):
+        for _ in range(60):
             try:
                 ws = await connect(f"ws://127.0.0.1:{port}/ws", compression=None,
                                    max_queue=None, open_timeout=60)

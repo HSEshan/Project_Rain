@@ -7,7 +7,6 @@ so there is one copy of the queries and of the shapes.
 
 from collections import defaultdict
 from datetime import datetime
-from typing import Optional
 
 from libs.db.models import Channel, ChannelMember, ChannelType, Message
 from pydantic import BaseModel, field_validator
@@ -24,11 +23,11 @@ class ChannelResponse(BaseModel):
     """
 
     id: str
-    name: Optional[str] = None
+    name: str | None = None
     type: ChannelType
-    guild_id: Optional[str] = None
-    description: Optional[str] = None
-    owner_id: Optional[str] = None
+    guild_id: str | None = None
+    description: str | None = None
+    owner_id: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -55,7 +54,7 @@ class ReadState(BaseModel):
     channel_id: str
     last_read_seq: int
     last_message_seq: int = 0
-    last_message_at: Optional[datetime] = None
+    last_message_at: datetime | None = None
     unread_count: int
 
 

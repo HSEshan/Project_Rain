@@ -28,14 +28,14 @@ skip without it.
 
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import timezone
+from datetime import UTC, timezone
 from typing import Any
 
 import pytest
 
 aiosqlite = pytest.importorskip("aiosqlite")
 
-from libs.db import (  # noqa: E402
+from libs.db import (
     Base,
     Channel,
     ChannelMember,
@@ -48,14 +48,14 @@ from libs.db import (  # noqa: E402
     generate_id,
 )
 from libs.event.schema import CHANNELS_CHANGED_FLAG
-from sqlalchemy import DateTime, event  # noqa: E402
-from sqlalchemy.dialects.sqlite import DATETIME as SQLITE_DATETIME  # noqa: E402
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine  # noqa: E402
-from sqlalchemy.orm import sessionmaker  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
-from src.auth.utils import CurrentUser  # noqa: E402
-from src.guild.repository import GuildRepository  # noqa: E402
-from src.guild.schemas import GuildCreate  # noqa: E402
+from sqlalchemy import DateTime, event
+from sqlalchemy.dialects.sqlite import DATETIME as SQLITE_DATETIME
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from src.auth.utils import CurrentUser
+from src.guild.repository import GuildRepository
+from src.guild.schemas import GuildCreate
 
 
 class UTCDateTime(SQLITE_DATETIME):
@@ -66,7 +66,7 @@ class UTCDateTime(SQLITE_DATETIME):
 
         def process(value):
             if value is not None and value.tzinfo is not None:
-                value = value.astimezone(timezone.utc).replace(tzinfo=None)
+                value = value.astimezone(UTC).replace(tzinfo=None)
             return parent(value) if parent else value
 
         return process
@@ -77,7 +77,7 @@ class UTCDateTime(SQLITE_DATETIME):
         def process(value):
             value = parent(value) if parent else value
             if value is not None and value.tzinfo is None:
-                value = value.replace(tzinfo=timezone.utc)
+                value = value.replace(tzinfo=UTC)
             return value
 
         return process

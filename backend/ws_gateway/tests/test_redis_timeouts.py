@@ -1,4 +1,4 @@
-"""The gateway's Redis client times out instead of hanging (review R-L3).
+"""The gateway's Redis client times out instead of hanging.
 
 A Redis that hangs, rather than refusing connections, used to block the
 connect and every command forever, before the rate limiter or the routing
@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.redis import redis_manager as redis_manager_module  # noqa: E402
+from src.redis import redis_manager as redis_manager_module
 
 
 class RecordingRedis:

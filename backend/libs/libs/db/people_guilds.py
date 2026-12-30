@@ -5,8 +5,7 @@ and ws_gateway in `READY`. Five requests from everyone who reconnects kept the
 server's CPU full for a minute after a release (2026-12-26).
 """
 
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from libs.db.models import (
     FriendRequest,
@@ -42,7 +41,7 @@ class UserResponse(BaseModel):
     username: str
     # Null for most people, who have never uploaded one. The client falls back
     # to the letter avatar, which is the common path rather than the edge case.
-    avatar_url: Optional[str] = None
+    avatar_url: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -71,17 +70,15 @@ class FriendRequestResponse(BaseModel):
 class GuildResponse(BaseModel):
     """A guild as one of its members sees it, with what that member may do.
 
-    Added with the icon (Phase 19). These routes used to return the ORM row
-    with no response model, which was harmless only while every column was
-    public; a response model is the allowlist, and the icon added the first
-    column (`icon_key`) that should not leave the server as-is.
+    A response model is the allowlist of what leaves the server, and `icon_key`
+    is a column that should not leave as it is.
     """
 
     id: str
     name: str
     description: str
-    owner_id: Optional[str] = None
-    icon_url: Optional[str] = None
+    owner_id: str | None = None
+    icon_url: str | None = None
     created_at: datetime
     updated_at: datetime
     my_permissions: list[GuildPermission]
@@ -119,8 +116,8 @@ class GuildInviteSummary(BaseModel):
     invite_id: str
     guild_id: str
     guild_name: str
-    inviter_id: Optional[str] = None
-    inviter_username: Optional[str] = None
+    inviter_id: str | None = None
+    inviter_username: str | None = None
     expires_at: datetime
 
     model_config = {"from_attributes": True}
@@ -219,6 +216,6 @@ async def get_guild_invites(db: AsyncSession, user_id: str) -> list[GuildInviteS
     which a reload throws away.
     """
     rows = await db.execute(
-        _GUILD_INVITES, {"user_id": user_id, "now": datetime.now(timezone.utc)}
+        _GUILD_INVITES, {"user_id": user_id, "now": datetime.now(UTC)}
     )
     return [GuildInviteSummary.model_validate(row) for row in rows]

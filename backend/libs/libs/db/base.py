@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy import MetaData
@@ -24,8 +24,8 @@ def generate_id() -> str:
 
 
 def generate_timestamp(offset: timedelta = timedelta(0)) -> datetime:
-    return datetime.now(timezone.utc) + offset
+    return datetime.now(UTC) + offset
 
 
 def generate_timestamp_iso(offset: timedelta = timedelta(0)) -> str:
-    return (datetime.now(timezone.utc) + offset).isoformat()
+    return (datetime.now(UTC) + offset).isoformat()

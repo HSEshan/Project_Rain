@@ -5,11 +5,10 @@ friends". Guild channels go through the guild policy. Reads of a channel are for
 its members, and a bulk read leaves out what is not yours rather than refusing.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
-from pydantic import ValidationError
 from libs.db import (
     MAX_GROUP_DM_MEMBERS,
     Channel,
@@ -19,6 +18,7 @@ from libs.db import (
     Message,
     generate_id,
 )
+from pydantic import ValidationError
 from sqlalchemy import select, update
 from src.channel.schemas import (
     GroupDMCreate,
@@ -33,7 +33,7 @@ from src.utils.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 async def members_of(w, channel_id) -> set[str]:
@@ -78,7 +78,7 @@ def test_channels_are_listed_oldest_first(side_effects):
                     await db.execute(
                         update(Channel)
                         .where(Channel.id == channel_id)
-                        .values(created_at=datetime.now(timezone.utc) - timedelta(days=age))
+                        .values(created_at=datetime.now(UTC) - timedelta(days=age))
                     )
                 await db.commit()
             listed = await w.call(ChannelService, "get_user_channels", a)
@@ -108,7 +108,7 @@ def test_bulk_participants_leaves_out_channels_you_are_not_in(side_effects):
 def test_there_is_no_route_to_open_a_dm():
     # DMs are made by accepting a friend request, once per pair. A route that
     # made another on every call littered both sidebars with duplicates and told
-    # neither side, so it was removed (authz review L3, 2026-12-09).
+    # neither side, so it was removed.
     from fastapi.routing import APIRoute
     from main import app
 
@@ -286,7 +286,7 @@ async def a_guild(w):
     guild_id = await w.guild(owner)
     await w.member(guild_id, admin, GuildMemberRole.ADMIN)
     await w.member(guild_id, mem)
-    return guild_id, dict(owner=owner, admin=admin, mem=mem, out=out)
+    return guild_id, {"owner": owner, "admin": admin, "mem": mem, "out": out}
 
 
 NEW = GuildChannelCreate(type=ChannelType.GUILD_TEXT, name="new")
@@ -346,7 +346,7 @@ def test_deleting_does_not_tell_an_outsider_which_channels_exist(side_effects):
 
 @pytest.mark.parametrize("kind", [ChannelType.DM, ChannelType.GROUP_DM, "dm", "group_dm"])
 def test_a_guild_channel_cannot_have_a_dm_type(kind):
-    """Review finding L2: a guild channel typed group_dm was manageable through
+    """A guild channel typed group_dm was manageable through
     the group-DM routes, which know nothing about guild permissions."""
     with pytest.raises(ValidationError):
         GuildChannelCreate(type=kind, name="sneaky")

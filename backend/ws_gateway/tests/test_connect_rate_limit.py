@@ -18,19 +18,19 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from libs.demo import DEMO_EMAIL  # noqa: E402
-from redis.exceptions import ConnectionError as RedisConnectionError  # noqa: E402
-from src.auth.models import CurrentUser  # noqa: E402
-from src.websocket import manager as manager_module  # noqa: E402
-from src.core.config import settings  # noqa: E402
-from src.websocket.manager import (  # noqa: E402
+from libs.demo import DEMO_EMAIL
+from redis.exceptions import ConnectionError as RedisConnectionError
+from src.auth.models import CurrentUser
+from src.core.config import settings
+from src.websocket import manager as manager_module
+from src.websocket.manager import (
     CONNECT_RATE,
     MAX_SOCKETS_PER_USER,
     WS_1013_TRY_AGAIN_LATER,
     websocket_manager,
 )
-from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
-from test_socket_lifecycle import USER, ScriptedSocket, client_disconnect, run  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis
+from test_socket_lifecycle import USER, ScriptedSocket, client_disconnect, run
 
 
 class CountingRedis:
@@ -99,7 +99,7 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(f"u:{USER}", websocket_manager.bus.topics)
 
     async def test_refusal_is_logged_once_per_window(self):
-        # 2026-11-30 review (R-L2): every refused attempt logged a warning, and
+        # Every refused attempt logged a warning, and
         # a client stuck in a reconnect loop made that ~100 lines a minute.
         websocket_manager.set_redis_manager(
             RoutingWithLimiter(CHANNELS, CountingRedis())

@@ -1,10 +1,7 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Depends, UploadFile
-from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 from libs.db import (
     CALLABLE_CHANNEL_TYPES,
     Channel,
@@ -25,14 +22,17 @@ from libs.db.people_guilds import (
     get_guild_invites,
     get_user_guilds,
 )
+from libs.permissions import GuildPermission, Standing, can_assign, outranks
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
+from src.channel.repository import ChannelRepository
 from src.database.core import get_db
 from src.database.service import BaseService
-from src.channel.repository import ChannelRepository
 from src.demo.limits import refuse_demo_contact
 from src.guild import audit
 from src.guild.audit import AuditAction
-from libs.permissions import GuildPermission, Standing, can_assign, outranks
 from src.guild.repository import GuildRepository
 from src.guild.schemas import (
     GuildBanResponse,
@@ -45,13 +45,13 @@ from src.media.service import record_upload, store_image
 from src.media.storage import delete_quietly
 from src.realtime import events
 from src.user.repository import UserRepository
-from src.voice.room_service import close_rooms, remove_from_rooms
 from src.utils.exceptions import (
     AlreadyExistsException,
     BadRequestException,
     ForbiddenException,
     NotFoundException,
 )
+from src.voice.room_service import close_rooms, remove_from_rooms
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +118,7 @@ class GuildService(BaseService):
         async with self.db.begin():
             await GuildRepository.lock_member_guild(self.db, guild_id)
             # Inside the block, not before it: `AsyncSession` autobegins, so an
-            # earlier query makes `begin()` raise (see AGENTS.md)
+            # earlier query makes `begin()` raise
             if username:
                 user_to_invite = await self._user_id_for_username(username)
             if str(user_to_invite) == str(user.id):
@@ -152,7 +152,7 @@ class GuildService(BaseService):
             )
             previous = existing_invite.scalar_one_or_none()
             if previous:
-                if previous.expires_at > datetime.now(timezone.utc):
+                if previous.expires_at > datetime.now(UTC):
                     raise AlreadyExistsException("User already has an invite to this guild")
                 await self.db.delete(previous)
                 await self.db.flush()
@@ -208,7 +208,7 @@ class GuildService(BaseService):
             if not result:
                 raise NotFoundException("Invite not found")
 
-            if result.expires_at < datetime.now(timezone.utc):
+            if result.expires_at < datetime.now(UTC):
                 raise NotFoundException("Invite has expired")
 
             if str(result.user_id) != str(user.id):
@@ -335,7 +335,7 @@ class GuildService(BaseService):
                 delete(GuildInvite).where(
                     GuildInvite.guild_id == guild_id,
                     GuildInvite.inviter_id == member_id,
-                    GuildInvite.expires_at > datetime.now(timezone.utc),
+                    GuildInvite.expires_at > datetime.now(UTC),
                 ).returning(GuildInvite.invite_id, GuildInvite.user_id)
             )
             invites = removed.all()

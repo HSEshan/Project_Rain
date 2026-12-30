@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from sqlalchemy import UUID, DateTime, ForeignKey, String
@@ -8,13 +7,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 class RefreshToken(Base):
     """One issued refresh token. Rotation is the point of every column here.
-
-    There was a `RefreshToken` before, deleted in Phase 3 and its table dropped
-    by revision `b1c4d2f70a91`: it was never imported, never queried, and its
-    `user_id` was an Integer FK against a UUID `users.id`, so it could not have
-    worked. This is not that model. If you are comparing them, the differences
-    that matter are the FK type, the fact that the raw token is never stored,
-    and `family_id`.
 
     **The row holds a SHA-256 of the token, not the token.** The token itself is
     48 random bytes handed to exactly one browser, so a database dump must not
@@ -59,6 +51,6 @@ class RefreshToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Set by rotation, by logout, and by reuse detection revoking a family.
     # Null means this is the live token of its family.
-    revoked_at: Mapped[Optional[datetime]] = mapped_column(
+    revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

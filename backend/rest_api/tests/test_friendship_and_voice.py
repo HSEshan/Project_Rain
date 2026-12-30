@@ -7,8 +7,8 @@ token is the whole of the SFU's authorization, so `join` is the check.
 
 import asyncio
 
-import pytest
 import jwt
+import pytest
 from libs.db import ChannelMember, ChannelType, FriendRequest, Friendship
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
@@ -22,7 +22,7 @@ from src.utils.exceptions import (
 )
 from src.voice import service as voice_service
 from src.voice.service import VoiceService
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 async def requested(w, sender, recipient):
@@ -206,7 +206,7 @@ def test_a_member_joining_voice_is_rostered_and_announced(side_effects, livekit)
 
 
 def test_a_removed_member_rejoining_with_an_old_token_is_removed_again(side_effects, livekit):
-    """Review finding M2: kicked, then back in the room with the token they held."""
+    """Kicked, then back in the room with the token they held."""
 
     async def scenario():
         async with world() as w:

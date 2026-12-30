@@ -83,7 +83,7 @@ def test_the_purge_leaves_a_channel_in_use_for_the_next_run(monkeypatch):
     async def scenario():
         async with scratch() as w:
             alice = await w.user("alice")
-            busy, idle = await a_group(w, alice), await a_group(w, alice)
+            busy, _idle = await a_group(w, alice), await a_group(w, alice)
             async with w.session() as db, db.begin():
                 await db.execute(update(Channel).values(
                     deleted_at=generate_timestamp(-purge.DELETED_RETENTION - timedelta(minutes=1))

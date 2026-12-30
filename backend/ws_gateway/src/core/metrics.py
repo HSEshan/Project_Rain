@@ -6,8 +6,8 @@ Prometheus reads it every few seconds and any path answers the same.
 """
 
 import asyncio
+from collections.abc import Callable
 from contextlib import suppress
-from typing import Callable
 
 REQUEST_TIMEOUT_SECONDS = 5
 

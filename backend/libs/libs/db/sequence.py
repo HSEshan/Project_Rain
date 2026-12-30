@@ -28,12 +28,11 @@ transaction would reintroduce exactly the gaps this exists to prevent.
 """
 
 from collections import Counter
-from typing import Iterable
-
-from sqlalchemy import case, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from collections.abc import Iterable
 
 from libs.db.models import Channel
+from sqlalchemy import case, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def allocate_seqs(

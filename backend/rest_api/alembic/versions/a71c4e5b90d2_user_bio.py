@@ -1,6 +1,6 @@
 """user bio
 
-Adds `users.bio` (Phase 16). Nullable, and deliberately not defaulted to an
+Adds `users.bio`. Nullable, and deliberately not defaulted to an
 empty string: null means "never wrote one", which is a different thing from a
 bio someone cleared on purpose only in that the UI has nothing to prompt about.
 Every existing row gets null, so no backfill.

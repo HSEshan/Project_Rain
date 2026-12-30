@@ -4,7 +4,7 @@
 #   aws/scripts/teardown.sh
 #
 # The deliverable of a proof of concept is knowing how it works and owing
-# nothing afterwards (tasks.md, Phase 21). `terraform destroy` does the first
+# nothing afterwards. `terraform destroy` does the first
 # half; the checks after it are the second, because "destroy said it finished"
 # and "the bill is zero" are different claims:
 #

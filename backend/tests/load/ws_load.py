@@ -20,6 +20,7 @@ Tokens come from `seed.py tokens`. Needs only `websockets`.
 import argparse
 import asyncio
 import json
+import pathlib
 import random
 import statistics
 import sys
@@ -98,7 +99,7 @@ async def user(
             ),
             timeout=30,
         )
-    except Exception as exc:  # noqa: BLE001 - every failure is a data point
+    except Exception as exc:
         stats.connect_failures += 1
         stats.error(type(exc).__name__)
         return
@@ -146,7 +147,7 @@ async def user(
         stats.close_codes[code] = stats.close_codes.get(code, 0) + 1
     try:
         await asyncio.wait_for(ws.close(), timeout=5)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -164,7 +165,7 @@ async def main() -> None:
     ap.add_argument("--out")
     args = ap.parse_args()
 
-    accounts = json.load(open(args.tokens))[: args.users]
+    accounts = json.loads(pathlib.Path(args.tokens).read_text())[: args.users]
     stats = Stats()
     quiet, stop = asyncio.Event(), asyncio.Event()
     tasks = []
@@ -235,7 +236,7 @@ async def main() -> None:
     }
     print(json.dumps(summary, indent=2))
     if args.out:
-        json.dump(summary, open(args.out, "w"), indent=2)
+        pathlib.Path(args.out).write_text(json.dumps(summary, indent=2))
     if args.check:
         found = problems(stats, accounts, ramp_done, args.max_p50, summary["steady_ms"]["p50"])
         if len(accounts) < args.users:

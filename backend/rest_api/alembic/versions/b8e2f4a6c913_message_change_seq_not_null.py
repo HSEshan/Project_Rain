@@ -1,6 +1,6 @@
 """message change_seq not null
 
-tasks.md Phase 26 A3b, the contract half of `a3c5e9d17b42`. That revision
+The contract half of `a3c5e9d17b42`. That revision
 added `messages.change_seq` as nullable because the gateway it replaced did
 not write it. Every gateway now does, so any row still without one came from
 that deploy window. It was never edited or deleted (either would have given it

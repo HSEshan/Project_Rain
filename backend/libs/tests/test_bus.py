@@ -7,10 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fake_redis import FakeRedis, until  # noqa: E402
-from libs.event.bus import FanoutBus  # noqa: E402
-from redis.asyncio.retry import Retry  # noqa: E402
-from redis.backoff import NoBackoff  # noqa: E402
+from fake_redis import FakeRedis, until
+from libs.event.bus import FanoutBus
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 
 class Bus(unittest.IsolatedAsyncioTestCase):

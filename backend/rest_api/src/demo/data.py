@@ -195,11 +195,3 @@ DEMO = DemoDefinition(
         ],
     },
 )
-
-
-def all_demo_usernames() -> list[str]:
-    """Every seeded account, the visitor's included."""
-    names = [DEMO_USERNAME] + [companion.username for companion in DEMO.companions]
-    if DEMO.pending_requester:
-        names.append(DEMO.pending_requester.username)
-    return names

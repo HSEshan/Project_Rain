@@ -573,7 +573,6 @@
       "EventType": {
         "enum": [
           "message",
-          "call",
           "notification",
           "friend_request",
           "voice_state",
@@ -583,7 +582,6 @@
         "type": "string",
         "x-enum-varnames": [
           "MESSAGE",
-          "CALL",
           "NOTIFICATION",
           "FRIEND_REQUEST",
           "VOICE_STATE",
@@ -1027,7 +1025,7 @@
         ]
       },
       "GuildResponse": {
-        "description": "A guild as one of its members sees it, with what that member may do.\n\nAdded with the icon (Phase 19). These routes used to return the ORM row\nwith no response model, which was harmless only while every column was\npublic; a response model is the allowlist, and the icon added the first\ncolumn (`icon_key`) that should not leave the server as-is.",
+        "description": "A guild as one of its members sees it, with what that member may do.\n\nA response model is the allowlist of what leaves the server, and `icon_key`\nis a column that should not leave as it is.",
         "properties": {
           "assignable_roles": {
             "items": {

@@ -74,13 +74,12 @@ def test_a_rolled_back_savepoint_returns_only_its_own_numbers():
     async def scenario():
         async with world() as w:
             first, _ = await two_channels(w)
-            async with w.session() as db:
-                async with db.begin():
-                    assert await allocate_seqs(db, [first]) == {first: [1]}
-                    failed = await db.begin_nested()
-                    assert await allocate_seqs(db, [first]) == {first: [2]}
-                    await failed.rollback()
-                    assert await allocate_seqs(db, [first]) == {first: [2]}
+            async with w.session() as db, db.begin():
+                assert await allocate_seqs(db, [first]) == {first: [1]}
+                failed = await db.begin_nested()
+                assert await allocate_seqs(db, [first]) == {first: [2]}
+                await failed.rollback()
+                assert await allocate_seqs(db, [first]) == {first: [2]}
             assert await counter(w, first) == 2
 
     run(scenario())

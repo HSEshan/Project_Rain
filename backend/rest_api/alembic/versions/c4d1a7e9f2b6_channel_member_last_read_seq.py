@@ -1,6 +1,6 @@
 """channel member last_read_seq
 
-tasks.md Phase 26 A5. The read position becomes a message number instead of
+The read position becomes a message number instead of
 a time: everything numbered at or below `last_read_seq` has been seen. A
 number cannot be ahead of the server's clock or tie with another message, and
 it is the same number every live event and history page already carries.

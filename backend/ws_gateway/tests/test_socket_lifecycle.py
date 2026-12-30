@@ -22,16 +22,16 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import jwt  # noqa: E402
-from src.api import router  # noqa: E402
-from signed_in import open_as  # noqa: E402
-from src.core.config import settings  # noqa: E402
-from src.websocket.manager import (  # noqa: E402
+import jwt
+from signed_in import open_as
+from src.api import router
+from src.core.config import settings
+from src.websocket.manager import (
     MAX_SOCKETS_PER_USER,
     WS_1013_TRY_AGAIN_LATER,
     websocket_manager,
 )
-from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
+from test_routing_race import CHANNELS, FakeBus, FakeRedis
 
 USER = str(uuid4())
 

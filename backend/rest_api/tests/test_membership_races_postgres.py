@@ -31,7 +31,7 @@ from src.utils.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
-from tests.service_db import World, run, side_effects  # noqa: F401
+from tests.service_db import World, run, side_effects
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("TEST_POSTGRES_URL"), reason="requires TEST_POSTGRES_URL"

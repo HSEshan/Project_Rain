@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from libs.db.base import Base, generate_id, generate_timestamp
 from sqlalchemy import (
@@ -13,7 +12,6 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
-
 
 # Checked at the socket, the only way a message is written. Not on the column:
 # Postgres would refuse a longer row, and a bad row fails its whole batch.
@@ -62,10 +60,10 @@ class Message(Base):
     # A deleted message is a tombstone: text cleared, images gone, the row
     # kept so a client catching up from an older number learns it was deleted.
     # Every read of visible messages filters on this.
-    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+    deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     # Null for the overwhelming majority, and how the client knows to say so
-    edited_at: Mapped[Optional[datetime]] = mapped_column(
+    edited_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

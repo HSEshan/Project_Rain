@@ -10,7 +10,7 @@
 #   ./backup.sh --dev           # the dev stack, for testing this script
 #   BACKUP_DIR=/mnt/x ./backup.sh
 #
-# Install as a cron job (see DEPLOY.md, "Backups"):
+# Install as a cron job:
 #   15 3 * * * cd /opt/apps/project-rain && ./backup.sh >> /var/log/rain-backup.log 2>&1
 #
 # **A dump on the same disk is not a backup.** It survives a dropped table, a

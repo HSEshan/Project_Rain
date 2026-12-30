@@ -156,7 +156,7 @@ async def main() -> int:
         )
         event = await bob_client.wait_for(action_is("friend_request_received"))
         report("friend request delivered over ws", event is not None)
-        # Phase 26 B1: the actor hears of it too, for their other tabs
+        # The actor hears of it too, for their other tabs
         report(
             "sending a friend request reaches the sender's own sockets",
             await alice_client.wait_for(action_is("friends_changed")) is not None,

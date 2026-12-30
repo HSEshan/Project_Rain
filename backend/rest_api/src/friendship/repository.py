@@ -1,7 +1,7 @@
+from libs.db import FriendRequest, Friendship
 from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from libs.db import FriendRequest, Friendship
 from src.friendship.schemas import FriendRequestCreate
 from src.user.repository import UserRepository
 from src.utils.exceptions import AlreadyExistsException, NotFoundException

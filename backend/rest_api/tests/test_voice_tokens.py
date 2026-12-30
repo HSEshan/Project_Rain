@@ -1,7 +1,7 @@
 from datetime import timedelta
 
-import pytest
 import jwt
+import pytest
 from src.core.config import SettingsFactory, settings
 from src.voice.tokens import create_join_token
 

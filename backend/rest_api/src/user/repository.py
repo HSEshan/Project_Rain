@@ -1,7 +1,7 @@
+from libs.db import User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, load_only
-from libs.db import User
 from src.utils.exceptions import NotFoundException
 
 
@@ -41,5 +41,5 @@ class UserRepository:
         )
         result = users.scalars().all()
         if not result:
-            raise NotFoundException(f"Users not found")
+            raise NotFoundException("Users not found")
         return result

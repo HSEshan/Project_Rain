@@ -1,6 +1,6 @@
 """media uploads
 
-Phase 19: `users.avatar_key`, `guilds.icon_key`, and the `attachments` table.
+Adds `users.avatar_key`, `guilds.icon_key`, and the `attachments` table.
 
 Keys, not URLs: a URL depends on where media is served from (Caddy on the VPS,
 CloudFront on AWS), and a key survives a change of backend. Both columns are

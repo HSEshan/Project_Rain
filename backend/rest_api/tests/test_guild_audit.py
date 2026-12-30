@@ -26,7 +26,7 @@ from src.guild.schemas import GuildUpdate, InviteLinkCreate
 from src.guild.service import GuildService
 from src.message.service import MessageService
 from src.utils.exceptions import ForbiddenException, NotFoundException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 from tests.test_guild_service import MODERATOR, a_guild
 
 

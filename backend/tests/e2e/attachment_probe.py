@@ -61,52 +61,51 @@ async def receive(socket, text):
             event = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
             if event.get("event_type") == "message" and event.get("text") == text:
                 return event
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return None
 
 
 async def main() -> int:
-    async with connect(OWNER["token"]) as owner:
-        async with connect(OTHER["token"]) as other:
-            await asyncio.sleep(1)  # both sockets registered before any send
+    async with connect(OWNER["token"]) as owner, connect(OTHER["token"]) as other:
+        await asyncio.sleep(1)  # both sockets registered before any send
 
-            # Someone else's upload first, while it is still unclaimed: the only
-            # thing standing between them and it is the uploader check.
-            await send(other, "not yours", {"attachment_ids": [ATTACHMENT]})
-            event = await receive(owner, "not yours")
-            report(
-                "another user's upload is not attachable",
-                event is not None and event["metadata"]["attachments"] == [],
-                event,
-            )
+        # Someone else's upload first, while it is still unclaimed: the only
+        # thing standing between them and it is the uploader check.
+        await send(other, "not yours", {"attachment_ids": [ATTACHMENT]})
+        event = await receive(owner, "not yours")
+        report(
+            "another user's upload is not attachable",
+            event is not None and event["metadata"]["attachments"] == [],
+            event,
+        )
 
-            await send(
-                owner,
-                "with image",
-                {"attachment_ids": [ATTACHMENT], "channels_changed": True},
-            )
-            event = await receive(other, "with image")
-            attached = (event or {}).get("metadata", {}).get("attachments", [])
-            report(
-                "the recipient gets the claimed attachment",
-                len(attached) == 1
-                and attached[0]["id"] == ATTACHMENT
-                and attached[0]["url"].startswith("/media/attachments/"),
-                event,
-            )
-            report(
-                "client-supplied metadata is not passed through",
-                set((event or {}).get("metadata", {})) == {"attachments", "seq", "change_seq"},
-                event,
-            )
+        await send(
+            owner,
+            "with image",
+            {"attachment_ids": [ATTACHMENT], "channels_changed": True},
+        )
+        event = await receive(other, "with image")
+        attached = (event or {}).get("metadata", {}).get("attachments", [])
+        report(
+            "the recipient gets the claimed attachment",
+            len(attached) == 1
+            and attached[0]["id"] == ATTACHMENT
+            and attached[0]["url"].startswith("/media/attachments/"),
+            event,
+        )
+        report(
+            "client-supplied metadata is not passed through",
+            set((event or {}).get("metadata", {})) == {"attachments", "seq", "change_seq"},
+            event,
+        )
 
-            await send(owner, "again", {"attachment_ids": [ATTACHMENT]})
-            event = await receive(other, "again")
-            report(
-                "an upload is claimed only once",
-                event is not None and event["metadata"]["attachments"] == [],
-                event,
-            )
+        await send(owner, "again", {"attachment_ids": [ATTACHMENT]})
+        event = await receive(other, "again")
+        report(
+            "an upload is claimed only once",
+            event is not None and event["metadata"]["attachments"] == [],
+            event,
+        )
 
     await asyncio.sleep(1)  # the gateway persists in batches
     request = urllib.request.Request(

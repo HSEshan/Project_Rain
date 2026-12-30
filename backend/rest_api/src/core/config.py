@@ -30,11 +30,8 @@ class SettingsFactory(BaseSettings):
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
 
-    # Sessions (Phase 15). The access token was 300 minutes because it was the
-    # whole session: there was nothing to renew it with, so its lifetime and
-    # the user's patience were the same number. With rotation behind it, its
-    # lifetime is only the window in which a stolen access token still works —
-    # it is a bearer token in a cookie JavaScript can read. Ending its session
+    # Sessions. A refresh token renews the access token, so this lifetime is
+    # only the window in which a stolen access token still works. Ending its session
     # stops it at once (`libs.sessions`), so the hour bounds a theft nobody has
     # noticed, and how long a sign-out can be ignored while Redis is down. Long
     # enough that a client whose refresh briefly fails is not thrown out over it.
@@ -87,7 +84,7 @@ class SettingsFactory(BaseSettings):
     # from one address. `tests/e2e/rate_limit_probe.py` runs with it on.
     RATE_LIMIT_ENABLED: bool = True
 
-    # Uploaded images (Phase 19). `local` writes to MEDIA_ROOT, a volume Caddy
+    # Uploaded images. `local` writes to MEDIA_ROOT, a volume Caddy
     # serves at /media; `s3` writes to S3_BUCKET, which CloudFront serves at
     # the same path (aws/). Either way the URL is `/media/{key}`, so nothing
     # outside src/media/storage.py knows which one is running. The defaults are
@@ -141,7 +138,7 @@ def get_settings() -> SettingsFactory:
         logger.info("Loading .env")
     else:
         env_file_to_load = None
-        logger.info(f"No env file loaded")
+        logger.info("No env file loaded")
 
     try:
         return SettingsFactory(_env_file=env_file_to_load, _env_file_encoding="utf-8")

@@ -1,6 +1,6 @@
 """refresh tokens
 
-Creates `refresh_tokens` for the rotation added in Phase 15. The same table
+Creates `refresh_tokens` for refresh token rotation. The same table
 name existed before Alembic and was dropped by `b1c4d2f70a91` because the model
 behind it was broken (Integer `user_id` against a UUID `users.id`, never
 imported, never queried). This one shares nothing with it but the name, so the

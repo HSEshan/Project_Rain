@@ -80,4 +80,4 @@ async def get_current_user_ws(token: str) -> CurrentUser:
         logger.error(f"Error verifying user: {e}")
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION, reason="Could not verify token"
-        )
+        ) from e

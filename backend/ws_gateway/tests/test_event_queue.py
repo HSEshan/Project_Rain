@@ -1,8 +1,6 @@
 """The gateway's batch accumulator: nothing lost, nothing unbounded.
 
-Recreates the Phase 11 harness (2026-08-24), which lived in a session scratch
-directory and was lost. Two of the five silent-loss bugs fixed that day were in
-this file:
+Two silent-loss bugs were once in this file:
 
 - the accumulator was dispatched as a copy and *cleared afterwards*, so anything
   a client sent during the dispatch was wiped without ever being dispatched;
@@ -23,10 +21,10 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from libs.event.schema import Event, EventType, TargetType  # noqa: E402
-from src.core.config import settings  # noqa: E402
-from src.event import event_queue as event_queue_module  # noqa: E402
-from src.event.event_queue import EventQueue  # noqa: E402
+from libs.event.schema import Event, EventType, TargetType
+from src.core.config import settings
+from src.event import event_queue as event_queue_module
+from src.event.event_queue import EventQueue
 
 CHANNEL = str(uuid4())
 SENDER = str(uuid4())

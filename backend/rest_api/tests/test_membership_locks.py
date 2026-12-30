@@ -10,7 +10,7 @@ from src.guild.invite_links import InviteLinkService
 from src.guild.schemas import GuildUpdate, InviteLinkCreate
 from src.guild.service import GuildService
 from src.utils.exceptions import NotFoundException
-from tests.service_db import run, side_effects, world  # noqa: F401
+from tests.service_db import run, side_effects, world
 
 
 @pytest.mark.parametrize("method", [

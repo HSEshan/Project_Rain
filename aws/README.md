@@ -6,7 +6,7 @@ uploaded images and releases, **CloudFront** is the single public entry point,
 **CloudWatch** gets every log line and pages you when something breaks, and
 **RDS** can optionally replace the Postgres container.
 
-Production stays on the VPS (tasks.md, Phase 21). Nothing here migrates data
+Production stays on the VPS. Nothing here migrates data
 from it, and nothing on the VPS depends on this.
 
 - [Architecture](#architecture)
@@ -194,9 +194,8 @@ ALARM mail within about five minutes and an OK mail after that.
 
 ### Measuring the websocket path
 
-tasks.md said not to put the websocket or LiveKit signalling behind
-CloudFront without measuring it. They are behind it here (see
-[why](#one-hostname-routed-by-path)), so measure it:
+The websocket and LiveKit signalling go through CloudFront here (see
+[why](#one-hostname-routed-by-path)). That can add delay, so measure it:
 
 1. In the browser devtools Network tab, filter to WS, open `/ws`, and send a
    message: the frame round trip is the chat latency through CloudFront.
@@ -377,8 +376,8 @@ What a production-grade version of this would change, roughly in order of
 value, with what each costs to learn:
 
 1. **Images built in CI, pushed to ECR**, and pulled by the instance instead of
-   building on it. This is Phase 12's missing CD, and it would make every
-   deploy a pull.
+   building on it, so that every deploy is a pull. The VPS already works this
+   way, with images from GitHub.
 2. **ECS on Fargate, or an Auto Scaling group behind an ALB**, for more than one
    instance. Gateways already run side by side, each subscribed to its own
    users and channels; LiveKit then needs its own host or its Redis-backed multi-node mode.
@@ -389,5 +388,5 @@ value, with what each costs to learn:
 5. **Signed CloudFront URLs for `/media`**, if attachments in DMs should not be
    readable by anyone who has the link. Today, like the VPS, an attachment URL
    is unguessable but not access-controlled.
-6. **WAF** on the distribution, with rate-based rules. That is Phase 20
-   (abuse limits) at the edge instead of in the app.
+6. **WAF** on the distribution, with rate-based rules: abuse limits at the
+   edge instead of in the app.

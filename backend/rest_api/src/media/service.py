@@ -15,6 +15,7 @@ from datetime import timedelta
 import structlog
 from fastapi import Depends, UploadFile
 from libs.db import Attachment, generate_id, generate_timestamp
+from libs.db.changes import AttachmentResponse
 from libs.media import PENDING_DELETE
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +24,6 @@ from src.core.config import settings
 from src.database.core import get_db
 from src.database.service import BaseService
 from src.media.images import ImageKind, ProcessedImage, process_image
-from libs.db.changes import AttachmentResponse
 from src.media.storage import delete_quietly, get_storage
 from src.utils.exceptions import PayloadTooLargeException
 

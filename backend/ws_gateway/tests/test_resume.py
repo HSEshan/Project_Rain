@@ -17,13 +17,13 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from libs.db.changes import ChangeFeed  # noqa: E402
-from src.api import router  # noqa: E402
-from src.core.config import settings  # noqa: E402
-from src.websocket import resume  # noqa: E402
-from src.websocket.manager import websocket_manager  # noqa: E402
-from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
-from test_socket_lifecycle import (  # noqa: E402
+from libs.db.changes import ChangeFeed
+from src.api import router
+from src.core.config import settings
+from src.websocket import resume
+from src.websocket.manager import websocket_manager
+from test_routing_race import CHANNELS, FakeBus, FakeRedis
+from test_socket_lifecycle import (
     USER,
     ScriptedSocket,
     client_disconnect,

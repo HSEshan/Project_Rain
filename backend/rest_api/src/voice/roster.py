@@ -14,7 +14,6 @@ roster under a channel in the sidebar.
 
 import structlog
 from libs.rediskeys import RediKeys
-
 from src.realtime.publisher import RealtimePublisher, realtime_publisher
 
 logger = structlog.get_logger()

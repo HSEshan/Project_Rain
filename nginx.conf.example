@@ -14,7 +14,7 @@
 # proxy_pass, so this file never has to be kept in step with the app's routes.
 #
 # Media does NOT pass through here. LiveKit's audio is WebRTC to UDP 7882 (with
-# a TCP 7881 fallback) direct to this host — see DEPLOY.md.
+# a TCP 7881 fallback) direct to this host.
 
 # Rain's own upgrade map. The name is prefixed because `map` is http-level and
 # a second vhost on this box declaring `$connection_upgrade` would collide and

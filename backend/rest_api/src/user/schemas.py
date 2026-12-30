@@ -1,7 +1,6 @@
 import re
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from libs.db import BIO_MAX_LENGTH
 from libs.db.people_guilds import UserResponse
@@ -46,15 +45,15 @@ class UserProfile(BaseModel):
 
     id: str
     username: str
-    avatar_url: Optional[str] = None
+    avatar_url: str | None = None
     # Null means nobody has written one, which the card treats differently from
     # an empty string: one gets a prompt, the other could not exist.
-    bio: Optional[str] = None
+    bio: str | None = None
     created_at: datetime
     friend_state: FriendState
     # An existing DM with this user, so the card can offer "Message" rather than
     # creating a second DM channel with the same person.
-    dm_channel_id: Optional[str] = None
+    dm_channel_id: str | None = None
     mutual_guilds: list[MutualGuild] = []
 
     model_config = {"from_attributes": True}
@@ -85,11 +84,11 @@ class UserUpdate(BaseModel):
     replace that.
     """
 
-    bio: Optional[str] = None
+    bio: str | None = None
 
     @field_validator("bio")
     @classmethod
-    def clean_bio(cls, bio: Optional[str]) -> Optional[str]:
+    def clean_bio(cls, bio: str | None) -> str | None:
         if bio is None:
             return None
 

@@ -19,8 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.auth.models import CurrentUser  # noqa: E402
-from src.websocket.manager import WebsocketManager  # noqa: E402
+from src.auth.models import CurrentUser
+from src.websocket.manager import WebsocketManager
 
 USER = "user-1"
 CHANNELS = [f"channel-{n}" for n in range(8)]

@@ -11,12 +11,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from fastapi import status  # noqa: E402
-from src.api import router  # noqa: E402
-from src.websocket.manager import websocket_manager  # noqa: E402
-from signed_in import open_as  # noqa: E402
-from test_routing_race import CHANNELS, FakeBus, FakeRedis  # noqa: E402
-from test_socket_lifecycle import ScriptedSocket, token  # noqa: E402
+from fastapi import status
+from signed_in import open_as
+from src.api import router
+from src.websocket.manager import websocket_manager
+from test_routing_race import CHANNELS, FakeBus, FakeRedis
+from test_socket_lifecycle import ScriptedSocket, token
 
 READY = {"event_type": "ready", "snapshot": None}
 

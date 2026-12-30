@@ -12,9 +12,8 @@
 # needs no domain of its own: CloudFront's *.cloudfront.net certificate covers
 # it.
 #
-# The tradeoff, from tasks.md: this puts the chat websocket and LiveKit
-# signalling behind CloudFront, which that note said not to do without
-# measuring. It is done because the alternative is the cross-origin rework
+# The tradeoff: this puts the chat websocket and LiveKit signalling behind
+# CloudFront, which can add delay. It is done because the alternative is the cross-origin rework
 # above; README "Measuring the websocket path" is how to measure it. Voice
 # *media* never touches CloudFront either way: it is UDP to the instance.
 

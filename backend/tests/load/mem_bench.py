@@ -98,7 +98,7 @@ async def client(n, port, hold):
     from websockets.asyncio.client import connect
 
     conns = []
-    for i in range(n):
+    for _conn in range(n):
         for _ in range(60):
             try:
                 conns.append(await connect(f"ws://127.0.0.1:{port}/ws", compression=None))

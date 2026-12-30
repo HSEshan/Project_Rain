@@ -111,7 +111,7 @@ def check_livekit(envs, livekit_env_path, livekit_yaml_path):
             pairs[name.strip()] = value.strip()
 
     if key not in pairs:
-        fail(f"LIVEKIT_API_KEY is not one of the keys the SFU was started with")
+        fail("LIVEKIT_API_KEY is not one of the keys the SFU was started with")
     elif pairs[key] != secret:
         fail("LIVEKIT_API_SECRET does not match the SFU's secret for that key")
     else:
@@ -138,9 +138,7 @@ def check_livekit(envs, livekit_env_path, livekit_yaml_path):
 def main(argv):
     if "--dev" in argv:
         suffix = ".dev.env"
-    elif "--prod" in argv:
-        suffix = ".env"
-    elif os.path.exists("rest_api.env"):
+    elif "--prod" in argv or os.path.exists("rest_api.env"):
         suffix = ".env"
     else:
         suffix = ".dev.env"

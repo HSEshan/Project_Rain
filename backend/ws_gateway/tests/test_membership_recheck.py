@@ -17,9 +17,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.core import setup  # noqa: E402
-from src.websocket import manager as manager_module  # noqa: E402
-from test_routing_race import (  # noqa: E402
+from src.auth.models import CurrentUser
+from src.core import setup
+from src.websocket import manager as manager_module
+from test_routing_race import (
     CHANNELS,
     USER,
     FakeRedis,
@@ -29,7 +30,6 @@ from test_routing_race import (  # noqa: E402
     routing_problems,
     user,
 )
-from src.auth.models import CurrentUser  # noqa: E402
 
 
 class DbFakeRedis(FakeRedis):

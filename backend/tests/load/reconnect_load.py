@@ -20,6 +20,7 @@ worth: `never_saved` counts the messages nobody ever got.
 import argparse
 import asyncio
 import json
+import pathlib
 import random
 import sys
 import time
@@ -135,7 +136,7 @@ async def main() -> None:
     ap.add_argument("--no-resend", dest="resend", action="store_false")
     args = ap.parse_args()
 
-    users = [User(account) for account in json.load(open(args.tokens))]
+    users = [User(account) for account in json.loads(pathlib.Path(args.tokens).read_text())]
     closes: Counter = Counter()
     sent: dict[str, str] = {}
     quiet, stop = asyncio.Event(), asyncio.Event()

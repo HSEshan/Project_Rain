@@ -1,4 +1,4 @@
-"""Removing tombstones once no client needs them (Phase 26 A6).
+"""Removing tombstones once no client needs them.
 
 A deleted message stays as a tombstone so `/changes` can tell a client that
 missed the delete. That is only worth keeping for as long as a client might

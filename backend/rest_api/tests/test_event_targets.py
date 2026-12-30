@@ -29,4 +29,4 @@ def test_target(name):
 
 
 def test_the_channel_builders_exist():
-    assert TO_A_CHANNEL < BUILDERS.keys()
+    assert BUILDERS.keys() > TO_A_CHANNEL

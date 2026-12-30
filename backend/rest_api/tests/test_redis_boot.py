@@ -1,6 +1,6 @@
 """rest_api must not stay without Redis because Redis was late at boot.
 
-Review finding L4 (2026-11-28). `connect()` swallowed a failed first connect
+`connect()` once swallowed a failed first connect
 and left `redis` None, and nothing tried again: until the next restart every
 rate limit failed open (`libs.rate_limit` allows when it has no client) and
 every REST-originated realtime event was dropped. Now the publisher retries in
@@ -127,7 +127,7 @@ def test_shutdown_stops_the_retry(flaky):
 
 
 def test_the_client_is_built_with_timeouts(monkeypatch):
-    """Review R-L3: a hung Redis must time out, not hang the request, so the
+    """A hung Redis must time out, not hang the request, so the
     rate limiter and the publisher get to fail open."""
     built = []
 

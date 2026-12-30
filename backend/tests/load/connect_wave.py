@@ -17,6 +17,7 @@ import argparse
 import asyncio
 import json
 import multiprocessing
+import pathlib
 import random
 import time
 from collections import Counter
@@ -49,7 +50,7 @@ async def user(url: str, origin: str, account: dict, begin: float, spread: float
             result = (started, ready, snapshot is not None, time.time(), bool(feeds))
             await everyone_in.wait()
             return result
-    except Exception as error:  # noqa: BLE001 - every failure is a data point
+    except Exception as error:
         return f"{type(error).__name__} {getattr(getattr(error, 'rcvd', None), 'code', '')}".strip()
 
 
@@ -81,7 +82,7 @@ def main():
     ap.add_argument("--processes", type=int, default=4)
     args = ap.parse_args()
 
-    accounts = json.load(open(args.tokens))[: args.users]
+    accounts = json.loads(pathlib.Path(args.tokens).read_text())[: args.users]
     urls = args.url.split(",")
     results = multiprocessing.Queue()
     begin = time.time() + 3

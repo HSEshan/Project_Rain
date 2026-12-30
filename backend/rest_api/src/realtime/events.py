@@ -6,7 +6,6 @@ caused the change. Keeping construction here means the metadata contract with
 the frontend lives in one file rather than being spelled out at each call site.
 """
 
-from typing import Optional
 
 from libs.event.schema import (
     CHANGE_SEQ_KEY,
@@ -141,8 +140,8 @@ def channels_changed(
     actor_id: str,
     to_user_id: str,
     text: str,
-    guild_id: Optional[str] = None,
-    channel_id: Optional[str] = None,
+    guild_id: str | None = None,
+    channel_id: str | None = None,
 ) -> Event:
     """Membership changed for `to_user_id` — joined a guild, a channel was
     created, or they were removed."""

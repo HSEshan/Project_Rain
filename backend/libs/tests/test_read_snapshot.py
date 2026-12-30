@@ -1,11 +1,10 @@
 import unittest
 
 try:
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-
+    import aiosqlite
     from libs.db import Base, ChannelMember, Message, generate_id
     from libs.db.conversations import get_read_states
-    import aiosqlite  # noqa: F401
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 except ModuleNotFoundError as exc:
     if exc.name not in {"sqlalchemy", "aiosqlite"}:
         raise

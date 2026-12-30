@@ -1,7 +1,7 @@
 # Production stack. Deployed onto a VPS that already runs host Nginx for
 # another app, so this file assumes that shape: a release
 # downloads the images CI built and names them as `build:` would, and the Caddy edge sits on 127.0.0.1:8081 with Nginx terminating
-# TLS in front of it. See DEPLOY.md.
+# TLS in front of it. See the README, "Deployment".
 name: project-rain
 
 # Docker keeps every line forever by default
@@ -130,8 +130,7 @@ services:
     logging: *logging
     build:
       context: ./backend
-      # Its CMD carries --ws-max-size 65536. That flag once went into a
-      # Dockerfile this file did not build (2026-11-05); now it builds that one.
+      # Its CMD carries --ws-max-size 65536, the largest frame it accepts.
       dockerfile: ws_gateway/Dockerfile.prod
     env_file:
       - ./ws_gateway.env
