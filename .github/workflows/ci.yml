@@ -43,6 +43,13 @@ jobs:
       - name: check_config tests
         run: python -m unittest discover -s backend/tests/unit -v
 
+      - name: Python lint and format
+        # Rules are in pyproject.toml. Pinned: a new version can add findings
+        run: |
+          pip install -q ruff==0.17.8
+          ruff check .
+          ruff format --check .
+
       - name: Kubernetes files
         # Builds what `kubectl apply` would send, without a cluster: a missing
         # file, a bad patch or broken YAML fails here.
