@@ -140,13 +140,9 @@ class UserService(BaseService):
         One row per person however
         many channels they share, so a busy guild costs one event each.
         """
-        shared = select(ChannelMember.channel_id).where(
-            ChannelMember.user_id == user_id
-        )
+        shared = select(ChannelMember.channel_id).where(ChannelMember.user_id == user_id)
         result = await self.db.execute(
-            select(ChannelMember.user_id)
-            .where(ChannelMember.channel_id.in_(shared))
-            .distinct()
+            select(ChannelMember.user_id).where(ChannelMember.channel_id.in_(shared)).distinct()
         )
         people = {str(member_id) for member_id in result.scalars()}
         people.add(str(user_id))
@@ -208,12 +204,8 @@ class UserService(BaseService):
         if viewer_id == user_id:
             return None
 
-        mine = select(ChannelMember.channel_id).where(
-            ChannelMember.user_id == viewer_id
-        )
-        theirs = select(ChannelMember.channel_id).where(
-            ChannelMember.user_id == user_id
-        )
+        mine = select(ChannelMember.channel_id).where(ChannelMember.user_id == viewer_id)
+        theirs = select(ChannelMember.channel_id).where(ChannelMember.user_id == user_id)
         shared = await self.db.execute(
             select(Channel.id).where(
                 Channel.type == ChannelType.DM,
@@ -224,23 +216,16 @@ class UserService(BaseService):
         channel_id = shared.scalars().first()
         return str(channel_id) if channel_id else None
 
-    async def _mutual_guilds(
-        self, viewer_id: str, user_id: str
-    ) -> list[MutualGuild]:
+    async def _mutual_guilds(self, viewer_id: str, user_id: str) -> list[MutualGuild]:
         if viewer_id == user_id:
             return []
 
         mine = select(GuildMember.guild_id).where(GuildMember.user_id == viewer_id)
         theirs = select(GuildMember.guild_id).where(GuildMember.user_id == user_id)
         guilds = await self.db.execute(
-            select(Guild.id, Guild.name).where(
-                Guild.id.in_(mine), Guild.id.in_(theirs)
-            )
+            select(Guild.id, Guild.name).where(Guild.id.in_(mine), Guild.id.in_(theirs))
         )
-        return [
-            MutualGuild(id=str(guild_id), name=name)
-            for guild_id, name in guilds.all()
-        ]
+        return [MutualGuild(id=str(guild_id), name=name) for guild_id, name in guilds.all()]
 
 
 def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:

@@ -103,7 +103,6 @@ class SocketClosesAtTokenExpiry(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(websocket_manager.bus.topics, set())
 
 
-
 class IncompleteTokenIsRefused(unittest.IsolatedAsyncioTestCase):
     """Without `exp` a token never expires; without `sid` signing out cannot end it."""
 
@@ -124,6 +123,7 @@ class IncompleteTokenIsRefused(unittest.IsolatedAsyncioTestCase):
             with self.subTest(missing), self.assertRaises(WebSocketException) as caught:
                 await get_current_user_ws(token)
             self.assertEqual(caught.exception.code, 1008)
+
 
 if __name__ == "__main__":
     unittest.main()

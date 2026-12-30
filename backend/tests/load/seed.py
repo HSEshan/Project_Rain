@@ -75,30 +75,24 @@ def is_test_room():
 
 async def seed(factory, count: int, room: int) -> None:
     async with factory() as db, db.begin():
-        existing = set(
-            (
-                await db.execute(select(User.username).where(is_test_user()))
-            ).scalars()
-        )
+        existing = set((await db.execute(select(User.username).where(is_test_user()))).scalars())
         users = []
         for i in range(count):
             name = username(i)
             if name in existing:
                 continue
-            users.append(User(username=name, email=f"{name}@{DOMAIN}", password_hash=DUMMY_PASSWORD_HASH))
+            users.append(
+                User(username=name, email=f"{name}@{DOMAIN}", password_hash=DUMMY_PASSWORD_HASH)
+            )
         db.add_all(users)
         await db.flush()
 
         rows = (
             await db.execute(
-                select(User.id, User.username)
-                .where(is_test_user())
-                .order_by(User.username)
+                select(User.id, User.username).where(is_test_user()).order_by(User.username)
             )
         ).all()
-        have_rooms = (
-            await db.execute(select(Guild.name).where(is_test_room()))
-        ).scalars()
+        have_rooms = (await db.execute(select(Guild.name).where(is_test_room()))).scalars()
         have_rooms = set(have_rooms)
 
         for start in range(0, len(rows), room):
@@ -153,7 +147,9 @@ async def tokens(factory, count: int) -> None:
 REDIS_DELETE_CHUNK = 500
 
 
-async def delete_load_keys(redis, user_ids, channel_ids, chunk_size: int = REDIS_DELETE_CHUNK) -> None:
+async def delete_load_keys(
+    redis, user_ids, channel_ids, chunk_size: int = REDIS_DELETE_CHUNK
+) -> None:
     """Delete the routing and voice keys of exactly these users and channels.
 
     Built from the ids rather than scanned for: a pattern could match a real
@@ -177,17 +173,21 @@ async def cleanup(factory) -> None:
         user_ids = select(User.id).where(is_test_user())
         guild_ids = select(Guild.id).where(is_test_room())
         channel_ids = select(Channel.id).where(Channel.guild_id.in_(guild_ids))
-        n_msg = (await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))).rowcount
+        n_msg = (
+            await db.execute(delete(Message).where(Message.channel_id.in_(channel_ids)))
+        ).rowcount
         await db.execute(delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids)))
-        removed_channels = (await db.scalars(
-            delete(Channel).where(Channel.id.in_(channel_ids)).returning(Channel.id)
-        )).all()
+        removed_channels = (
+            await db.scalars(
+                delete(Channel).where(Channel.id.in_(channel_ids)).returning(Channel.id)
+            )
+        ).all()
         await db.execute(delete(GuildMember).where(GuildMember.guild_id.in_(guild_ids)))
         n_guild = (await db.execute(delete(Guild).where(Guild.id.in_(guild_ids)))).rowcount
         await db.execute(delete(RefreshToken).where(RefreshToken.user_id.in_(user_ids)))
-        removed_users = (await db.scalars(
-            delete(User).where(User.id.in_(user_ids)).returning(User.id)
-        )).all()
+        removed_users = (
+            await db.scalars(delete(User).where(User.id.in_(user_ids)).returning(User.id))
+        ).all()
     n_user = len(removed_users)
     print(f"removed: {n_user} users, {n_guild} rooms, {n_msg} messages", file=sys.stderr)
 
@@ -202,7 +202,9 @@ async def cleanup(factory) -> None:
         ) as redis:
             await delete_load_keys(redis, removed_users, removed_channels)
     except Exception as exc:
-        print(f"WARNING: database cleanup committed but Redis cleanup failed: {exc}", file=sys.stderr)
+        print(
+            f"WARNING: database cleanup committed but Redis cleanup failed: {exc}", file=sys.stderr
+        )
 
 
 async def main() -> None:

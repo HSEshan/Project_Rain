@@ -40,9 +40,7 @@ async def purge_channel_once(db: AsyncSession, older_than: datetime) -> bool | N
         )
         if channel_id is None:
             return None
-        batch = (
-            select(Message.id).where(Message.channel_id == channel_id).limit(PURGE_BATCH)
-        )
+        batch = select(Message.id).where(Message.channel_id == channel_id).limit(PURGE_BATCH)
         removed = await db.execute(delete(Message).where(Message.id.in_(batch)))
         if removed.rowcount == PURGE_BATCH:
             return False

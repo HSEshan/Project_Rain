@@ -187,7 +187,7 @@ def test_group_additions(duplicate, side_effects):
         async with scratch() as w:
             people = [await w.user(f"user{i}") for i in range(11)]
             a, b, c = people[0], people[9], people[10]
-            group = await w.channel(ChannelType.GROUP_DM, *people[:2 if duplicate else 9])
+            group = await w.channel(ChannelType.GROUP_DM, *people[: 2 if duplicate else 9])
             await w.friends(a, b)
             await w.friends(a, c)
 
@@ -196,7 +196,9 @@ def test_group_additions(duplicate, side_effects):
                 await ChannelService(db).add_group_dm_member(a, group, data)
 
             await race(
-                w, lambda db: add(db, b), lambda db: add(db, b if duplicate else c),
+                w,
+                lambda db: add(db, b),
+                lambda db: add(db, b if duplicate else c),
                 AlreadyExistsException if duplicate else BadRequestException,
             )
             ids = await w.scalars(select(ChannelMember.user_id))
@@ -218,15 +220,18 @@ def test_link_creation(leave, side_effects):
                 await InviteLinkService(db).create_link(b, gid, InviteLinkCreate())
 
             if leave:
-                await race(w, lambda db: GuildService(db).leave_guild(b, gid), create,
-                           NotFoundException)
+                await race(
+                    w, lambda db: GuildService(db).leave_guild(b, gid), create, NotFoundException
+                )
                 assert not await w.scalars(select(GuildInviteLink.code))
             else:
                 async with w.session() as db, db.begin():
-                    db.add_all([
-                        GuildInviteLink(code=str(i), guild_id=gid, creator_id=a.id)
-                        for i in range(MAX_LINKS_PER_GUILD - 1)
-                    ])
+                    db.add_all(
+                        [
+                            GuildInviteLink(code=str(i), guild_id=gid, creator_id=a.id)
+                            for i in range(MAX_LINKS_PER_GUILD - 1)
+                        ]
+                    )
                 await race(w, create, create, BadRequestException)
                 assert len(await w.scalars(select(GuildInviteLink.code))) == MAX_LINKS_PER_GUILD
 

@@ -24,6 +24,7 @@ def rss_kb() -> int:
 
 def RUN(coro):
     import uvloop
+
     return asyncio.run(coro, loop_factory=uvloop.new_event_loop)
 
 
@@ -33,9 +34,18 @@ async def report_when(n, count, before, label):
     await asyncio.sleep(3)
     gc.collect()
     after = rss_kb()
-    print(json.dumps({"stack": label, "sockets": n, "rss_before_mb": round(before / 1024, 1),
-                      "rss_after_mb": round(after / 1024, 1),
-                      "kb_per_socket": round((after - before) / n, 1)}), flush=True)
+    print(
+        json.dumps(
+            {
+                "stack": label,
+                "sockets": n,
+                "rss_before_mb": round(before / 1024, 1),
+                "rss_after_mb": round(after / 1024, 1),
+                "kb_per_socket": round((after - before) / n, 1),
+            }
+        ),
+        flush=True,
+    )
 
 
 def starlette_server(n, port):
@@ -58,8 +68,16 @@ def starlette_server(n, port):
         finally:
             sockets.discard(ws)
 
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, ws="websockets",
-                                           ws_per_message_deflate=False, log_level="warning"))
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=port,
+            ws="websockets",
+            ws_per_message_deflate=False,
+            log_level="warning",
+        )
+    )
 
     async def main():
         task = asyncio.create_task(server.serve())

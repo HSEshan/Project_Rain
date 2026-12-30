@@ -1,6 +1,6 @@
 """Every event states who it is for: `target_type` and `target_id`.
 
-    cd backend/libs && python -m unittest discover -s tests
+cd backend/libs && python -m unittest discover -s tests
 """
 
 import unittest
@@ -30,9 +30,7 @@ def event(**fields) -> Event:
 class Accessors(unittest.TestCase):
     def test_each_reads_its_own_kind_of_target(self):
         self.assertEqual(event().channel_id, CHANNEL)
-        self.assertEqual(
-            event(target_type=TargetType.USER, target_id=USER).user_id, USER
-        )
+        self.assertEqual(event(target_type=TargetType.USER, target_id=USER).user_id, USER)
 
     def test_reading_a_user_event_as_a_channel_raises(self):
         with self.assertRaises(ValueError):

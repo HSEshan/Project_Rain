@@ -31,9 +31,7 @@ class NoDatabaseMediaService:
     """The real store path, without the Attachment row and the orphan sweep."""
 
     async def upload_attachment(self, user: CurrentUser, upload: UploadFile):
-        key, image = await store_image(
-            upload, ImageKind.ATTACHMENT, f"attachments/{user.id}"
-        )
+        key, image = await store_image(upload, ImageKind.ATTACHMENT, f"attachments/{user.id}")
         return AttachmentResponse(
             id="1",
             url=key,

@@ -1,6 +1,6 @@
 """When everyone reconnects at once, they are let in a few at a time, in order.
 
-    cd backend/ws_gateway && python -m unittest discover -s tests
+cd backend/ws_gateway && python -m unittest discover -s tests
 """
 
 import asyncio

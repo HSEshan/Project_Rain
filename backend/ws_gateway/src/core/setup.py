@@ -108,9 +108,7 @@ async def watch_delivery(*tasks: asyncio.Task) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     redis_manager = RedisManager()
-    await redis_manager.connect(
-        settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB
-    )
+    await redis_manager.connect(settings.REDIS_HOST, settings.REDIS_PORT, settings.REDIS_DB)
     tasks = []
     metrics = None
     websocket_manager.delivery_available = False
@@ -172,9 +170,7 @@ def configure_fd_limits(loop: asyncio.AbstractEventLoop) -> int | None:
     fd_limit = fd_soft_limit()
     cap = resolve_socket_cap(settings.MAX_OPEN_SOCKETS, fd_limit)
     websocket_manager.max_open_sockets = cap
-    install_fd_exhaustion_handler(
-        loop, open_sockets=lambda: websocket_manager.open_sockets
-    )
+    install_fd_exhaustion_handler(loop, open_sockets=lambda: websocket_manager.open_sockets)
     # The EMFILE handler only sees accept failures on the stdlib loop. Under
     # uvloop libuv drops those connections silently, so say which applies.
     stdlib_loop = isinstance(loop, asyncio.BaseEventLoop)
@@ -183,9 +179,7 @@ def configure_fd_limits(loop: asyncio.AbstractEventLoop) -> int | None:
         ceiling=cap,
         fd_limit=fd_limit,
         loop=type(loop).__module__,
-        accept_emfile=(
-            "logged" if stdlib_loop else "dropped silently by libuv, ceiling only"
-        ),
+        accept_emfile=("logged" if stdlib_loop else "dropped silently by libuv, ceiling only"),
     )
     if cap is not None and fd_limit is not None and cap > fd_limit - fd_reserve(fd_limit):
         logger.warning(

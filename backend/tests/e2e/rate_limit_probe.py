@@ -64,7 +64,13 @@ def send(method, path, body=None, token=None, headers=None, form=None):
 def clear_counters():
     subprocess.run(
         [
-            "docker", "compose", "exec", "-T", "redis", "sh", "-c",
+            "docker",
+            "compose",
+            "exec",
+            "-T",
+            "redis",
+            "sh",
+            "-c",
             "redis-cli --scan --pattern 'ratelimit:*' | xargs -r redis-cli del",
         ],
         capture_output=True,
@@ -120,9 +126,7 @@ status, _, _ = send(
     headers={"X-Real-IP": "198.51.100.1"},
 )
 check("case and spacing do not make a new account", status == 429, f"got {status}")
-status, _, _ = send(
-    "POST", "/auth/login", form={"username": "y@example.com", "password": "wrong"}
-)
+status, _, _ = send("POST", "/auth/login", form={"username": "y@example.com", "password": "wrong"})
 check("another account is unaffected", status == 401, f"got {status}")
 
 print("== the address cannot be chosen by the client ==")
@@ -162,8 +166,7 @@ print("== a limit per account ==")
 clear_counters()
 alice, bob = register(), register()
 statuses = [
-    send("PATCH", "/users/me", {"bio": str(index)}, token=alice["token"])[0]
-    for index in range(21)
+    send("PATCH", "/users/me", {"bio": str(index)}, token=alice["token"])[0] for index in range(21)
 ]
 check(
     "profile writes are limited",
@@ -191,10 +194,14 @@ _, accepted, _ = send(
 probe = pathlib.Path(__file__).with_name("ws_rate_limit_probe.py")
 result = subprocess.run(
     [
-        "docker", "compose", "exec", "-T", "ws_gateway", "python", "-",
-        json.dumps(
-            {"sender": alice, "other": bob, "channel_id": accepted["dm_channel_id"]}
-        ),
+        "docker",
+        "compose",
+        "exec",
+        "-T",
+        "ws_gateway",
+        "python",
+        "-",
+        json.dumps({"sender": alice, "other": bob, "channel_id": accepted["dm_channel_id"]}),
     ],
     stdin=probe.open("rb"),
     capture_output=True,

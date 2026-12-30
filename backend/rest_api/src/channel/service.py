@@ -66,10 +66,7 @@ class ChannelService(BaseService):
             )
             member_ids = [str(member_id) for member_id in guild_member_ids.scalars()]
             self.db.add_all(
-                [
-                    ChannelMember.joining(new_channel.id, member_id)
-                    for member_id in member_ids
-                ]
+                [ChannelMember.joining(new_channel.id, member_id) for member_id in member_ids]
             )
             await self.db.flush()
             channel_id = str(new_channel.id)
@@ -96,9 +93,7 @@ class ChannelService(BaseService):
             )
         return new_channel
 
-    async def delete_guild_channel(
-        self, user: CurrentUser, channel_id: str
-    ) -> None:
+    async def delete_guild_channel(self, user: CurrentUser, channel_id: str) -> None:
         """Delete a guild channel. Its messages follow with the purge.
 
         Guild channels only. A DM has no one with the standing to delete it for
@@ -115,18 +110,14 @@ class ChannelService(BaseService):
             if row is None or row.guild_id is None:
                 # An outsider gets one answer whether the channel is missing, a
                 # DM or a guild's: which channels exist is for their members.
-                await ChannelRepository.check_channel_member(
-                    self.db, user.id, channel_id
-                )
+                await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
                 raise ForbiddenException("Only guild channels can be deleted")
             guild_id = str(row.guild_id)
             try:
                 await GuildRepository.lock_guild(self.db, guild_id)
             except NotFoundException:
                 raise NotFoundException("Channel not found") from None
-            channel = await ChannelRepository.lock_channel(
-                self.db, channel_id, "Channel not found"
-            )
+            channel = await ChannelRepository.lock_channel(self.db, channel_id, "Channel not found")
             if str(channel.guild_id) != guild_id:
                 raise NotFoundException("Channel not found")
             name = channel.name
@@ -136,13 +127,9 @@ class ChannelService(BaseService):
                     self.db, guild_id, user.id, GuildPermission.MANAGE_CHANNELS
                 )
             except NotFoundException:
-                raise NotFoundException(
-                    "You are not a member of this channel"
-                ) from None
+                raise NotFoundException("You are not a member of this channel") from None
             members = await self.db.execute(
-                select(ChannelMember.user_id).where(
-                    ChannelMember.channel_id == channel_id
-                )
+                select(ChannelMember.user_id).where(ChannelMember.channel_id == channel_id)
             )
             member_ids = [str(member_id) for member_id in members.scalars()]
             await ChannelRepository.delete_channels(self.db, [channel_id])
@@ -186,9 +173,7 @@ class ChannelService(BaseService):
         rows = await conversations.get_read_states(self.db, str(user.id))
         return [ReadState(**row) for row in rows]
 
-    async def mark_read(
-        self, user: CurrentUser, channel_id: str, body: MarkRead
-    ) -> ReadState:
+    async def mark_read(self, user: CurrentUser, channel_id: str, body: MarkRead) -> ReadState:
         async with self.db.begin():
             last_read_seq = await ChannelRepository.mark_read(
                 self.db, str(user.id), channel_id, up_to_seq=body.seq
@@ -204,18 +189,14 @@ class ChannelService(BaseService):
                 self.db,
                 events.read_state_updated(
                     user_id=str(user.id), channel_id=channel_id, last_read_seq=last_read_seq
-                )
+                ),
             )
-        return ReadState(
-            channel_id=channel_id, last_read_seq=last_read_seq, unread_count=unread
-        )
+        return ReadState(channel_id=channel_id, last_read_seq=last_read_seq, unread_count=unread)
 
     async def get_channel_participants(
         self, user: CurrentUser, channel_ids: list[str]
     ) -> dict[str, list[str]]:
-        return await conversations.get_channel_participants(
-            self.db, user.id, channel_ids
-        )
+        return await conversations.get_channel_participants(self.db, user.id, channel_ids)
 
     # ------------------------------------------------------------------
     # Group DMs
@@ -228,9 +209,7 @@ class ChannelService(BaseService):
     # them.
     # ------------------------------------------------------------------
 
-    async def create_group_dm(
-        self, user: CurrentUser, group_create: GroupDMCreate
-    ) -> Channel:
+    async def create_group_dm(self, user: CurrentUser, group_create: GroupDMCreate) -> Channel:
         member_ids = [str(user_id) for user_id in group_create.user_ids]
         if str(user.id) in member_ids:
             raise BadRequestException("You are already in the group")
@@ -289,19 +268,13 @@ class ChannelService(BaseService):
             channel = await self._require_group_dm(user, channel_id, lock=True)
             await self._require_friend(user.id, new_member_id)
 
-            existing = await ChannelRepository.get_channel_member_ids(
-                self.db, channel_id
-            )
+            existing = await ChannelRepository.get_channel_member_ids(self.db, channel_id)
             if new_member_id in existing:
                 raise AlreadyExistsException("They are already in this group")
             if len(existing) >= MAX_GROUP_DM_MEMBERS:
-                raise BadRequestException(
-                    f"A group can hold {MAX_GROUP_DM_MEMBERS} people"
-                )
+                raise BadRequestException(f"A group can hold {MAX_GROUP_DM_MEMBERS} people")
 
-            await ChannelRepository.add_user_to_channel(
-                self.db, channel_id, new_member_id
-            )
+            await ChannelRepository.add_user_to_channel(self.db, channel_id, new_member_id)
             channel_name = channel.name
             added_username = await self._username(new_member_id)
             # The new member's own membership changed, so their channel list and the
@@ -314,7 +287,7 @@ class ChannelService(BaseService):
                     to_user_id=new_member_id,
                     text=f"{user.name} added you to {channel_name or 'a group'}",
                     channel_id=channel_id,
-                )
+                ),
             )
             await self._notify_members(
                 actor=user,
@@ -333,12 +306,8 @@ class ChannelService(BaseService):
         """
         async with self.db.begin():
             channel = await self._require_group_dm(user, channel_id, lock=True)
-            await ChannelRepository.remove_user_from_channel(
-                self.db, channel_id, str(user.id)
-            )
-            remaining = await ChannelRepository.get_channel_member_ids(
-                self.db, channel_id
-            )
+            await ChannelRepository.remove_user_from_channel(self.db, channel_id, str(user.id))
+            remaining = await ChannelRepository.get_channel_member_ids(self.db, channel_id)
             emptied = not remaining
             if emptied:
                 # Nobody can ever reach this channel again, so the purge takes
@@ -353,7 +322,7 @@ class ChannelService(BaseService):
                     to_user_id=str(user.id),
                     text="You left the group",
                     channel_id=channel_id,
-                )
+                ),
             )
             if not emptied:
                 await self._notify_members(
@@ -384,9 +353,7 @@ class ChannelService(BaseService):
             )
         return channel
 
-    async def get_channel_members(
-        self, user: CurrentUser, channel_id: str
-    ) -> ChannelMembers:
+    async def get_channel_members(self, user: CurrentUser, channel_id: str) -> ChannelMembers:
         """The full member list, including the caller.
 
         `get_channel_participants` deliberately excludes the caller because it
@@ -394,9 +361,7 @@ class ChannelService(BaseService):
         """
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
         channel = await self._get_channel(channel_id)
-        members = await ChannelRepository.get_channel_members_with_usernames(
-            self.db, channel_id
-        )
+        members = await ChannelRepository.get_channel_members_with_usernames(self.db, channel_id)
         owner_id = str(channel.owner_id) if channel.owner_id else None
         return ChannelMembers(
             channel_id=str(channel_id),
@@ -449,9 +414,7 @@ class ChannelService(BaseService):
         if not friendship:
             raise ForbiddenException(message)
 
-    async def _reassign_owner_if_needed(
-        self, channel: Channel, remaining: list[str]
-    ) -> None:
+    async def _reassign_owner_if_needed(self, channel: Channel, remaining: list[str]) -> None:
         """Hand the room to the longest-standing member still in it.
 
         An owner who has left is worse than no owner: the row still names them,

@@ -12,4 +12,3 @@ AsyncSessionLocal = create_session_factory(engine)
 async def get_db() -> AsyncGenerator[Any, None]:
     async with AsyncSessionLocal() as db:
         yield db
-

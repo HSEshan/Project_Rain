@@ -66,9 +66,7 @@ def jwt_hs256(claims: dict, secret: str) -> str:
 
     signing_input = segment({"alg": "HS256", "typ": "JWT"}) + b"." + segment(claims)
     signature = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
-    return (
-        signing_input + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")
-    ).decode()
+    return (signing_input + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode()
 
 
 def post_webhook(payload: dict, secret: str = LK_SECRET, key: str = LK_KEY) -> int:
@@ -176,9 +174,7 @@ def signal_url(token: str) -> str:
 
 
 async def roster(channel_id: str, token: str) -> list[str]:
-    status, body = call(
-        "GET", f"/channels/{channel_id}/voice/participants", token=token
-    )
+    status, body = call("GET", f"/channels/{channel_id}/voice/participants", token=token)
     return body["participants"] if status == 200 else []
 
 
@@ -225,9 +221,7 @@ async def main() -> int:
     )
     status, channels = call("GET", "/channels/me", token=alice["token"])
     guild_channels = [c for c in channels if c.get("guild_id") == guild_id]
-    voice_channel = next(
-        c for c in guild_channels if c["name"] == "general-voice"
-    )
+    voice_channel = next(c for c in guild_channels if c["name"] == "general-voice")
     probe_channel = next(c for c in guild_channels if c["name"] == "probe-voice")
     text_channel = next(c for c in guild_channels if c["type"] == "guild_text")
 
@@ -239,9 +233,7 @@ async def main() -> int:
         f"/friendship/friends/request?to_username={bob['username']}",
         token=alice["token"],
     )
-    status, requests = call(
-        "GET", "/friendship/friends/request/me", token=bob["token"]
-    )
+    status, requests = call("GET", "/friendship/friends/request/me", token=bob["token"])
     status, accepted = call(
         "POST",
         f"/friendship/friends/request/{requests[0]['id']}/accept",
@@ -467,9 +459,7 @@ async def main() -> int:
 
     # authz: a text channel is not a voice channel, and a non-member gets
     # nothing at all
-    status, body = call(
-        "POST", f"/channels/{text_channel['id']}/voice/join", token=alice["token"]
-    )
+    status, body = call("POST", f"/channels/{text_channel['id']}/voice/join", token=alice["token"])
     report("text channel rejects a voice join", status == 403, f"{status} {body}")
 
     status, body = call(
@@ -525,7 +515,9 @@ async def main() -> int:
             status = resp.status
     except urllib.error.HTTPError as e:
         status = e.code
-    report("webhook whose body does not match its signature is rejected", status == 401, str(status))
+    report(
+        "webhook whose body does not match its signature is rejected", status == 401, str(status)
+    )
 
     # Losing the right to be in a room. These signalling sockets stand in for a
     # client that ignores the rules: nothing here ever leaves of its own accord,
@@ -553,11 +545,9 @@ async def main() -> int:
         token=bob["token"],
     )
     status, channels = call("GET", "/channels/me", token=bob["token"])
-    room = [
-        c
-        for c in channels
-        if c.get("guild_id") == removal_id and c["type"] == "guild_voice"
-    ][0]["id"]
+    room = [c for c in channels if c.get("guild_id") == removal_id and c["type"] == "guild_voice"][
+        0
+    ]["id"]
 
     status, session = call("POST", f"/channels/{room}/voice/join", token=bob["token"])
     async with websockets.connect(signal_url(session["token"])) as signal:

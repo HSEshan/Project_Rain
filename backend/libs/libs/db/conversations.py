@@ -65,9 +65,7 @@ _OWN_CHANNEL_IDS = select(ChannelMember.channel_id).where(ChannelMember.user_id 
 
 # Oldest first. Without an order every message could move its channel in the list
 _USER_CHANNELS = (
-    select(Channel)
-    .where(Channel.id.in_(_OWN_CHANNEL_IDS))
-    .order_by(Channel.created_at, Channel.id)
+    select(Channel).where(Channel.id.in_(_OWN_CHANNEL_IDS)).order_by(Channel.created_at, Channel.id)
 )
 
 # One statement so a post or mark-read cannot commit between the

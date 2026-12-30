@@ -74,9 +74,7 @@ def client_address(request: Request) -> str:
     IPv6 is grouped by /64, because that is what one customer is handed. Keyed on
     the full address, one machine has 2^64 identities.
     """
-    raw = request.headers.get("x-real-ip") or (
-        request.client.host if request.client else "unknown"
-    )
+    raw = request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
     try:
         address = ipaddress.ip_address(raw.strip())
     except ValueError:
@@ -126,4 +124,3 @@ async def limit_login_account(
     account = hashlib.sha256(typed.encode()).hexdigest()[:32]
     await enforce(LOGIN_ACCOUNT_IP, f"{account}:{client_address(request)}")
     await enforce(LOGIN_ACCOUNT, account)
-

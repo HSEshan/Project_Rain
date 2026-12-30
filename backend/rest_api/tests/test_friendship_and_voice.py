@@ -104,7 +104,9 @@ def test_a_voice_token_is_for_members_only(side_effects, voice):
             owner, out = await w.user("owner"), await w.user("out")
             guild_id = await w.guild(owner)
             voice_channel = next(
-                str(c.id) for c in await w.guild_channels(guild_id) if c.type == ChannelType.GUILD_VOICE
+                str(c.id)
+                for c in await w.guild_channels(guild_id)
+                if c.type == ChannelType.GUILD_VOICE
             )
             with pytest.raises(NotFoundException):
                 await w.call(VoiceService, "join", out, voice_channel)
@@ -113,7 +115,10 @@ def test_a_voice_token_is_for_members_only(side_effects, voice):
 
             joined = await w.call(VoiceService, "join", owner, voice_channel)
             claims = jwt.decode(
-                joined.token, "test-secret-for-tokens", algorithms=["HS256"], options={"verify_aud": False}
+                joined.token,
+                "test-secret-for-tokens",
+                algorithms=["HS256"],
+                options={"verify_aud": False},
             )
             # The token names this room and this person, nothing wider
             assert claims["video"]["room"] == voice_channel
@@ -128,7 +133,9 @@ def test_a_guild_text_channel_cannot_be_called(side_effects, voice):
             owner = await w.user("owner")
             guild_id = await w.guild(owner)
             text = next(
-                str(c.id) for c in await w.guild_channels(guild_id) if c.type == ChannelType.GUILD_TEXT
+                str(c.id)
+                for c in await w.guild_channels(guild_id)
+                if c.type == ChannelType.GUILD_TEXT
             )
             with pytest.raises(ForbiddenException):
                 await w.call(VoiceService, "join", owner, text)
@@ -216,7 +223,11 @@ def test_a_removed_member_rejoining_with_an_old_token_is_removed_again(side_effe
             # Not a member of the guild, so not of its voice channel: the state a
             # kick or a ban leaves behind
             await w.call(
-                VoiceService, "handle_participant_change", room=room, user_id=mallory.id, joined=True
+                VoiceService,
+                "handle_participant_change",
+                room=room,
+                user_id=mallory.id,
+                joined=True,
             )
 
             assert side_effects.removed_from_rooms == [([room], mallory.id)]
@@ -252,7 +263,11 @@ def test_leaving_needs_no_membership(side_effects, livekit):
             await livekit.apply_change(room, stranger.id, joined=True)
 
             await w.call(
-                VoiceService, "handle_participant_change", room=room, user_id=stranger.id, joined=False
+                VoiceService,
+                "handle_participant_change",
+                room=room,
+                user_id=stranger.id,
+                joined=False,
             )
 
             assert await livekit.members(room) == []
@@ -316,7 +331,11 @@ def test_a_persistent_db_error_on_join_fails_closed(side_effects, livekit, monke
 
             with capture_logs() as logs:
                 await w.call(
-                    VoiceService, "handle_participant_change", room=room, user_id=owner.id, joined=True
+                    VoiceService,
+                    "handle_participant_change",
+                    room=room,
+                    user_id=owner.id,
+                    joined=True,
                 )
 
             assert calls["n"] == 2
@@ -372,9 +391,7 @@ def test_a_failed_username_lookup_still_announces_the_join(side_effects, livekit
     run(scenario())
 
 
-def test_a_call_change_the_database_refuses_is_still_announced(
-    side_effects, livekit, monkeypatch
-):
+def test_a_call_change_the_database_refuses_is_still_announced(side_effects, livekit, monkeypatch):
     from libs.db import outbox
     from sqlalchemy.exc import OperationalError
 
@@ -405,7 +422,11 @@ def test_a_non_member_is_not_rostered_after_a_retry(side_effects, livekit, monke
             room = await guild_voice_channel(w, await w.guild(owner))
 
             await w.call(
-                VoiceService, "handle_participant_change", room=room, user_id=mallory.id, joined=True
+                VoiceService,
+                "handle_participant_change",
+                room=room,
+                user_id=mallory.id,
+                joined=True,
             )
 
             assert await livekit.members(room) == []
@@ -464,15 +485,16 @@ def test_room_cleanup_batches_names(handler, side_effects, livekit, monkeypatch)
                 await cleanup(room=room)
                 assert len(lookups) == 1
                 assert [e.text for e in voice_events(side_effects)] == [
-                    "alice left voice", "bob left voice"
+                    "alice left voice",
+                    "bob left voice",
                 ]
 
     run(scenario())
 
 
-@pytest.mark.parametrize("departure", [
-    "participant_left", "participant_connection_aborted", "replayed_join"
-])
+@pytest.mark.parametrize(
+    "departure", ["participant_left", "participant_connection_aborted", "replayed_join"]
+)
 def test_old_connection_cannot_remove_replacement(departure, side_effects, monkeypatch):
     from unittest.mock import AsyncMock, Mock
 
@@ -500,13 +522,18 @@ def test_old_connection_cannot_remove_replacement(departure, side_effects, monke
             monkeypatch.setattr(voice_service, "voice_roster", VoiceRoster(Mock(redis=redis)))
 
             async def webhook(event, sid):
-                await _handle(payload={
-                    "event": event, "room": {"name": room},
-                    "participant": {
-                        "identity": owner.id, "sid": sid,
-                        "joinedAtMs": "1000" if sid == "PA_old" else "1001",
+                await _handle(
+                    payload={
+                        "event": event,
+                        "room": {"name": room},
+                        "participant": {
+                            "identity": owner.id,
+                            "sid": sid,
+                            "joinedAtMs": "1000" if sid == "PA_old" else "1001",
+                        },
                     },
-                }, voice_service=VoiceService(db))
+                    voice_service=VoiceService(db),
+                )
 
             if departure != "participant_connection_aborted":
                 await webhook("participant_joined", "PA_old")

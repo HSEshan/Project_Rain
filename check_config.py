@@ -155,9 +155,7 @@ def main(argv):
             envs[service] = env
 
     check_same(envs, ("rest_api", "ws_gateway"), ("SECRET_KEY", "ALGORITHM"), "JWT")
-    check_same(
-        envs, ("rest_api", "ws_gateway"), ("CORS_ALLOWED_ORIGINS",), "Browser origins"
-    )
+    check_same(envs, ("rest_api", "ws_gateway"), ("CORS_ALLOWED_ORIGINS",), "Browser origins")
     check_same(
         envs,
         ("rest_api", "ws_gateway", "postgres"),

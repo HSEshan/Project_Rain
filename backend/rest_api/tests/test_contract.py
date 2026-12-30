@@ -30,9 +30,11 @@ def test_response_defaults():
     post = spec["paths"]["/channels/{channel_id}/read"]["post"]
     schema = post["responses"]["200"]["content"]["application/json"]["schema"]
     marked = schemas[schema["$ref"].split("/")[-1]]
-    assert set(marked["properties"]) == set(marked["required"]) == {
-        "channel_id", "last_read_seq", "unread_count"
-    }
+    assert (
+        set(marked["properties"])
+        == set(marked["required"])
+        == {"channel_id", "last_read_seq", "unread_count"}
+    )
 
 
 def test_environment_independent():
@@ -65,9 +67,7 @@ def test_response_models():
     missing = {
         route.name
         for route in app.routes
-        if isinstance(route, APIRoute)
-        and route.status_code != 204
-        and route.response_model is None
+        if isinstance(route, APIRoute) and route.status_code != 204 and route.response_model is None
     }
     # Health probes and the LiveKit acknowledgement.
     assert missing == {"read_root", "disk_health", "realtime_health", "livekit_webhook"}

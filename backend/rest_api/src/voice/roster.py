@@ -30,8 +30,13 @@ class VoiceRoster:
         return self._publisher.redis
 
     async def apply_change(
-        self, channel_id: str, user_id: str, *, joined: bool,
-        sid: str | None = None, joined_at_ms: int = 0,
+        self,
+        channel_id: str,
+        user_id: str,
+        *,
+        joined: bool,
+        sid: str | None = None,
+        joined_at_ms: int = 0,
     ) -> bool:
         """Return False for stale events that must not reach listeners."""
         if not self._redis:
@@ -104,9 +109,7 @@ class VoiceRoster:
         if not self._redis:
             return None
         try:
-            raw = await self._redis.smembers(
-                RediKeys.channel_voice_members(channel_id)
-            )
+            raw = await self._redis.smembers(RediKeys.channel_voice_members(channel_id))
         except Exception:
             logger.exception("Failed to read voice members", channel_id=channel_id)
             return None

@@ -44,9 +44,7 @@ def report(name, ok, detail=""):
 
 def history(token):
     """The newest 100 messages, which covers everything this probe sends."""
-    req = urllib.request.Request(
-        f"http://rest_api:8000/channels/{CHANNEL}/messages?limit=100"
-    )
+    req = urllib.request.Request(f"http://rest_api:8000/channels/{CHANNEL}/messages?limit=100")
     req.add_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(req) as resp:
         return json.loads(resp.read().decode())["messages"]
@@ -75,9 +73,7 @@ async def main() -> int:
         # 1. a stranger writing into someone else's conversation
         intrusion = f"intrusion {uuid.uuid4().hex}"
         await mallory_ws.send(
-            json.dumps(
-                {"event_type": "message", "target_id": CHANNEL, "text": intrusion}
-            )
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": intrusion})
         )
         received = await frames(alice_ws, 2)
         report(

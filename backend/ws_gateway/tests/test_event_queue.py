@@ -180,9 +180,7 @@ class Backpressure(QueueTest):
         await super().asyncSetUp()
         self.limit = mock.patch.object(settings, "MAX_PENDING_EVENTS", 5)
         self.limit.start()
-        self.timeout = mock.patch.object(
-            event_queue_module, "BACKPRESSURE_TIMEOUT_SECONDS", 0.3
-        )
+        self.timeout = mock.patch.object(event_queue_module, "BACKPRESSURE_TIMEOUT_SECONDS", 0.3)
         self.timeout.start()
 
     async def asyncTearDown(self):
@@ -255,8 +253,10 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_deadline(self):
         await self.block()
-        with mock.patch.object(event_queue_module, "DRAIN_SECONDS", 0.02, create=True), \
-                mock.patch.object(event_queue_module, "logger") as log:
+        with (
+            mock.patch.object(event_queue_module, "DRAIN_SECONDS", 0.02, create=True),
+            mock.patch.object(event_queue_module, "logger") as log,
+        ):
             await asyncio.wait_for(self.queue.stop_batch_processor(), 0.5)
             log.error.assert_called_once_with(mock.ANY, events=2)
 
@@ -274,7 +274,6 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
 
         async def save(session, *events):
             session.outbox = [(e.text, e.metadata[SEQ_KEY]) for e in events]
-
 
         def session_factory():
             nonlocal attempts
@@ -358,16 +357,19 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             return [e for e in events if e.event_id in elsewhere]
 
         async def store(_session, events):
-            stored[:] = [e for e in events if session.commit.await_count == 0
-                         or e.event_id not in elsewhere]
+            stored[:] = [
+                e for e in events if session.commit.await_count == 0 or e.event_id not in elsewhere
+            ]
             return list(stored)
 
         dispatcher.session_factory = lambda: session
         messages = dispatcher.message_event_dispatcher
-        with mock.patch.object(messages, "committed", committed), \
-                mock.patch.object(messages, "authorized", side_effect=lambda _s, e: e), \
-                mock.patch.object(messages, "dispatch_events", store), \
-                mock.patch("src.event.event_dispatcher.outbox.add", mock.AsyncMock()):
+        with (
+            mock.patch.object(messages, "committed", committed),
+            mock.patch.object(messages, "authorized", side_effect=lambda _s, e: e),
+            mock.patch.object(messages, "dispatch_events", store),
+            mock.patch("src.event.event_dispatcher.outbox.add", mock.AsyncMock()),
+        ):
             await dispatcher.dispatch_events({EventType.MESSAGE: [theirs, waiting]})
         self.assertEqual(session.commit.await_count, 2)
         self.assertEqual(stored, [waiting])
@@ -395,14 +397,12 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
 
         dispatcher.session_factory = refuse
         real_sleep = asyncio.sleep
-        with mock.patch.object(module, "DB_RETRY_SECONDS", budget), \
-                mock.patch.object(module, "logger") as log, \
-                mock.patch.object(
-                    module.asyncio, "sleep", side_effect=lambda _: real_sleep(0.005)
-                ):
-            await asyncio.wait_for(
-                dispatcher.dispatch_events({EventType.MESSAGE: [message(1)]}), 5
-            )
+        with (
+            mock.patch.object(module, "DB_RETRY_SECONDS", budget),
+            mock.patch.object(module, "logger") as log,
+            mock.patch.object(module.asyncio, "sleep", side_effect=lambda _: real_sleep(0.005)),
+        ):
+            await asyncio.wait_for(dispatcher.dispatch_events({EventType.MESSAGE: [message(1)]}), 5)
         log.exception.assert_called_once()
         return tries
 

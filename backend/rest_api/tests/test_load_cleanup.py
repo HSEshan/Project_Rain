@@ -29,8 +29,10 @@ class LoadCleanup(unittest.IsolatedAsyncioTestCase):
         self.assertCountEqual(
             [key for batch in batches for key in batch],
             [
-                "user:1:channels", "user:2:channels",
-                "channel:3:voice_members", "channel:4:voice_members",
+                "user:1:channels",
+                "user:2:channels",
+                "channel:3:voice_members",
+                "channel:4:voice_members",
             ],
         )
 

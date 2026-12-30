@@ -60,7 +60,9 @@ def test_the_cookie_reads_without_an_origin(test_client, cookie):
 def test_the_cookie_changes_nothing_for_another_site(test_client, cookie, headers):
     guilds = AsyncMock()
     override_dependency(get_guild_service, lambda: guilds)
-    response = test_client.delete("/guilds/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12, cookies=cookie, headers=headers)
+    response = test_client.delete(
+        "/guilds/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12, cookies=cookie, headers=headers
+    )
     assert response.status_code == 403
     assert not guilds.mock_calls
 
@@ -68,7 +70,11 @@ def test_the_cookie_changes_nothing_for_another_site(test_client, cookie, header
 def test_the_cookie_changes_things_from_our_own_page(test_client, cookie):
     guilds = AsyncMock()
     override_dependency(get_guild_service, lambda: guilds)
-    response = test_client.delete("/guilds/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12, cookies=cookie, headers={"Origin": OURS})
+    response = test_client.delete(
+        "/guilds/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12,
+        cookies=cookie,
+        headers={"Origin": OURS},
+    )
     assert response.status_code == 204
     assert guilds.mock_calls
 
@@ -81,9 +87,7 @@ def test_the_cookie_changes_things_from_our_own_page(test_client, cookie):
 def test_another_site_cannot_sign_a_visitor_in_or_out(test_client, path, headers):
     override_dependency(get_auth_service, lambda: AsyncMock())
     override_dependency(get_demo_service, lambda: AsyncMock())
-    response = test_client.post(
-        path, data={"username": "a", "password": "b"}, headers=headers
-    )
+    response = test_client.post(path, data={"username": "a", "password": "b"}, headers=headers)
     assert response.status_code == 403
 
 
@@ -107,7 +111,9 @@ def test_signing_out_works_after_the_refresh_token_has_gone(monkeypatch, side_ef
 def test_signing_out_with_an_expired_access_token_does_nothing(side_effects):
     async def scenario():
         async with world() as w:
-            old = await create_access_token("u", "a@x.test", "a", timedelta(seconds=-5), session_id="s")
+            old = await create_access_token(
+                "u", "a@x.test", "a", timedelta(seconds=-5), session_id="s"
+            )
             await w.call(AuthService, "revoke_session", None, old.access_token)
 
     run(scenario())

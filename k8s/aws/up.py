@@ -18,7 +18,11 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CONTEXT = "rain-loadtest"
 KUBECTL = ["kubectl", "--context", CONTEXT]
-IMAGES = {"rest-api": "backend/rest_api", "ws-gateway": "backend/ws_gateway", "frontend": "frontend"}
+IMAGES = {
+    "rest-api": "backend/rest_api",
+    "ws-gateway": "backend/ws_gateway",
+    "frontend": "frontend",
+}
 
 
 def run(*command: str, **kwargs) -> subprocess.CompletedProcess:
@@ -30,7 +34,9 @@ def terraform_outputs() -> dict[str, str]:
     """Not printed: the database password is one of them."""
     raw = subprocess.run(
         ["terraform", f"-chdir={HERE / 'terraform'}", "output", "-json"],
-        check=True, capture_output=True, text=True,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return {name: output["value"] for name, output in json.loads(raw).items()}
 
@@ -45,7 +51,8 @@ def write_generated(made: dict[str, str], tag: str) -> None:
     }
     (folder / "secrets.env").write_text("".join(f"{k}={v}\n" for k, v in values.items()))
     images = "".join(
-        f"  - {{ name: rain/{name}, newName: {made['registry']}/rain/{name}, newTag: {tag} }}\n" for name in IMAGES
+        f"  - {{ name: rain/{name}, newName: {made['registry']}/rain/{name}, newTag: {tag} }}\n"
+        for name in IMAGES
     )
     (folder / "kustomization.yaml").write_text(
         "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: rain\n"
@@ -61,18 +68,41 @@ def main() -> None:
     made = terraform_outputs()
     region = ["--region", made["region"]]
     tag = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
 
     run("aws", "eks", "update-kubeconfig", "--name", made["cluster"], "--alias", CONTEXT, *region)
     password = subprocess.run(
         ["aws", "ecr", "get-login-password", *region], check=True, capture_output=True, text=True
     ).stdout
-    run("docker", "login", "--username", "AWS", "--password-stdin", made["registry"], input=password, text=True)
+    run(
+        "docker",
+        "login",
+        "--username",
+        "AWS",
+        "--password-stdin",
+        made["registry"],
+        input=password,
+        text=True,
+    )
     for name, folder in IMAGES.items():
         image = f"{made['registry']}/rain/{name}:{tag}"
         context = "frontend" if name == "frontend" else "backend"
-        run("docker", "build", "--platform", "linux/amd64", "-t", image, "-f", f"{folder}/Dockerfile.prod", context)
+        run(
+            "docker",
+            "build",
+            "--platform",
+            "linux/amd64",
+            "-t",
+            image,
+            "-f",
+            f"{folder}/Dockerfile.prod",
+            context,
+        )
         run("docker", "push", image)
 
     write_generated(made, tag)

@@ -66,20 +66,12 @@ async def ready_matches_rest(user: dict) -> bool:
         "channels": by("id", snapshot.get("channels")) == by("id", channels),
         "read states": by("channel_id", snapshot.get("read_states"))
         == by("channel_id", rest(user, "/channels/me/read-states")),
-        "DM participants": {
-            k: sorted(v) for k, v in snapshot.get("participants", {}).items()
-        }
-        == {
-            k: sorted(v)
-            for k, v in rest(user, "/channels/bulk/participants", direct).items()
-        },
-        "a roster for every channel with calls": sorted(
-            snapshot.get("voice_rosters", {})
-        )
+        "DM participants": {k: sorted(v) for k, v in snapshot.get("participants", {}).items()}
+        == {k: sorted(v) for k, v in rest(user, "/channels/bulk/participants", direct).items()},
+        "a roster for every channel with calls": sorted(snapshot.get("voice_rosters", {}))
         == sorted(callable_ids),
         **{
-            name: bool(answer := rest(user, path))
-            and snapshot.get("lists", {}).get(name) == answer
+            name: bool(answer := rest(user, path)) and snapshot.get("lists", {}).get(name) == answer
             for name, path in {
                 "friends": "/friendship/friends/me",
                 "incoming_requests": "/friendship/friends/request/me",
@@ -143,11 +135,7 @@ async def main() -> int:
     async with connect(ctx["receiver"]) as receiver, connect(ctx["sender"]) as sender:
         # both sockets must be registered in redis before the send
         await asyncio.sleep(1)
-        await sender.send(
-            json.dumps(
-                {"event_type": "message", "target_id": CHANNEL, "text": TEXT}
-            )
-        )
+        await sender.send(json.dumps({"event_type": "message", "target_id": CHANNEL, "text": TEXT}))
         try:
             async with asyncio.timeout(10):
                 while True:
@@ -188,7 +176,16 @@ async def main() -> int:
 
     resumes = await resume_matches_rest(ctx["receiver"], ctx["sender"])
 
-    ok = resumes and hijack_refused and url_token_refused and snapshot_matches and delivered and persisted and same_id and numbered
+    ok = (
+        resumes
+        and hijack_refused
+        and url_token_refused
+        and snapshot_matches
+        and delivered
+        and persisted
+        and same_id
+        and numbered
+    )
     return 0 if ok else 1
 
 

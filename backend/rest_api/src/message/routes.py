@@ -40,9 +40,7 @@ async def get_message_page(
     message_service: MessageService = Depends(get_message_service),
 ):
     """A page of the channel's history, oldest first, for members only."""
-    return await message_service.get_message_page(
-        user, str(channel_id), before=before, limit=limit
-    )
+    return await message_service.get_message_page(user, str(channel_id), before=before, limit=limit)
 
 
 @channel_messages_router.get(
@@ -63,9 +61,7 @@ async def get_changes(
 ):
     """Messages created, edited or deleted after `after`, in the order they
     happened, deleted ones as tombstones. For members only."""
-    return await message_service.get_changes(
-        user, str(channel_id), after=after, limit=limit
-    )
+    return await message_service.get_changes(user, str(channel_id), after=after, limit=limit)
 
 
 @router.patch(

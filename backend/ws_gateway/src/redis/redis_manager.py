@@ -78,9 +78,7 @@ class RedisManager:
     async def delete_user_channels(self, *user_ids: str):
         await self.redis.delete(*map(RediKeys.user_channels, user_ids))
 
-    async def query_channels_for_users(
-        self, user_ids: Sequence[str]
-    ) -> dict[str, list[str]]:
+    async def query_channels_for_users(self, user_ids: Sequence[str]) -> dict[str, list[str]]:
         """Every listed user's channel ids, from Postgres, in one query.
 
         For the periodic membership recheck: the cache is neither read nor

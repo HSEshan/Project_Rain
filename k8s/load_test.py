@@ -27,17 +27,28 @@ class Cluster:
 
     def run(self, *command: str, check: bool = True, **kwargs) -> str:
         return subprocess.run(
-            [*self.kubectl, *command], check=check, stdout=subprocess.PIPE, encoding="utf-8", **kwargs
+            [*self.kubectl, *command],
+            check=check,
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
+            **kwargs,
         ).stdout
 
     def seed(self, *command: str) -> str:
         source = (LOAD / "seed.py").read_text(encoding="utf-8")
-        return self.run("exec", "-i", "deployment/rest-api", "--", "python", "-", *command, input=source)
+        return self.run(
+            "exec", "-i", "deployment/rest-api", "--", "python", "-", *command, input=source
+        )
 
     def start_pod(self, name: str) -> None:
         """With the gateway's image, which has `websockets`. On the machines set
         aside for it, where there are any."""
-        image = self.run("get", "deployment/ws-gateway", "-o", "jsonpath={.spec.template.spec.containers[0].image}")
+        image = self.run(
+            "get",
+            "deployment/ws-gateway",
+            "-o",
+            "jsonpath={.spec.template.spec.containers[0].image}",
+        )
         pod = {
             "apiVersion": "v1",
             "kind": "Pod",
@@ -46,11 +57,28 @@ class Cluster:
                 "restartPolicy": "Never",
                 "terminationGracePeriodSeconds": 1,
                 "tolerations": [{"key": "role", "value": "load", "effect": "NoSchedule"}],
-                "affinity": {"nodeAffinity": {"preferredDuringSchedulingIgnoredDuringExecution": [
-                    {"weight": 100, "preference": {"matchExpressions": [
-                        {"key": "role", "operator": "In", "values": ["load"]}]}}]}},
-                "containers": [{"name": "load", "image": image, "command": ["sleep", "7200"],
-                                "resources": {"requests": {"cpu": "500m", "memory": "256Mi"}}}],
+                "affinity": {
+                    "nodeAffinity": {
+                        "preferredDuringSchedulingIgnoredDuringExecution": [
+                            {
+                                "weight": 100,
+                                "preference": {
+                                    "matchExpressions": [
+                                        {"key": "role", "operator": "In", "values": ["load"]}
+                                    ]
+                                },
+                            }
+                        ]
+                    }
+                },
+                "containers": [
+                    {
+                        "name": "load",
+                        "image": image,
+                        "command": ["sleep", "7200"],
+                        "resources": {"requests": {"cpu": "500m", "memory": "256Mi"}},
+                    }
+                ],
             },
         }
         self.run("apply", "-f", "-", input=json.dumps(pod))
@@ -65,14 +93,18 @@ def main() -> int:
     ap.add_argument("--users", type=int, default=1000)
     ap.add_argument("--room", type=int, default=20, help="people in each room")
     ap.add_argument("--pods", type=int, default=5)
-    ap.add_argument("--ramp", type=float, default=100, help="new connections per second, all pods together")
+    ap.add_argument(
+        "--ramp", type=float, default=100, help="new connections per second, all pods together"
+    )
     ap.add_argument("--hold", type=float, default=30)
     ap.add_argument("--interval", type=float, default=30, help="seconds between a user's messages")
     ap.add_argument("--out", help="write the result here as JSON")
     args = ap.parse_args()
     share = args.users // args.pods
     if share * args.pods != args.users or share % args.room:
-        ap.error(f"each pod needs whole rooms: --users must be --pods times a multiple of {args.room}")
+        ap.error(
+            f"each pod needs whole rooms: --users must be --pods times a multiple of {args.room}"
+        )
 
     cluster = Cluster(args.context)
     pods = [f"load-{n}" for n in range(args.pods)]
@@ -87,13 +119,34 @@ def main() -> int:
 
         def play(number: int) -> dict:
             pod = pods[number]
-            cluster.put(pod, "tokens.json", json.dumps(accounts[number * share : (number + 1) * share]))
+            cluster.put(
+                pod, "tokens.json", json.dumps(accounts[number * share : (number + 1) * share])
+            )
             cluster.put(pod, "load.py", client)
             output = cluster.run(
-                "exec", pod, "--", "python", "/tmp/load.py", "--tokens", "/tmp/tokens.json",
-                "--url", "ws://edge/ws", "--users", str(share), "--ramp", str(args.ramp / args.pods),
-                "--hold", str(args.hold), "--interval", str(args.interval), "--check", "--max-p50", "1000",
-                "--out", "/tmp/result.json", check=False,
+                "exec",
+                pod,
+                "--",
+                "python",
+                "/tmp/load.py",
+                "--tokens",
+                "/tmp/tokens.json",
+                "--url",
+                "ws://edge/ws",
+                "--users",
+                str(share),
+                "--ramp",
+                str(args.ramp / args.pods),
+                "--hold",
+                str(args.hold),
+                "--interval",
+                str(args.interval),
+                "--check",
+                "--max-p50",
+                "1000",
+                "--out",
+                "/tmp/result.json",
+                check=False,
             )
             result = json.loads(cluster.run("exec", pod, "--", "cat", "/tmp/result.json"))
             result["problems"] = [line for line in output.splitlines() if line.startswith("FAIL")]
@@ -101,13 +154,18 @@ def main() -> int:
 
         with ThreadPoolExecutor(args.pods) as together:
             results = list(together.map(play, range(args.pods)))
-        gateways = cluster.run("get", "deployment/ws-gateway", "-o", "jsonpath={.status.readyReplicas}")
+        gateways = cluster.run(
+            "get", "deployment/ws-gateway", "-o", "jsonpath={.status.readyReplicas}"
+        )
     finally:
         cluster.run("delete", "pod", "-l", "app=load", "--wait=false")
         cluster.seed("cleanup")
 
     def worst(name: str) -> float | None:
-        return max((r["steady_ms"][name] for r in results if r["steady_ms"][name] is not None), default=None)
+        return max(
+            (r["steady_ms"][name] for r in results if r["steady_ms"][name] is not None),
+            default=None,
+        )
 
     summary = {
         "users": args.users,

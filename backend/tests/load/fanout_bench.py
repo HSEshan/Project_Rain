@@ -23,8 +23,10 @@ def RUN(coro):
     # BENCH_LOOP=uvloop runs on uvloop, as the tuned gateway does
     if os.environ.get("BENCH_LOOP") == "uvloop":
         import uvloop
+
         return asyncio.run(coro, loop_factory=uvloop.new_event_loop)
     return asyncio.run(coro)
+
 
 EVENT = {
     "event_id": str(uuid.uuid4()),
@@ -40,9 +42,19 @@ EVENT = {
 
 def report(mode, n, rounds, cpu, wall):
     d = n * rounds
-    print(json.dumps({"mode": mode, "loop": os.environ.get("BENCH_LOOP", "asyncio"), "sockets": n, "deliveries": d,
-                      "cpu_us_per_delivery": round(cpu / d * 1e6, 2),
-                      "wall_s": round(wall, 2)}), flush=True)
+    print(
+        json.dumps(
+            {
+                "mode": mode,
+                "loop": os.environ.get("BENCH_LOOP", "asyncio"),
+                "sockets": n,
+                "deliveries": d,
+                "cpu_us_per_delivery": round(cpu / d * 1e6, 2),
+                "wall_s": round(wall, 2),
+            }
+        ),
+        flush=True,
+    )
 
 
 async def run_rounds(mode, n, rounds, send_all):
@@ -91,8 +103,14 @@ def starlette_server(mode, n, rounds, port):
         finally:
             sockets.discard(ws)
 
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, ws="websockets",
-                            ws_per_message_deflate=False, log_level="warning")
+    config = uvicorn.Config(
+        app,
+        host="127.0.0.1",
+        port=port,
+        ws="websockets",
+        ws_per_message_deflate=False,
+        log_level="warning",
+    )
     server = uvicorn.Server(config)
 
     async def main():
@@ -165,8 +183,9 @@ async def client(n, port, expected):
         nonlocal got
         for _ in range(60):
             try:
-                ws = await connect(f"ws://127.0.0.1:{port}/ws", compression=None,
-                                   max_queue=None, open_timeout=60)
+                ws = await connect(
+                    f"ws://127.0.0.1:{port}/ws", compression=None, max_queue=None, open_timeout=60
+                )
                 break
             except OSError:
                 await asyncio.sleep(0.5)
@@ -199,7 +218,9 @@ if __name__ == "__main__":
     role = sys.argv[1]
     if role == "server":
         mode, n, rounds, port = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
-        (starlette_server if mode.startswith("starlette") else websockets_server)(mode, n, rounds, port)
+        (starlette_server if mode.startswith("starlette") else websockets_server)(
+            mode, n, rounds, port
+        )
     else:
         n, port, expected = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
         RUN(client(n, port, expected))

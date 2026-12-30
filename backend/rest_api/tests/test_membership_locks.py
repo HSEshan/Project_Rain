@@ -13,12 +13,24 @@ from src.utils.exceptions import NotFoundException
 from tests.service_db import run, side_effects, world
 
 
-@pytest.mark.parametrize("method", [
-    "transfer_ownership", "leave_guild", "create_guild_channel", "delete_guild",
-    "delete_guild_channel", "join_guild", "leave_group_dm", "add_group_dm_member",
-    "create_link", "update_guild", "update_member_role",
-    "remove_ban", "revoke_link",
-])
+@pytest.mark.parametrize(
+    "method",
+    [
+        "transfer_ownership",
+        "leave_guild",
+        "create_guild_channel",
+        "delete_guild",
+        "delete_guild_channel",
+        "join_guild",
+        "leave_group_dm",
+        "add_group_dm_member",
+        "create_link",
+        "update_guild",
+        "update_member_role",
+        "remove_ban",
+        "revoke_link",
+    ],
+)
 def test_parent_first(method, side_effects):
     async def scenario():
         async with world() as w:
@@ -33,8 +45,12 @@ def test_parent_first(method, side_effects):
             calls = {
                 "transfer_ownership": (GuildService, a, guild, b.id),
                 "leave_guild": (GuildService, b, guild),
-                "create_guild_channel": (ChannelService, a, guild, GuildChannelCreate(
-                    name="new", type=ChannelType.GUILD_TEXT)),
+                "create_guild_channel": (
+                    ChannelService,
+                    a,
+                    guild,
+                    GuildChannelCreate(name="new", type=ChannelType.GUILD_TEXT),
+                ),
                 "delete_guild": (GuildService, a, guild),
                 "delete_guild_channel": (ChannelService, a, channel),
                 "leave_group_dm": (ChannelService, a, group),
@@ -80,8 +96,11 @@ def test_transfer_refreshes_cached_rows(side_effects):
                     member = await db.get(GuildMember, (gid, b.id))
                 async with w.session() as other, other.begin():
                     await other.execute(update(Guild).values(name="renamed"))
-                    await other.execute(update(GuildMember).where(
-                        GuildMember.user_id == b.id).values(role=GuildMemberRole.MEMBER))
+                    await other.execute(
+                        update(GuildMember)
+                        .where(GuildMember.user_id == b.id)
+                        .values(role=GuildMemberRole.MEMBER)
+                    )
                 await GuildService(db).transfer_ownership(a, gid, b.id)
                 assert guild.name == "renamed"
                 await db.refresh(member)

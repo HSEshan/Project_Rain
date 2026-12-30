@@ -254,9 +254,7 @@ def test_the_last_avatar_event_is_the_last_avatar(monkeypatch):
 
                 async def while_another_tab_clears_it(user_id):
                     nonlocal clearing
-                    clearing = asyncio.create_task(
-                        w.call(UserService, "clear_avatar", user_id)
-                    )
+                    clearing = asyncio.create_task(w.call(UserService, "clear_avatar", user_id))
                     await asyncio.sleep(0.3)
                     assert not clearing.done()
                     return await audience(user_id)

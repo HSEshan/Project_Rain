@@ -116,9 +116,7 @@ def refused_id(data: str) -> str | None:
     return match[1] if match else None
 
 
-def rate_limited_frame(
-    user_id: str, retry_after: int, message_id: str | None = None
-) -> dict:
+def rate_limited_frame(user_id: str, retry_after: int, message_id: str | None = None) -> dict:
     """Told straight to the socket that sent too fast, not through the pipeline:
     it is about this connection, and nobody else needs to hear it."""
     unit = "second" if retry_after == 1 else "seconds"

@@ -31,9 +31,7 @@ def connect(token: str):
 
 
 def status_of(method: str, path: str, headers: dict) -> int:
-    request = urllib.request.Request(
-        f"http://rest_api:8000{path}", method=method, headers=headers
-    )
+    request = urllib.request.Request(f"http://rest_api:8000{path}", method=method, headers=headers)
     try:
         with urllib.request.urlopen(request) as response:
             return response.status

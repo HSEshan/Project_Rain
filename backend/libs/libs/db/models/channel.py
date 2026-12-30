@@ -32,9 +32,7 @@ class ChannelType(Enum):
 # original case; DMs and group DMs joined them in 2026-08-25. Guild *text*
 # channels are the exclusion, and the reason this is a set rather than a
 # not-equal check.
-CALLABLE_CHANNEL_TYPES = frozenset(
-    {ChannelType.GUILD_VOICE, ChannelType.DM, ChannelType.GROUP_DM}
-)
+CALLABLE_CHANNEL_TYPES = frozenset({ChannelType.GUILD_VOICE, ChannelType.DM, ChannelType.GROUP_DM})
 
 # Channels that are private conversations rather than part of a guild.
 DIRECT_CHANNEL_TYPES = frozenset({ChannelType.DM, ChannelType.GROUP_DM})
@@ -48,9 +46,7 @@ MAX_GROUP_DM_MEMBERS = 10
 class Channel(Base):
     __tablename__ = "channels"
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
     name: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
     type: Mapped[ChannelType] = mapped_column(SQLAlchemyEnum(ChannelType), index=True)
     guild_id: Mapped[str | None] = mapped_column(
@@ -69,9 +65,7 @@ class Channel(Base):
     )
     # The highest message sequence number handed out in this channel. Only ever
     # moved by `libs.db.sequence.allocate_seqs`, never written directly.
-    last_seq: Mapped[int] = mapped_column(
-        BigInteger, nullable=False, default=0, server_default="0"
-    )
+    last_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     # Every tombstone numbered at or below this may have been purged
     # (`src/message/purge.py` in rest_api). A client catching up from an older
     # number could miss a delete, so `/changes` tells it to reload instead.
@@ -80,9 +74,7 @@ class Channel(Base):
     )
     # As `Guild.deleted_at`: nobody is a member any more, and the messages wait
     # for the purge.
-    deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ChannelMember(Base):
@@ -94,12 +86,8 @@ class ChannelMember(Base):
         Index(None, "user_id", "channel_id"),
     )
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
-    channel_id: Mapped[str] = mapped_column(
-        UUID, ForeignKey("channels.id", ondelete="CASCADE")
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
+    channel_id: Mapped[str] = mapped_column(UUID, ForeignKey("channels.id", ondelete="CASCADE"))
     user_id: Mapped[str] = mapped_column(UUID, ForeignKey("users.id", ondelete="CASCADE"))
     # When they joined. Added for group DMs, where it gives "longest-standing
     # member" a meaning: that is who inherits the channel when the owner

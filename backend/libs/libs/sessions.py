@@ -55,9 +55,7 @@ async def relist(redis: Redis | None, sessions: dict[str, int]) -> int:
         return 0
     pipeline = redis.pipeline(transaction=False)
     for session_id, ttl_seconds in sessions.items():
-        pipeline.set(
-            RediKeys.revoked_session(session_id), 1, ex=max(ttl_seconds, 1), nx=True
-        )
+        pipeline.set(RediKeys.revoked_session(session_id), 1, ex=max(ttl_seconds, 1), nx=True)
     return sum(1 for added in await pipeline.execute() if added)
 
 
@@ -89,9 +87,7 @@ async def revoked_among(redis: Redis | None, session_ids: set[str]) -> set[str]:
                     [RediKeys.revoked_session(session_id) for session_id in chunk]
                 )
             found.update(
-                session_id
-                for session_id, entry in zip(chunk, entries)
-                if entry is not None
+                session_id for session_id, entry in zip(chunk, entries) if entry is not None
             )
     except (RedisError, OSError, TimeoutError):
         logger.warning("Revocation list unavailable, sessions not rechecked")

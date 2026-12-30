@@ -1,4 +1,3 @@
-
 from libs.db import MAX_MESSAGE_LENGTH
 from libs.db.changes import MessageResponse
 from pydantic import BaseModel, field_validator
@@ -13,9 +12,7 @@ class MessageEdit(BaseModel):
         # The socket's rules, see `build_client_event`: a NUL cannot be stored
         value = value.replace("\x00", "")
         if len(value) > MAX_MESSAGE_LENGTH:
-            raise ValueError(
-                f"Messages can be up to {MAX_MESSAGE_LENGTH} characters"
-            )
+            raise ValueError(f"Messages can be up to {MAX_MESSAGE_LENGTH} characters")
         return value
 
 

@@ -87,9 +87,7 @@ class Topics(unittest.IsolatedAsyncioTestCase):
         await self.connect("ann")
         self.redis.of["ann"] = ["c1"]
         self.redis.of["bob"] = ["c1", "c2"]
-        await asyncio.gather(
-            self.manager.refresh_user_channels("ann"), self.connect("bob")
-        )
+        await asyncio.gather(self.manager.refresh_user_channels("ann"), self.connect("bob"))
         self.assertEqual(self.bus.topics, {"u:ann", "u:bob", "ch:c1", "ch:c2"})
 
     async def test_only_sockets_that_missed_events_reconnect(self):

@@ -99,9 +99,7 @@ def test_the_route_carries_its_limit(key):
 def test_every_rule_is_used_somewhere():
     used = set().union(*(rules_on(r) for r in routes().values()))
     defined = {
-        value.name
-        for value in vars(rate_limit).values()
-        if isinstance(value, rate_limit.RateLimit)
+        value.name for value in vars(rate_limit).values() if isinstance(value, rate_limit.RateLimit)
     }
     # The account-wide login rules are applied inside `limit_login_account`
     defined -= {LOGIN_ACCOUNT.name, LOGIN_ACCOUNT_IP.name}
@@ -164,7 +162,10 @@ def login(client: TestClient, who: str, ip: str):
 
 def test_guessing_one_account_from_one_address_is_cut_off(limited, test_client):
     override_dependency(get_auth_service, lambda: WrongPassword())
-    codes = [login(test_client, "victim@example.test", "198.51.100.1").status_code for _ in range(LOGIN_ACCOUNT_IP.limit + 1)]
+    codes = [
+        login(test_client, "victim@example.test", "198.51.100.1").status_code
+        for _ in range(LOGIN_ACCOUNT_IP.limit + 1)
+    ]
     assert codes[:-1] == [401] * LOGIN_ACCOUNT_IP.limit
     assert codes[-1] == 429
 

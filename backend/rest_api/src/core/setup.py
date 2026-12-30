@@ -68,9 +68,7 @@ async def realtime_health(response: Response, db: AsyncSession = Depends(get_db)
     return {"status": "OK"}
 
 
-async def validation_error_handler(
-    request: Request, exc: RequestValidationError
-) -> JSONResponse:
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     """422s without the value that failed.
 
     FastAPI's default handler echoes the offending input back in each error, so

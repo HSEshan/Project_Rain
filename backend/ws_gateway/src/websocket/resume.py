@@ -78,9 +78,7 @@ async def _read(user_id: str, cursors: dict[str, int]) -> dict[str, str]:
                 # Nothing missed, which is most channels after a short drop
                 feed = ChangeFeed(changes=[], cursor=head, has_more=False)
             else:
-                feed = await read_changes(
-                    db, channel_id, after, MAX_CHANGES_PER_CHANNEL
-                )
+                feed = await read_changes(db, channel_id, after, MAX_CHANGES_PER_CHANNEL)
             encoded = feed.model_dump_json()
             room -= len(encoded.encode())
             if room < 0:
@@ -89,9 +87,7 @@ async def _read(user_id: str, cursors: dict[str, int]) -> dict[str, str]:
     return feeds
 
 
-async def _heads(
-    db: AsyncSession, user_id: str, channel_ids: list[str]
-) -> dict[str, int]:
+async def _heads(db: AsyncSession, user_id: str, channel_ids: list[str]) -> dict[str, int]:
     """The newest change number of each of these channels the user is in."""
     rows = await db.execute(
         select(Channel.id, Channel.last_seq)

@@ -236,9 +236,7 @@ class Recorder:
     def invalidated(self) -> list[str]:
         """Whose cached channels the relay clears before it sends."""
         return [
-            str(e.target_id)
-            for e in self.events
-            if (e.metadata or {}).get(CHANNELS_CHANGED_FLAG)
+            str(e.target_id) for e in self.events if (e.metadata or {}).get(CHANNELS_CHANGED_FLAG)
         ]
 
     async def remove_from_rooms(self, rooms, user_id):

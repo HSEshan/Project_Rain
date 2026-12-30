@@ -56,9 +56,7 @@ async def mark_channel_read(
     channel_service: ChannelService = Depends(get_channel_service),
 ):
     """Mark a channel read up to message `seq`, or all of it. 404 if you are not in it."""
-    return await channel_service.mark_read(
-        user, str(channel_id), body or MarkRead()
-    )
+    return await channel_service.mark_read(user, str(channel_id), body or MarkRead())
 
 
 @router.post(
@@ -103,9 +101,7 @@ async def create_guild_channel(
     return await channel_service.create_guild_channel(user, guild_id, channel_create)
 
 
-@router.get(
-    "/{channel_id}", response_model=ChannelResponse, status_code=status.HTTP_200_OK
-)
+@router.get("/{channel_id}", response_model=ChannelResponse, status_code=status.HTTP_200_OK)
 async def get_channel_by_id(
     user: user_dependency,
     channel_id: PathId,
@@ -128,9 +124,7 @@ async def get_channel_members(
     return await channel_service.get_channel_members(user, channel_id)
 
 
-@router.patch(
-    "/{channel_id}", response_model=ChannelResponse, status_code=status.HTTP_200_OK
-)
+@router.patch("/{channel_id}", response_model=ChannelResponse, status_code=status.HTTP_200_OK)
 async def update_group_dm(
     channel_id: PathId,
     update: GroupDMUpdate,

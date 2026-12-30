@@ -74,9 +74,7 @@ class SocketDelivery(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.slow.sent, [])
             self.release.set()
             await asyncio.sleep(0)
-            self.assertEqual(
-                [e["text"] for e in self.slow.sent], ["1", "2", "reply", "3"]
-            )
+            self.assertEqual([e["text"] for e in self.slow.sent], ["1", "2", "reply", "3"])
 
     async def test_timeout_and_stalled_close_do_not_block_delivery(self):
         closed = asyncio.Event()
@@ -148,9 +146,7 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
         for tab in self.tabs:
             self.assertEqual([e["text"] for e in tab.sent], ["before", "after"])
         logger.exception.assert_called_once()
-        self.assertEqual(
-            logger.exception.call_args.kwargs["event_id"], bad.event_id
-        )
+        self.assertEqual(logger.exception.call_args.kwargs["event_id"], bad.event_id)
 
     async def test_a_malformed_event_costs_only_itself(self):
         from src.core import setup
@@ -188,9 +184,7 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
                 [message("before"), self.change(USER), self.change(USER), message("after")]
             )
         refresh.assert_awaited_once_with([USER])
-        self.assertEqual(
-            [e["text"] for e in self.tabs[0].sent], ["change", "change", "after"]
-        )
+        self.assertEqual([e["text"] for e in self.tabs[0].sent], ["change", "change", "after"])
 
     async def test_a_failed_refresh_does_not_stop_delivery(self):
         with mock.patch.object(
@@ -200,17 +194,13 @@ class UnencodableEvent(unittest.IsolatedAsyncioTestCase):
                 [message("first"), self.change(SENDER), self.change(USER), message("last")]
             )
         refresh.assert_awaited_once_with([SENDER, USER])
-        self.assertEqual(
-            [e["text"] for e in self.tabs[0].sent], ["first", "change", "last"]
-        )
+        self.assertEqual([e["text"] for e in self.tabs[0].sent], ["first", "change", "last"])
 
     async def test_the_wire_format_is_unchanged(self):
         event = message("héllo", metadata={"n": 2**63 - 1})
         await self.dispatcher.send_events_to_clients([event])
 
-        self.assertEqual(
-            self.tabs[0].sent, [json.loads(json.dumps(event.model_dump(mode="json")))]
-        )
+        self.assertEqual(self.tabs[0].sent, [json.loads(json.dumps(event.model_dump(mode="json")))])
 
 
 class TheActorsOwnChange(unittest.IsolatedAsyncioTestCase):

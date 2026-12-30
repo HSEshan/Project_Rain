@@ -72,7 +72,10 @@ class FakeSocket:
 def user():
     # Far-future expiry: only the TTL arithmetic reads it
     return CurrentUser(
-        id=USER, email="someone@example.test", name="someone", exp=4_102_444_800,
+        id=USER,
+        email="someone@example.test",
+        name="someone",
+        exp=4_102_444_800,
         session_id="laptop",
     )
 
@@ -214,9 +217,7 @@ class Reload(unittest.IsolatedAsyncioTestCase):
     async def test_a_kick_while_connecting_is_not_undone(self):
         redis = FakeRedis(CHANNELS)
         manager = make_manager(redis)
-        self.assertEqual(
-            set(await self.kicked_while_connecting(manager, redis)), {CHANNELS[0]}
-        )
+        self.assertEqual(set(await self.kicked_while_connecting(manager, redis)), {CHANNELS[0]})
 
     async def test_the_race_is_real_without_the_lock(self):
         """Without this, the tests above could pass for a reason other than the lock."""
@@ -224,9 +225,7 @@ class Reload(unittest.IsolatedAsyncioTestCase):
         manager = make_manager(redis)
         # A fresh lock per call excludes nothing, which is the code before the fix
         manager._lock = lambda user_id: asyncio.Lock()
-        self.assertEqual(
-            set(await self.kicked_while_connecting(manager, redis)), set(CHANNELS)
-        )
+        self.assertEqual(set(await self.kicked_while_connecting(manager, redis)), set(CHANNELS))
 
 
 if __name__ == "__main__":

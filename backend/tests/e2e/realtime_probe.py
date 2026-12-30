@@ -82,9 +82,13 @@ def upload(path, token):
     """PUT a tiny PNG as the multipart `file` field. Returns (status, body)."""
     boundary = uuid.uuid4().hex
     body = (
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
-        f"filename=\"probe.png\"\r\nContent-Type: image/png\r\n\r\n"
-    ).encode() + tiny_png() + f"\r\n--{boundary}--\r\n".encode()
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+            f'filename="probe.png"\r\nContent-Type: image/png\r\n\r\n'
+        ).encode()
+        + tiny_png()
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
     req = urllib.request.Request(REST + path, data=body, method="PUT")
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
     req.add_header("Authorization", f"Bearer {token}")
@@ -164,9 +168,7 @@ async def main() -> int:
         request_id = (event or {}).get("metadata", {}).get("request_id")
 
         # 2. the acceptance reaches the original sender live
-        status, accepted = call(
-            "GET", "/friendship/friends/request/me", token=bob["token"]
-        )
+        status, accepted = call("GET", "/friendship/friends/request/me", token=bob["token"])
         request_id = request_id or accepted[0]["id"]
         status, accepted = call(
             "POST",
@@ -181,8 +183,7 @@ async def main() -> int:
         )
         report(
             "the accepter is never told their own request was accepted",
-            await bob_client.wait_for(action_is("friend_request_accepted"), timeout=1)
-            is None,
+            await bob_client.wait_for(action_is("friend_request_accepted"), timeout=1) is None,
         )
         dm_channel_id = (event or {}).get("metadata", {}).get("dm_channel_id")
         report(
@@ -194,15 +195,17 @@ async def main() -> int:
         # 2b. an avatar change reaches everyone who shares a channel, and only them.
         # Carol shares nothing with alice yet; she is the negative case.
         def avatar_event(url):
-            return lambda e: (e.get("metadata") or {}).get(
-                "action"
-            ) == "user_updated" and (e.get("metadata") or {}).get(
-                "user_id"
-            ) == alice["id"] and (e.get("metadata") or {}).get("avatar_url") == url
+            return lambda e: (
+                (e.get("metadata") or {}).get("action") == "user_updated"
+                and (e.get("metadata") or {}).get("user_id") == alice["id"]
+                and (e.get("metadata") or {}).get("avatar_url") == url
+            )
 
         status, profile = upload("/users/me/avatar", alice["token"])
         new_url = profile.get("avatar_url") if isinstance(profile, dict) else None
-        report("avatar upload for the realtime check", status == 200 and bool(new_url), str(profile))
+        report(
+            "avatar upload for the realtime check", status == 200 and bool(new_url), str(profile)
+        )
         report(
             "an avatar change reaches a friend with its new url",
             await bob_client.wait_for(avatar_event(new_url)) is not None,
@@ -222,9 +225,7 @@ async def main() -> int:
         )
 
         # 2c. reading a channel tells the reader's own sockets, and nobody else
-        status, _ = call(
-            "POST", f"/channels/{dm_channel_id}/read", token=alice["token"]
-        )
+        status, _ = call("POST", f"/channels/{dm_channel_id}/read", token=alice["token"])
         report("mark read for the realtime check", status == 200, str(status))
 
         def read_event(e):
@@ -242,8 +243,7 @@ async def main() -> int:
         )
         report(
             "a read is not sent to the other person",
-            await bob_client.wait_for(action_is("read_state_updated"), timeout=1.5)
-            is None,
+            await bob_client.wait_for(action_is("read_state_updated"), timeout=1.5) is None,
         )
 
         # 3. the DM works immediately, without either client reconnecting.
@@ -337,9 +337,7 @@ async def main() -> int:
                 }
             )
         )
-        event = await bob_client.wait_for(
-            lambda e: e.get("text") == "welcome to the guild"
-        )
+        event = await bob_client.wait_for(lambda e: e.get("text") == "welcome to the guild")
         report(
             "guild channel is live for a member who joined mid-session",
             event is not None,
@@ -353,8 +351,7 @@ async def main() -> int:
             token=alice["token"],
         )
         event = await bob_client.wait_for(
-            lambda e: (e.get("metadata") or {}).get("channel_id")
-            == new_channel["id"]
+            lambda e: (e.get("metadata") or {}).get("channel_id") == new_channel["id"]
         )
         report("channel creation delivered to guild members", event is not None)
 
@@ -374,9 +371,10 @@ async def main() -> int:
             token=alice["token"],
         )
         event = await bob_client.wait_for(
-            lambda e: (e.get("metadata") or {}).get("invite_id")
-            == declinable["invite_id"]
-            and (e.get("metadata") or {}).get("action") == "guild_invite_received"
+            lambda e: (
+                (e.get("metadata") or {}).get("invite_id") == declinable["invite_id"]
+                and (e.get("metadata") or {}).get("action") == "guild_invite_received"
+            )
         )
         report("second guild invite delivered over ws", event is not None)
 
@@ -389,8 +387,7 @@ async def main() -> int:
         report("declining an invite is delivered to the decliner", event is not None)
         report(
             "declining does not claim a membership change",
-            event is not None
-            and not (event.get("metadata") or {}).get("channels_changed"),
+            event is not None and not (event.get("metadata") or {}).get("channels_changed"),
             str(event),
         )
 
@@ -411,8 +408,7 @@ async def main() -> int:
             token=alice["token"],
         )
         await bob_client.wait_for(
-            lambda e: (e.get("metadata") or {}).get("invite_id")
-            == roles_invite["invite_id"]
+            lambda e: (e.get("metadata") or {}).get("invite_id") == roles_invite["invite_id"]
         )
         call(
             "POST",
@@ -420,21 +416,24 @@ async def main() -> int:
             token=bob["token"],
         )
         event = await alice_client.wait_for(
-            lambda e: (e.get("metadata") or {}).get("action") == "guild_updated"
-            and (e.get("metadata") or {}).get("guild_id") == roles_guild_id
+            lambda e: (
+                (e.get("metadata") or {}).get("action") == "guild_updated"
+                and (e.get("metadata") or {}).get("guild_id") == roles_guild_id
+            )
         )
         report("a join is delivered to the guild's other members", event is not None)
         await bob_client.wait_for(
-            lambda e: (e.get("metadata") or {}).get("guild_id") == roles_guild_id
-            and (e.get("metadata") or {}).get("channels_changed")
+            lambda e: (
+                (e.get("metadata") or {}).get("guild_id") == roles_guild_id
+                and (e.get("metadata") or {}).get("channels_changed")
+            )
         )
 
         def guild_updated(guild_id):
-            return lambda e: (e.get("metadata") or {}).get(
-                "action"
-            ) == "guild_updated" and (e.get("metadata") or {}).get(
-                "guild_id"
-            ) == guild_id
+            return lambda e: (
+                (e.get("metadata") or {}).get("action") == "guild_updated"
+                and (e.get("metadata") or {}).get("guild_id") == guild_id
+            )
 
         call(
             "PATCH",
@@ -446,8 +445,7 @@ async def main() -> int:
         report("a rename is delivered to members", event is not None)
         report(
             "a rename does not claim a membership change",
-            event is not None
-            and not (event.get("metadata") or {}).get("channels_changed"),
+            event is not None and not (event.get("metadata") or {}).get("channels_changed"),
             str(event),
         )
 
@@ -471,9 +469,7 @@ async def main() -> int:
         )
 
         status, roles_channels = call("GET", "/channels/me", token=bob["token"])
-        doomed = [
-            c for c in roles_channels if c.get("guild_id") == roles_guild_id
-        ][0]
+        doomed = [c for c in roles_channels if c.get("guild_id") == roles_guild_id][0]
         call("DELETE", f"/channels/{doomed['id']}", token=alice["token"])
         event = await bob_client.wait_for(
             lambda e: (e.get("metadata") or {}).get("channel_id") == doomed["id"]
@@ -486,8 +482,10 @@ async def main() -> int:
 
         call("DELETE", f"/guilds/{roles_guild_id}", token=alice["token"])
         event = await bob_client.wait_for(
-            lambda e: (e.get("metadata") or {}).get("guild_id") == roles_guild_id
-            and (e.get("metadata") or {}).get("channels_changed")
+            lambda e: (
+                (e.get("metadata") or {}).get("guild_id") == roles_guild_id
+                and (e.get("metadata") or {}).get("channels_changed")
+            )
         )
         report("a deleted guild is delivered to its members", event is not None)
 
@@ -503,9 +501,7 @@ async def main() -> int:
         secret, fence = f"secret {uuid.uuid4().hex}", f"fence {uuid.uuid4().hex}"
         for target_id, text in ((general_text, secret), (dm_channel_id, fence)):
             await alice_ws.send(
-                json.dumps(
-                    {"event_type": "message", "target_id": target_id, "text": text}
-                )
+                json.dumps({"event_type": "message", "target_id": target_id, "text": text})
             )
         reached_alice = await alice_client.wait_for(lambda e: e.get("text") == secret)
         reached_bob = await bob_client.wait_for(lambda e: e.get("text") == fence)
@@ -520,9 +516,7 @@ async def main() -> int:
         # like the message itself, and a client must not take it for a new one.
         marker = f"editable {uuid.uuid4().hex}"
         await alice_ws.send(
-            json.dumps(
-                {"event_type": "message", "target_id": dm_channel_id, "text": marker}
-            )
+            json.dumps({"event_type": "message", "target_id": dm_channel_id, "text": marker})
         )
         event = await bob_client.wait_for(lambda e: e.get("text") == marker)
         report("a message to edit is delivered", event is not None)
@@ -566,9 +560,7 @@ async def main() -> int:
             f"/friendship/friends/request?to_username={carol['username']}",
             token=alice["token"],
         )
-        status, carol_requests = call(
-            "GET", "/friendship/friends/request/me", token=carol["token"]
-        )
+        status, carol_requests = call("GET", "/friendship/friends/request/me", token=carol["token"])
         call(
             "POST",
             f"/friendship/friends/request/{carol_requests[0]['id']}/accept",
@@ -584,11 +576,10 @@ async def main() -> int:
         group_id = group["id"]
 
         def channels_changed_for(channel_id):
-            return lambda e: (e.get("metadata") or {}).get(
-                "action"
-            ) == "channels_changed" and (e.get("metadata") or {}).get(
-                "channel_id"
-            ) == channel_id
+            return lambda e: (
+                (e.get("metadata") or {}).get("action") == "channels_changed"
+                and (e.get("metadata") or {}).get("channel_id") == channel_id
+            )
 
         report(
             "group dm creation delivered to a member",
@@ -646,8 +637,7 @@ async def main() -> int:
         )
         report(
             "a rename does not claim a membership change",
-            event is not None
-            and not (event.get("metadata") or {}).get("channels_changed"),
+            event is not None and not (event.get("metadata") or {}).get("channels_changed"),
             str(event),
         )
 
@@ -659,9 +649,7 @@ async def main() -> int:
             f"/friendship/friends/request?to_username={dave['username']}",
             token=alice["token"],
         )
-        status, dave_requests = call(
-            "GET", "/friendship/friends/request/me", token=dave["token"]
-        )
+        status, dave_requests = call("GET", "/friendship/friends/request/me", token=dave["token"])
         call(
             "POST",
             f"/friendship/friends/request/{dave_requests[0]['id']}/accept",
@@ -681,9 +669,7 @@ async def main() -> int:
         call("DELETE", f"/channels/{group_id}/members/me", token=alice["token"])
         report(
             "leaving is announced to the room",
-            await bob_client.wait_for(
-                lambda e: group_updated(e) and "left" in e.get("text", "")
-            )
+            await bob_client.wait_for(lambda e: group_updated(e) and "left" in e.get("text", ""))
             is not None,
         )
         report(

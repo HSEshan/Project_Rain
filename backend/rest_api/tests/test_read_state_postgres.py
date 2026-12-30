@@ -41,22 +41,27 @@ def test_a_long_history_is_not_read_to_find_the_newest_and_the_unread():
                 )
                 # The last channel stays empty
                 for channel_id, (unread, deleted) in zip(ids, shapes):
-                    db.add(ChannelMember(
-                        channel_id=channel_id, user_id=me.id, last_read_seq=HISTORY - unread
-                    ))
-                    await db.execute(insert(Message), [
-                        {
-                            "channel_id": channel_id,
-                            "sender_id": me.id if seq % 2 else other.id,
-                            "content": "x",
-                            "seq": seq,
-                            "change_seq": seq,
-                            "deleted_at": (
-                                generate_timestamp() if deleted and seq == HISTORY else None
-                            ),
-                        }
-                        for seq in range(1, HISTORY + 1)
-                    ])
+                    db.add(
+                        ChannelMember(
+                            channel_id=channel_id, user_id=me.id, last_read_seq=HISTORY - unread
+                        )
+                    )
+                    await db.execute(
+                        insert(Message),
+                        [
+                            {
+                                "channel_id": channel_id,
+                                "sender_id": me.id if seq % 2 else other.id,
+                                "content": "x",
+                                "seq": seq,
+                                "change_seq": seq,
+                                "deleted_at": (
+                                    generate_timestamp() if deleted and seq == HISTORY else None
+                                ),
+                            }
+                            for seq in range(1, HISTORY + 1)
+                        ],
+                    )
                 db.add(ChannelMember(channel_id=ids[-1], user_id=me.id, last_read_seq=0))
 
             async with w.session() as db:

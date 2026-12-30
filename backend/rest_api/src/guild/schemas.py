@@ -14,9 +14,7 @@ def _clean_name(value: str) -> str:
     if not value:
         raise ValueError("A guild needs a name")
     if len(value) > GUILD_NAME_MAX_LENGTH:
-        raise ValueError(
-            f"Guild names can be up to {GUILD_NAME_MAX_LENGTH} characters"
-        )
+        raise ValueError(f"Guild names can be up to {GUILD_NAME_MAX_LENGTH} characters")
     return value
 
 
@@ -24,8 +22,7 @@ def _clean_description(value: str) -> str:
     value = value.strip()
     if len(value) > GUILD_DESCRIPTION_MAX_LENGTH:
         raise ValueError(
-            f"Guild descriptions can be up to {GUILD_DESCRIPTION_MAX_LENGTH} "
-            "characters"
+            f"Guild descriptions can be up to {GUILD_DESCRIPTION_MAX_LENGTH} characters"
         )
     return value
 

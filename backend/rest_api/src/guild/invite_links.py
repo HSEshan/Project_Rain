@@ -58,7 +58,6 @@ def _usable(now: datetime):
 
 
 class InviteLinkService(GuildService):
-
     async def create_link(
         self, user: CurrentUser, guild_id: str, create: InviteLinkCreate
     ) -> GuildInviteLink:
@@ -81,9 +80,7 @@ class InviteLinkService(GuildService):
                 .where(GuildInviteLink.guild_id == guild_id)
             )
             if count.scalar_one() >= MAX_LINKS_PER_GUILD:
-                raise BadRequestException(
-                    "This guild has too many invite links. Revoke some first"
-                )
+                raise BadRequestException("This guild has too many invite links. Revoke some first")
             link = GuildInviteLink(
                 code=secrets.token_urlsafe(CODE_BYTES),
                 guild_id=guild_id,
@@ -100,9 +97,7 @@ class InviteLinkService(GuildService):
             await self.db.refresh(link)
         return link
 
-    async def list_links(
-        self, user: CurrentUser, guild_id: str
-    ) -> list[GuildInviteLink]:
+    async def list_links(self, user: CurrentUser, guild_id: str) -> list[GuildInviteLink]:
         """Admins see every link, anyone else the ones they made."""
         async with self.db.begin():
             standing = await GuildRepository.require_permission(
@@ -114,9 +109,7 @@ class InviteLinkService(GuildService):
             )
             if not allows(standing, GuildPermission.MANAGE_GUILD):
                 query = query.where(GuildInviteLink.creator_id == user.id)
-            result = await self.db.execute(
-                query.order_by(GuildInviteLink.created_at.desc())
-            )
+            result = await self.db.execute(query.order_by(GuildInviteLink.created_at.desc()))
             return list(result.scalars().all())
 
     async def revoke_link(self, user: CurrentUser, guild_id: str, code: str) -> None:
@@ -213,11 +206,9 @@ class InviteLinkService(GuildService):
                     to_user_id=user.id,
                     text="You joined a guild",
                     guild_id=guild_id,
-                )
+                ),
             )
-            await self._publish_guild_updated(
-                user.id, guild_id, others, f"{user.name} joined"
-            )
+            await self._publish_guild_updated(user.id, guild_id, others, f"{user.name} joined")
         return InviteLinkAccepted(guild_id=guild_id, already_member=False)
 
 

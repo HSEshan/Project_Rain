@@ -67,9 +67,7 @@ def test_cancelled_upload_removes_late_write(tmp_path, monkeypatch, cancel_twice
 
         monkeypatch.setattr(store, "_write", delayed_write)
         upload = UploadFile(io.BytesIO(photo()))
-        task = asyncio.create_task(
-            service.store_image(upload, ImageKind.AVATAR, "avatars")
-        )
+        task = asyncio.create_task(service.store_image(upload, ImageKind.AVATAR, "avatars"))
         await asyncio.wait_for(started.wait(), 5)
         task.cancel()
         if cancel_twice:
@@ -121,17 +119,13 @@ def test_images_are_decoded_one_at_a_time(monkeypatch):
     async def scenario():
         def upload():
             return asyncio.create_task(
-                service.store_image(
-                    UploadFile(io.BytesIO(photo())), ImageKind.ATTACHMENT, "a"
-                )
+                service.store_image(UploadFile(io.BytesIO(photo())), ImageKind.ATTACHMENT, "a")
             )
 
         first = upload()
         await asyncio.sleep(0.02)
         first.cancel()
-        results = await asyncio.gather(
-            first, *(upload() for _ in range(4)), return_exceptions=True
-        )
+        results = await asyncio.gather(first, *(upload() for _ in range(4)), return_exceptions=True)
         assert isinstance(results[0], asyncio.CancelledError)
         assert all(isinstance(r, tuple) for r in results[1:])
 
@@ -139,9 +133,7 @@ def test_images_are_decoded_one_at_a_time(monkeypatch):
     assert (peak, done) == (1, 5)
 
 
-@pytest.mark.parametrize(
-    "error", [SyntaxError, ValueError, TypeError, struct.error, OSError]
-)
+@pytest.mark.parametrize("error", [SyntaxError, ValueError, TypeError, struct.error, OSError])
 def test_a_damaged_file_is_refused_whatever_the_decoder_raises(monkeypatch, error):
     monkeypatch.setattr("src.media.images.Image.open", Mock(side_effect=error("bad")))
     with pytest.raises(UnsupportedMediaTypeException):

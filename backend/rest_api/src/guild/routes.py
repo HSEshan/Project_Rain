@@ -145,9 +145,7 @@ async def accept_guild_invite(
     return await guild_service.accept_guild_invite(user, invite_id)
 
 
-@router.delete(
-    "/{guild_id}/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/{guild_id}/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def decline_guild_invite(
     invite_id: PathId,
     user: user_dependency,
@@ -187,14 +185,10 @@ async def update_guild_member_role(
     guild_service: GuildService = Depends(get_guild_service),
 ):
     """Change someone's role. Only for someone you outrank."""
-    return await guild_service.update_member_role(
-        user, guild_id, member_id, update.role
-    )
+    return await guild_service.update_member_role(user, guild_id, member_id, update.role)
 
 
-@router.delete(
-    "/{guild_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/{guild_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_guild_member(
     guild_id: PathId,
     member_id: PathId,
@@ -294,9 +288,7 @@ async def list_invite_links(
     return await links.list_links(user, guild_id)
 
 
-@router.delete(
-    "/{guild_id}/invite-links/{code}", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/{guild_id}/invite-links/{code}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_invite_link(
     guild_id: PathId,
     code: str,

@@ -29,9 +29,7 @@ class RefreshToken(Base):
 
     __tablename__ = "refresh_tokens"
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
     user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
@@ -42,15 +40,11 @@ class RefreshToken(Base):
     # Hex SHA-256, so exactly 64 characters. Unique because a collision would
     # mean one token authenticating two sessions.
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    issued_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=generate_timestamp
-    )
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=generate_timestamp)
     # Inherited unchanged by each successor, so a family expires a fixed time
     # after the sign-in that started it rather than living forever on use. See
     # `AuthService.rotate_session`.
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Set by rotation, by logout, and by reuse detection revoking a family.
     # Null means this is the live token of its family.
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

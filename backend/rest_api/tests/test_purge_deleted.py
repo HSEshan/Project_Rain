@@ -54,10 +54,17 @@ async def a_guild(w):
         ]
         db.add_all(messages)
         await db.flush()
-        db.add(Attachment(
-            uploader_id=owner.id, message_id=messages[0].id, key="attachments/one.webp",
-            content_type="image/webp", size_bytes=1, width=1, height=1,
-        ))
+        db.add(
+            Attachment(
+                uploader_id=owner.id,
+                message_id=messages[0].id,
+                key="attachments/one.webp",
+                content_type="image/webp",
+                size_bytes=1,
+                width=1,
+                height=1,
+            )
+        )
     return guild_id, channel_id, owner, member
 
 
@@ -67,7 +74,9 @@ async def a_week_later(w):
             await db.execute(
                 update(model)
                 .where(model.deleted_at.is_not(None))
-                .values(deleted_at=generate_timestamp(-purge.DELETED_RETENTION - timedelta(minutes=1)))
+                .values(
+                    deleted_at=generate_timestamp(-purge.DELETED_RETENTION - timedelta(minutes=1))
+                )
             )
 
 
@@ -75,7 +84,9 @@ def test_a_deleted_guild_is_out_of_reach_and_its_messages_wait():
     async def scenario():
         async with world() as w:
             guild_id, channel_id, owner, member = await a_guild(w)
-            link = await w.call(InviteLinkService, "create_link", owner, guild_id, InviteLinkCreate())
+            link = await w.call(
+                InviteLinkService, "create_link", owner, guild_id, InviteLinkCreate()
+            )
             outsider = await w.user("outsider")
             await w.call(GuildService, "create_guild_invite", owner, guild_id, outsider.id)
             await w.call(GuildService, "delete_guild", owner, guild_id)

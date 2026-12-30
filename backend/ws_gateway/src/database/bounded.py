@@ -22,9 +22,7 @@ _slots = asyncio.Semaphore(MAX_CONCURRENT_READS)
 _reads: set[asyncio.Task] = set()
 
 
-async def read_in_time(
-    what: str, user_id: str, read: Callable[[], Awaitable[T]]
-) -> T | None:
+async def read_in_time(what: str, user_id: str, read: Callable[[], Awaitable[T]]) -> T | None:
     """What `read` returns, or None on an error or a timeout.
 
     The read is a task of its own because `asyncio.timeout` would not be a limit
@@ -47,9 +45,7 @@ async def read_in_time(
     return task.result()
 
 
-async def _in_turn(
-    what: str, user_id: str, read: Callable[[], Awaitable[T]]
-) -> T | None:
+async def _in_turn(what: str, user_id: str, read: Callable[[], Awaitable[T]]) -> T | None:
     async with _slots:
         try:
             return await read()

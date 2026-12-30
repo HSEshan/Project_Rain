@@ -36,16 +36,10 @@ class Message(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
     content: Mapped[str] = mapped_column(String, nullable=False)
-    sender_id: Mapped[str] = mapped_column(
-        UUID, ForeignKey("users.id"), nullable=False, index=True
-    )
-    channel_id: Mapped[str] = mapped_column(
-        UUID, ForeignKey("channels.id"), nullable=False
-    )
+    sender_id: Mapped[str] = mapped_column(UUID, ForeignKey("users.id"), nullable=False, index=True)
+    channel_id: Mapped[str] = mapped_column(UUID, ForeignKey("channels.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp
     )
@@ -60,10 +54,6 @@ class Message(Base):
     # A deleted message is a tombstone: text cleared, images gone, the row
     # kept so a client catching up from an older number learns it was deleted.
     # Every read of visible messages filters on this.
-    deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Null for the overwhelming majority, and how the client knows to say so
-    edited_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -39,15 +39,11 @@ def access_token_from(websocket: WebSocket) -> str:
     origin = websocket.headers.get("origin")
     if origin not in settings.allowed_origins:
         logger.warning("Websocket refused: origin not allowed", origin=origin)
-        raise WebSocketException(
-            code=status.WS_1008_POLICY_VIOLATION, reason="Origin not allowed"
-        )
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Origin not allowed")
 
     token = _first_cookie(websocket, ACCESS_COOKIE_NAME)
     if not token:
-        raise WebSocketException(
-            code=status.WS_1008_POLICY_VIOLATION, reason="Not signed in"
-        )
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Not signed in")
     return token
 
 

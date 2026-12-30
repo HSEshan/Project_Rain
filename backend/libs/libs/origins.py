@@ -9,9 +9,7 @@ Both read `CORS_ALLOWED_ORIGINS`, comma-separated. The default is production
 plus the dev Caddy edge, so neither needs an env line.
 """
 
-DEFAULT_ALLOWED_ORIGINS = (
-    "https://voice.eshanhs.dev,http://localhost:8080,http://127.0.0.1:8080"
-)
+DEFAULT_ALLOWED_ORIGINS = "https://voice.eshanhs.dev,http://localhost:8080,http://127.0.0.1:8080"
 
 
 def parse_origins(value: str) -> list[str]:

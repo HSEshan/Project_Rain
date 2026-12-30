@@ -137,7 +137,10 @@ def test_a_group_can_only_be_made_of_your_friends(side_effects):
             stranger = await w.user("stranger")
             with pytest.raises(ForbiddenException):
                 await w.call(
-                    ChannelService, "create_group_dm", me, GroupDMCreate(user_ids=[f1.id, stranger.id])
+                    ChannelService,
+                    "create_group_dm",
+                    me,
+                    GroupDMCreate(user_ids=[f1.id, stranger.id]),
                 )
             assert await w.scalars(select(Channel.id)) == []
 
@@ -179,16 +182,38 @@ def test_adding_needs_membership_and_friendship(side_effects):
 
             # f1 is in the group but is not friends with f3
             with pytest.raises(ForbiddenException):
-                await w.call(ChannelService, "add_group_dm_member", f1, group, GroupDMMemberAdd(user_id=f3.id))
+                await w.call(
+                    ChannelService,
+                    "add_group_dm_member",
+                    f1,
+                    group,
+                    GroupDMMemberAdd(user_id=f3.id),
+                )
             # f3 is not in the group at all
             with pytest.raises(NotFoundException):
-                await w.call(ChannelService, "add_group_dm_member", f3, group, GroupDMMemberAdd(user_id=f3.id))
+                await w.call(
+                    ChannelService,
+                    "add_group_dm_member",
+                    f3,
+                    group,
+                    GroupDMMemberAdd(user_id=f3.id),
+                )
             with pytest.raises(ForbiddenException):
                 await w.call(
-                    ChannelService, "add_group_dm_member", me, group, GroupDMMemberAdd(user_id=stranger.id)
+                    ChannelService,
+                    "add_group_dm_member",
+                    me,
+                    group,
+                    GroupDMMemberAdd(user_id=stranger.id),
                 )
             with pytest.raises(AlreadyExistsException):
-                await w.call(ChannelService, "add_group_dm_member", me, group, GroupDMMemberAdd(user_id=f1.id))
+                await w.call(
+                    ChannelService,
+                    "add_group_dm_member",
+                    me,
+                    group,
+                    GroupDMMemberAdd(user_id=f1.id),
+                )
 
             roster = await w.call(
                 ChannelService, "add_group_dm_member", me, group, GroupDMMemberAdd(user_id=f3.id)
@@ -207,7 +232,11 @@ def test_a_group_is_capped(side_effects):
             group = await w.channel(ChannelType.GROUP_DM, me, *friends[: MAX_GROUP_DM_MEMBERS - 1])
             with pytest.raises(BadRequestException):
                 await w.call(
-                    ChannelService, "add_group_dm_member", me, group, GroupDMMemberAdd(user_id=friends[-1].id)
+                    ChannelService,
+                    "add_group_dm_member",
+                    me,
+                    group,
+                    GroupDMMemberAdd(user_id=friends[-1].id),
                 )
             assert len(await members_of(w, group)) == MAX_GROUP_DM_MEMBERS
 
@@ -235,10 +264,16 @@ def test_any_member_renames_and_a_stranger_cannot(side_effects):
             a, b, c, out = [await w.user(n) for n in ("a", "b", "c", "out")]
             group = await w.channel(ChannelType.GROUP_DM, a, b, c)
             with pytest.raises(NotFoundException):
-                await w.call(ChannelService, "update_group_dm", out, group, GroupDMUpdate(name="mine"))
-            channel = await w.call(ChannelService, "update_group_dm", c, group, GroupDMUpdate(name="  Trip  "))
+                await w.call(
+                    ChannelService, "update_group_dm", out, group, GroupDMUpdate(name="mine")
+                )
+            channel = await w.call(
+                ChannelService, "update_group_dm", c, group, GroupDMUpdate(name="  Trip  ")
+            )
             assert channel.name == "Trip"
-            channel = await w.call(ChannelService, "update_group_dm", b, group, GroupDMUpdate(name="   "))
+            channel = await w.call(
+                ChannelService, "update_group_dm", b, group, GroupDMUpdate(name="   ")
+            )
             assert channel.name is None
 
     run(scenario())
@@ -300,7 +335,9 @@ def test_creating_a_guild_channel_is_for_admins(side_effects):
                 await w.call(ChannelService, "create_guild_channel", p["mem"], guild_id, NEW)
             with pytest.raises(NotFoundException):
                 await w.call(ChannelService, "create_guild_channel", p["out"], guild_id, NEW)
-            channel = await w.call(ChannelService, "create_guild_channel", p["admin"], guild_id, NEW)
+            channel = await w.call(
+                ChannelService, "create_guild_channel", p["admin"], guild_id, NEW
+            )
             # Every member of the guild is in the new channel, and nobody else
             assert await members_of(w, channel.id) == {p["owner"].id, p["admin"].id, p["mem"].id}
 
@@ -311,7 +348,9 @@ def test_deleting_a_guild_channel_is_for_admins_and_never_a_dm(side_effects):
     async def scenario():
         async with world() as w:
             guild_id, p = await a_guild(w)
-            channel = await w.call(ChannelService, "create_guild_channel", p["admin"], guild_id, NEW)
+            channel = await w.call(
+                ChannelService, "create_guild_channel", p["admin"], guild_id, NEW
+            )
             with pytest.raises(ForbiddenException):
                 await w.call(ChannelService, "delete_guild_channel", p["mem"], str(channel.id))
             with pytest.raises(NotFoundException):
@@ -370,10 +409,16 @@ def test_a_guild_channel_typed_group_dm_is_not_a_group_dm(side_effects):
             )
             with pytest.raises(ForbiddenException):
                 await w.call(
-                    ChannelService, "add_group_dm_member", p["mem"], legacy, GroupDMMemberAdd(user_id=friend.id)
+                    ChannelService,
+                    "add_group_dm_member",
+                    p["mem"],
+                    legacy,
+                    GroupDMMemberAdd(user_id=friend.id),
                 )
             with pytest.raises(ForbiddenException):
-                await w.call(ChannelService, "update_group_dm", p["mem"], legacy, GroupDMUpdate(name="mine"))
+                await w.call(
+                    ChannelService, "update_group_dm", p["mem"], legacy, GroupDMUpdate(name="mine")
+                )
             with pytest.raises(ForbiddenException):
                 await w.call(ChannelService, "leave_group_dm", p["mem"], legacy)
             assert await members_of(w, legacy) == {p["owner"].id, p["admin"].id, p["mem"].id}

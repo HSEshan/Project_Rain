@@ -25,9 +25,7 @@ not_for_the_demo = Depends(_not_for_the_demo)
 def refuse_demo_contact(from_email: str, to_email: str) -> None:
     """Between the demo user and anyone but the seeded cast, in either direction."""
     pair = (from_email, to_email)
-    if DEMO_EMAIL in pair and not all(
-        email.endswith(f"@{DEMO_EMAIL_DOMAIN}") for email in pair
-    ):
+    if DEMO_EMAIL in pair and not all(email.endswith(f"@{DEMO_EMAIL_DOMAIN}") for email in pair):
         raise ForbiddenException(
             "The shared demo account and real accounts cannot contact each other"
         )

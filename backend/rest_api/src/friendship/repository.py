@@ -12,9 +12,7 @@ class FriendshipRepository:
     async def create_friend_request(
         db: AsyncSession, friend_request: FriendRequestCreate
     ) -> FriendRequest:
-        to_user = await UserRepository.get_user_by_username(
-            db, friend_request.to_username
-        )
+        to_user = await UserRepository.get_user_by_username(db, friend_request.to_username)
         if str(to_user.id) == str(friend_request.from_user_id):
             raise AlreadyExistsException("You cannot add yourself as a friend")
 
@@ -96,9 +94,7 @@ class FriendshipRepository:
         return friendship
 
     @staticmethod
-    async def reject_friend_request(
-        db: AsyncSession, user_id: str, friend_request_id: str
-    ) -> str:
+    async def reject_friend_request(db: AsyncSession, user_id: str, friend_request_id: str) -> str:
         """Delete a request addressed to `user_id`. Returns who sent it."""
         friend_request = await FriendshipRepository.get_friend_request_by_id(
             db, friend_request_id, for_update=True
@@ -119,18 +115,14 @@ class FriendshipRepository:
             for member_id in member_ids
         ]
         pair = tuple_(Friendship.user_1_id, Friendship.user_2_id)
-        count = await db.scalar(
-            select(func.count()).select_from(Friendship).where(pair.in_(pairs))
-        )
+        count = await db.scalar(select(func.count()).select_from(Friendship).where(pair.in_(pairs)))
         return count == len(pairs)
 
     @staticmethod
     async def get_friendship_by_user_ids(
         db: AsyncSession, user_1_id: str, user_2_id: str
     ) -> Friendship:
-        user_1_id, user_2_id = FriendshipRepository._normalize_user_ids(
-            [user_1_id, user_2_id]
-        )
+        user_1_id, user_2_id = FriendshipRepository._normalize_user_ids([user_1_id, user_2_id])
         query = await db.execute(
             select(Friendship).where(
                 Friendship.user_1_id == user_1_id,

@@ -30,20 +30,36 @@ def cheap_passwords(monkeypatch):
     monkeypatch.setattr(seed, "get_password_hash", AsyncMock(return_value="unused"))
 
 
-@pytest.mark.parametrize("change", [
-    "guild", "replacement", "channel", "wrong_type", "request", "dm",
-    "rename", "transfer", "delete_guild", "delete_channel", "ban", "kick",
-    "accept", "decline", "group", "leave_group",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "guild",
+        "replacement",
+        "channel",
+        "wrong_type",
+        "request",
+        "dm",
+        "rename",
+        "transfer",
+        "delete_guild",
+        "delete_channel",
+        "ban",
+        "kick",
+        "accept",
+        "decline",
+        "group",
+        "leave_group",
+    ],
+)
 def test_reset(change, side_effects):
     async def scenario():
         async with world() as w:
             async with w.session() as db, db.begin():
                 demo = await seed.reset_demo_state(db)
             guild = await w.scalar(select(Guild))
-            friends = await w.scalars(select(User).where(
-                User.email.in_([c.email for c in DEMO.companions])
-            ))
+            friends = await w.scalars(
+                select(User).where(User.email.in_([c.email for c in DEMO.companions]))
+            )
             friend = friends[0]
             request = await w.scalar(select(FriendRequest))
             requester = await w.scalar(select(User).where(User.id == request.from_user_id))
@@ -71,10 +87,19 @@ def test_reset(change, side_effects):
                     if change != "delete_channel":
                         kind = channel.type
                         if change == "wrong_type":
-                            kind = (ChannelType.GUILD_VOICE if kind == ChannelType.GUILD_TEXT
-                                    else ChannelType.GUILD_TEXT)
-                        db.add(Channel(guild_id=guild.id, name=channel.name, type=kind,
-                                       description="visitor"))
+                            kind = (
+                                ChannelType.GUILD_VOICE
+                                if kind == ChannelType.GUILD_TEXT
+                                else ChannelType.GUILD_TEXT
+                            )
+                        db.add(
+                            Channel(
+                                guild_id=guild.id,
+                                name=channel.name,
+                                type=kind,
+                                description="visitor",
+                            )
+                        )
                 elif change == "request":
                     db.add(FriendRequest(from_user_id=requester.id, to_user_id=demo.id))
                 elif change in ("accept", "decline"):
@@ -92,10 +117,12 @@ def test_reset(change, side_effects):
                     guild.deleted_at = generate_timestamp()
                 elif change in ("ban", "kick"):
                     await db.delete(await db.get(GuildMember, (guild.id, friend.id)))
-                    await db.execute(delete(ChannelMember).where(
-                        ChannelMember.user_id == friend.id,
-                        ChannelMember.channel_id.in_([c.id for c in channels]),
-                    ))
+                    await db.execute(
+                        delete(ChannelMember).where(
+                            ChannelMember.user_id == friend.id,
+                            ChannelMember.channel_id.in_([c.id for c in channels]),
+                        )
+                    )
                     if change == "ban":
                         db.add(GuildBan(guild_id=guild.id, user_id=friend.id, banned_by=demo.id))
 
@@ -111,26 +138,33 @@ def test_reset(change, side_effects):
                 (c.name, c.type.value, c.description) for c in DEMO.channels
             )
             # Unfiltered: nothing deleted is left for the purge either
-            assert len(await w.scalars(
-                select(Channel.id).where(Channel.guild_id.is_not(None))
-            )) == len(current)
+            assert len(
+                await w.scalars(select(Channel.id).where(Channel.guild_id.is_not(None)))
+            ) == len(current)
             if change == "channel":
                 assert channel.id in {c.id for c in current}
             assert not await w.scalars(select(GuildBan))
             assert set(await w.scalars(select(GuildMember.user_id))) == {
-                demo.id, *(f.id for f in friends)
+                demo.id,
+                *(f.id for f in friends),
             }
             for c in current:
-                assert sorted(await w.scalars(select(ChannelMember.user_id).where(
-                    ChannelMember.channel_id == c.id
-                ))) == sorted([demo.id, *(f.id for f in friends)])
-            memberships = await w.scalars(select(ChannelMember.channel_id).where(
-                ChannelMember.user_id == demo.id, ChannelMember.channel_id.in_(dm_ids)
-            ))
+                assert sorted(
+                    await w.scalars(
+                        select(ChannelMember.user_id).where(ChannelMember.channel_id == c.id)
+                    )
+                ) == sorted([demo.id, *(f.id for f in friends)])
+            memberships = await w.scalars(
+                select(ChannelMember.channel_id).where(
+                    ChannelMember.user_id == demo.id, ChannelMember.channel_id.in_(dm_ids)
+                )
+            )
             assert sorted(memberships) == sorted(dm_ids)
             assert (await w.scalar(select(FriendRequest))).from_user_id == requester.id
             assert len(await w.scalars(select(Friendship))) == len(friends)
-            assert set(await w.scalars(select(Channel.id).where(Channel.guild_id.is_(None)))) == dm_ids
+            assert (
+                set(await w.scalars(select(Channel.id).where(Channel.guild_id.is_(None)))) == dm_ids
+            )
 
     run(scenario())
 

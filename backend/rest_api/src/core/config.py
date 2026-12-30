@@ -14,7 +14,6 @@ class ENVIRONMENT(Enum):
 
 
 class SettingsFactory(BaseSettings):
-
     ENVIRONMENT: ENVIRONMENT
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str
@@ -127,7 +126,7 @@ def get_settings() -> SettingsFactory:
     if not os.getenv("ENVIRONMENT"):
         logger.info("ENVIRONMENT is not set, defaulting to development")
         os.environ["ENVIRONMENT"] = "development"
-    env_file = f"{os.environ["ENVIRONMENT"]}.env"
+    env_file = f"{os.environ['ENVIRONMENT']}.env"
 
     # Load .env if exists, but don’t fail if missing
     if Path(env_file).exists():

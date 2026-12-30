@@ -1,6 +1,6 @@
 """The log line for a connect names the user by id, never by email.
 
-    cd backend/ws_gateway && python -m unittest discover -s tests
+cd backend/ws_gateway && python -m unittest discover -s tests
 """
 
 import sys

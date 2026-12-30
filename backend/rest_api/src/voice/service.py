@@ -75,9 +75,7 @@ class VoiceService(BaseService):
             participants=await voice_roster.members(room) or [],
         )
 
-    async def participants(
-        self, user: CurrentUser, channel_id: str
-    ) -> VoiceParticipants:
+    async def participants(self, user: CurrentUser, channel_id: str) -> VoiceParticipants:
         channel = await self._get_voice_channel(user, channel_id)
         room = str(channel.id)
         members = await voice_roster.members(room)
@@ -89,8 +87,13 @@ class VoiceService(BaseService):
         return VoiceParticipants(channel_id=room, participants=members)
 
     async def handle_participant_change(
-        self, *, room: str, user_id: str, joined: bool,
-        sid: str | None = None, joined_at_ms: int = 0,
+        self,
+        *,
+        room: str,
+        user_id: str,
+        joined: bool,
+        sid: str | None = None,
+        joined_at_ms: int = 0,
     ) -> None:
         """A LiveKit `participant_joined` / `participant_left` webhook.
 
@@ -134,9 +137,7 @@ class VoiceService(BaseService):
             return
 
         await self._announce(room, [user_id], joined=joined)
-        logger.info(
-            "Voice participant change", room=room, user_id=user_id, joined=joined
-        )
+        logger.info("Voice participant change", room=room, user_id=user_id, joined=joined)
 
     async def handle_room_started(self, *, room: str) -> None:
         """LiveKit created the room, so it holds nobody.
@@ -178,9 +179,7 @@ class VoiceService(BaseService):
             logger.exception("Call change not saved, sending it directly", room=room)
             await realtime_publisher.publish(*changes)
 
-    async def _is_member_with_retry(
-        self, channel_id: str, user_id: str
-    ) -> bool | None:
+    async def _is_member_with_retry(self, channel_id: str, user_id: str) -> bool | None:
         """`_is_member`, tried twice. None when the database never answered.
 
         The session is rolled back between attempts: after a failed statement it

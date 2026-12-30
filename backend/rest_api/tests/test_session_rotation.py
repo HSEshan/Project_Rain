@@ -74,7 +74,9 @@ def test_rotation_spends_the_token_and_the_successor_inherits_the_expiry():
             assert new.expires_at == old.expires_at
             assert second.refresh_expires_at == first.refresh_expires_at
 
-            claims = jwt.decode(second.access_token.access_token, SECRET_KEY, algorithms=[ALGORITHM])
+            claims = jwt.decode(
+                second.access_token.access_token, SECRET_KEY, algorithms=[ALGORITHM]
+            )
             assert claims["id"] == person.id
 
     run(scenario())
@@ -108,7 +110,9 @@ def test_an_expired_family_cannot_be_renewed():
             _, session = await signed_in(w)
             async with w.session() as db:
                 await db.execute(
-                    update(RefreshToken).values(expires_at=generate_timestamp(-timedelta(seconds=1)))
+                    update(RefreshToken).values(
+                        expires_at=generate_timestamp(-timedelta(seconds=1))
+                    )
                 )
                 await db.commit()
             with pytest.raises(UnauthorizedException):
@@ -388,7 +392,12 @@ def bearer(token):
 
 def test_a_route_refuses_a_token_signed_with_another_key(test_client):
     forged = jwt.encode(
-        {"sub": "a@example.test", "id": "x", "name": "a", "exp": generate_timestamp(timedelta(hours=1))},
+        {
+            "sub": "a@example.test",
+            "id": "x",
+            "name": "a",
+            "exp": generate_timestamp(timedelta(hours=1)),
+        },
         "not-the-secret",
         algorithm=ALGORITHM,
     )
@@ -396,7 +405,9 @@ def test_a_route_refuses_a_token_signed_with_another_key(test_client):
 
 
 def test_a_route_refuses_an_expired_token(test_client):
-    token = run(create_access_token("x", "a@example.test", "a", timedelta(seconds=-5), session_id="s"))
+    token = run(
+        create_access_token("x", "a@example.test", "a", timedelta(seconds=-5), session_id="s")
+    )
     assert test_client.get("/channels/me", headers=bearer(token.access_token)).status_code == 401
 
 
@@ -411,7 +422,12 @@ def test_a_route_refuses_an_alg_none_token(test_client):
 
 def test_a_route_refuses_a_token_without_an_id(test_client):
     token = jwt.encode(
-        {"sub": "a@example.test", "name": "a", "sid": "s", "exp": generate_timestamp(timedelta(hours=1))},
+        {
+            "sub": "a@example.test",
+            "name": "a",
+            "sid": "s",
+            "exp": generate_timestamp(timedelta(hours=1)),
+        },
         SECRET_KEY,
         algorithm=ALGORITHM,
     )
@@ -420,7 +436,9 @@ def test_a_route_refuses_a_token_without_an_id(test_client):
 
 def test_a_route_refuses_a_signed_token_without_exp(test_client):
     token = jwt.encode(
-        {"sub": "a@example.test", "id": "x", "name": "a", "sid": "s"}, SECRET_KEY, algorithm=ALGORITHM
+        {"sub": "a@example.test", "id": "x", "name": "a", "sid": "s"},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
     )
     assert test_client.get("/channels/me", headers=bearer(token)).status_code == 401
 

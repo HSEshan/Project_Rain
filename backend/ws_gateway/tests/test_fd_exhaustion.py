@@ -115,11 +115,8 @@ class ExhaustionHandler(unittest.TestCase):
         self.assertFalse(is_fd_exhaustion(None))
 
     def test_emfile_is_logged_once_per_interval(self):
-        handler = install_fd_exhaustion_handler(
-            self.loop, open_sockets=lambda: 7, interval=3600
-        )
-        context = {"message": "socket.accept() out of system resource",
-                   "exception": emfile()}
+        handler = install_fd_exhaustion_handler(self.loop, open_sockets=lambda: 7, interval=3600)
+        context = {"message": "socket.accept() out of system resource", "exception": emfile()}
 
         with mock.patch.object(capacity, "logger") as logger:
             for _ in range(50):
@@ -200,8 +197,10 @@ class AcceptPathSurvivesEmfile(unittest.TestCase):
 
         # The loop pauses the listener this long after each EMFILE; shortened
         # so the test takes milliseconds rather than three seconds.
-        with mock.patch.object(asyncio.constants, "ACCEPT_RETRY_DELAY", 0.02), \
-                mock.patch.object(capacity, "logger") as logger:
+        with (
+            mock.patch.object(asyncio.constants, "ACCEPT_RETRY_DELAY", 0.02),
+            mock.patch.object(capacity, "logger") as logger,
+        ):
             asyncio.run(scenario(), loop_factory=asyncio.SelectorEventLoop)
 
         # Three failures, one success and at most one empty read before the
@@ -229,18 +228,17 @@ class GatewayCeiling(unittest.IsolatedAsyncioTestCase):
         websocket_manager.max_sockets_per_user = MAX_SOCKETS_PER_USER
         websocket_manager.max_open_sockets = None
         websocket_manager._admitted.clear()
-        websocket_manager._cap_log = RateLimitedLog(
-            capacity.FD_LOG_INTERVAL_SECONDS
-        )
+        websocket_manager._cap_log = RateLimitedLog(capacity.FD_LOG_INTERVAL_SECONDS)
 
     async def open_held(self, count):
         """`count` sockets connected and held open, as background handlers."""
         sockets = [ScriptedSocket() for _ in range(count)]
         tasks = [asyncio.create_task(run(s, timeout=5)) for s in sockets]
         for _ in range(50):
-            if websocket_manager.open_sockets == count and len(
-                websocket_manager.clients.get(USER, ())
-            ) == count:
+            if (
+                websocket_manager.open_sockets == count
+                and len(websocket_manager.clients.get(USER, ())) == count
+            ):
                 break
             await asyncio.sleep(0.01)
         return sockets, tasks
@@ -285,9 +283,7 @@ class GatewayCeiling(unittest.IsolatedAsyncioTestCase):
             if refused == 5 and len(websocket_manager.clients.get(USER, ())) == 3:
                 break
 
-        self.assertEqual(
-            sum(s.closed_with == WS_1013_TRY_AGAIN_LATER for s in sockets), 5
-        )
+        self.assertEqual(sum(s.closed_with == WS_1013_TRY_AGAIN_LATER for s in sockets), 5)
         self.assertEqual(len(websocket_manager.clients[USER]), 3)
         self.assertEqual(websocket_manager.open_sockets, 3)
         await self.close_all([s for s in sockets if s.closed_with is None], tasks)
@@ -395,8 +391,10 @@ class StartupWiring(unittest.IsolatedAsyncioTestCase):
         previous = loop.get_exception_handler()
         self.addCleanup(loop.set_exception_handler, previous)
 
-        with mock.patch.object(setup_module, "fd_soft_limit", return_value=1024), \
-                mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 0):
+        with (
+            mock.patch.object(setup_module, "fd_soft_limit", return_value=1024),
+            mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 0),
+        ):
             cap = setup_module.configure_fd_limits(loop)
 
         self.assertEqual(cap, 1024 - MIN_FD_RESERVE)
@@ -410,7 +408,11 @@ class StartupWiring(unittest.IsolatedAsyncioTestCase):
         foreign = mock.Mock(spec=asyncio.AbstractEventLoop)
         foreign.get_exception_handler.return_value = None
 
-        with mock.patch.object(setup_module, "fd_soft_limit", return_value=65536),                 mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 0),                 mock.patch.object(setup_module, "logger") as logger:
+        with (
+            mock.patch.object(setup_module, "fd_soft_limit", return_value=65536),
+            mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 0),
+            mock.patch.object(setup_module, "logger") as logger,
+        ):
             setup_module.configure_fd_limits(loop)
             setup_module.configure_fd_limits(foreign)
 
@@ -423,9 +425,11 @@ class StartupWiring(unittest.IsolatedAsyncioTestCase):
         loop = asyncio.get_running_loop()
         self.addCleanup(loop.set_exception_handler, loop.get_exception_handler())
 
-        with mock.patch.object(setup_module, "fd_soft_limit", return_value=1024), \
-                mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 1000), \
-                mock.patch.object(setup_module, "logger") as logger:
+        with (
+            mock.patch.object(setup_module, "fd_soft_limit", return_value=1024),
+            mock.patch.object(setup_module.settings, "MAX_OPEN_SOCKETS", 1000),
+            mock.patch.object(setup_module, "logger") as logger,
+        ):
             cap = setup_module.configure_fd_limits(loop)
 
         self.assertEqual(cap, 1000)

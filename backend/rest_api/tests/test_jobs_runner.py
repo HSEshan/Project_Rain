@@ -15,7 +15,9 @@ class JobsRunner(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(runner, "FIRST_RUN_AFTER", timedelta()),
             patch.object(runner, "logger") as log,
-            patch.object(asyncio, "sleep", side_effect=[None, None, asyncio.CancelledError]) as sleep,
+            patch.object(
+                asyncio, "sleep", side_effect=[None, None, asyncio.CancelledError]
+            ) as sleep,
             self.assertRaises(asyncio.CancelledError),
         ):
             await runner._every(job, factory)

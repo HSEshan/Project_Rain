@@ -173,9 +173,7 @@ class SessionRevocation(unittest.IsolatedAsyncioTestCase):
         """The mock that would have been handed the message, once it is read."""
         with mock.patch.object(router.event_queue, "enqueue_event") as accepted:
             frame = {"event_type": "message", "target_id": USER, "text": "hi"}
-            socket.incoming.put_nowait(
-                {"type": "websocket.receive", "text": json.dumps(frame)}
-            )
+            socket.incoming.put_nowait({"type": "websocket.receive", "text": json.dumps(frame)})
             async with asyncio.timeout(2):
                 while socket.incoming.qsize():
                     await asyncio.sleep(0.001)

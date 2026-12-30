@@ -22,9 +22,7 @@ class Friendship(Base):
 class FriendRequest(Base):
     __tablename__ = "friend_requests"
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
     from_user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )

@@ -101,9 +101,7 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
     async def test_refusal_is_logged_once_per_window(self):
         # Every refused attempt logged a warning, and
         # a client stuck in a reconnect loop made that ~100 lines a minute.
-        websocket_manager.set_redis_manager(
-            RoutingWithLimiter(CHANNELS, CountingRedis())
-        )
+        websocket_manager.set_redis_manager(RoutingWithLimiter(CHANNELS, CountingRedis()))
 
         with mock.patch.object(manager_module, "logger") as logger:
             for _ in range(CONNECT_RATE.limit):
@@ -159,14 +157,15 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
         # They share one account. One visitor's script must not lock out the rest.
         def visitor(session):
             return CurrentUser(
-                id=USER, email=DEMO_EMAIL, name="demo", exp=4_102_444_800,
+                id=USER,
+                email=DEMO_EMAIL,
+                name="demo",
+                exp=4_102_444_800,
                 session_id=session,
             )
 
         websocket_manager.max_sockets_per_user = 2
-        websocket_manager.set_redis_manager(
-            RoutingWithLimiter(CHANNELS, CountingRedis())
-        )
+        websocket_manager.set_redis_manager(RoutingWithLimiter(CHANNELS, CountingRedis()))
 
         opened = []
 
@@ -182,13 +181,9 @@ class ConnectRateLimit(unittest.IsolatedAsyncioTestCase):
             await websocket_manager.remove_client(USER, socket)
 
         for _ in range(CONNECT_RATE.limit):
-            allowed = await websocket_manager._connect_allowed(
-                visitor("visit-1").limit_key
-            )
+            allowed = await websocket_manager._connect_allowed(visitor("visit-1").limit_key)
         self.assertFalse(allowed)
-        self.assertTrue(
-            await websocket_manager._connect_allowed(visitor("visit-2").limit_key)
-        )
+        self.assertTrue(await websocket_manager._connect_allowed(visitor("visit-2").limit_key))
 
     async def test_disabled_does_not_count(self):
         settings.RATE_LIMIT_ENABLED = False

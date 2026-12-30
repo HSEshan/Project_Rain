@@ -62,27 +62,19 @@ async def create_friend_request(
     return await friendship_service.create_friend_request(current_user, to_username)
 
 
-@router.post(
-    "/friends/request/{friend_request_id}/accept", status_code=status.HTTP_200_OK
-)
+@router.post("/friends/request/{friend_request_id}/accept", status_code=status.HTTP_200_OK)
 async def accept_friend_request(
     friend_request_id: PathId,
     current_user: user_dependency,
     friendship_service: FriendshipService = Depends(get_friendship_service),
 ) -> FriendRequestAccept:
-    return await friendship_service.accept_friend_request(
-        current_user, friend_request_id
-    )
+    return await friendship_service.accept_friend_request(current_user, friend_request_id)
 
 
-@router.post(
-    "/friends/request/{friend_request_id}/reject", status_code=status.HTTP_200_OK
-)
+@router.post("/friends/request/{friend_request_id}/reject", status_code=status.HTTP_200_OK)
 async def reject_friend_request(
     friend_request_id: PathId,
     current_user: user_dependency,
     friendship_service: FriendshipService = Depends(get_friendship_service),
 ) -> bool:
-    return await friendship_service.reject_friend_request(
-        current_user.id, friend_request_id
-    )
+    return await friendship_service.reject_friend_request(current_user.id, friend_request_id)

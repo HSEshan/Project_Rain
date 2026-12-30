@@ -33,9 +33,7 @@ from src.utils.exceptions import (
 from tests.service_db import run, side_effects, world
 
 
-async def post(
-    w, channel_id, sender, content="hello", image_key=None, created_at=None
-) -> str:
+async def post(w, channel_id, sender, content="hello", image_key=None, created_at=None) -> str:
     message_id = generate_id()
     async with w.session() as db:
         seq = (await allocate_seqs(db, [channel_id]))[str(channel_id)][0]
@@ -129,7 +127,9 @@ def test_history_pages_cover_the_channel_exactly_once(side_effects):
             _, text, p = await guild_text(w)
             start = datetime(2026, 1, 1, tzinfo=UTC)
             for i in range(120):
-                await post(w, text, p["mem"], content=f"m{i:03}", created_at=start + timedelta(seconds=i))
+                await post(
+                    w, text, p["mem"], content=f"m{i:03}", created_at=start + timedelta(seconds=i)
+                )
 
             contents, pages = await walk(w, p["mem2"], text, limit=50)
             assert [len(page) for page in pages] == [50, 50, 20]
@@ -166,13 +166,20 @@ def test_a_new_message_does_not_shift_the_next_page(side_effects):
             _, text, p = await guild_text(w)
             start = datetime(2026, 1, 1, tzinfo=UTC)
             for i, content in enumerate("abcdef"):
-                await post(w, text, p["mem"], content=content, created_at=start + timedelta(seconds=i))
+                await post(
+                    w, text, p["mem"], content=content, created_at=start + timedelta(seconds=i)
+                )
 
             first = await w.call(MessageService, "get_message_page", p["mem2"], text, limit=3)
             assert [m.content for m in first.messages] == ["d", "e", "f"]
             await post(w, text, p["mem"], content="new", created_at=start + timedelta(hours=1))
             second = await w.call(
-                MessageService, "get_message_page", p["mem2"], text, before=first.next_cursor, limit=3
+                MessageService,
+                "get_message_page",
+                p["mem2"],
+                text,
+                before=first.next_cursor,
+                limit=3,
             )
             assert [m.content for m in second.messages] == ["a", "b", "c"]
             assert second.next_cursor is None
@@ -188,7 +195,9 @@ def test_history_pages_are_for_members_only_and_cursors_are_checked(side_effects
             with pytest.raises(NotFoundException):
                 await w.call(MessageService, "get_message_page", p["out"], text)
             with pytest.raises(BadRequestException):
-                await w.call(MessageService, "get_message_page", p["mem2"], text, before="not-a-cursor")
+                await w.call(
+                    MessageService, "get_message_page", p["mem2"], text, before="not-a-cursor"
+                )
             empty = await w.call(
                 MessageService, "get_message_page", p["mem2"], text, before=None, limit=1000
             )
@@ -206,7 +215,11 @@ def test_nobody_edits_someone_elses_message(side_effects, editor):
             message_id = await post(w, text, p["mem"])
             with pytest.raises(ForbiddenException):
                 await w.call(
-                    MessageService, "edit_message", p[editor], message_id, MessageEdit(content="put words")
+                    MessageService,
+                    "edit_message",
+                    p[editor],
+                    message_id,
+                    MessageEdit(content="put words"),
                 )
             row = await w.scalar(select(Message.content).where(Message.id == message_id))
             assert row == "hello"
@@ -281,7 +294,9 @@ def test_the_author_edits_and_the_edit_is_stamped_and_published(side_effects):
             )
             assert response.content == "fixed"
             assert response.edited_at is not None
-            assert side_effects.events and side_effects.events[-1].metadata["message_id"] == message_id
+            assert (
+                side_effects.events and side_effects.events[-1].metadata["message_id"] == message_id
+            )
 
     run(scenario())
 
@@ -292,7 +307,9 @@ def test_an_edit_cannot_empty_a_text_message_but_can_strip_a_caption(side_effect
             _, text, p = await guild_text(w)
             plain = await post(w, text, p["mem"])
             with pytest.raises(BadRequestException):
-                await w.call(MessageService, "edit_message", p["mem"], plain, MessageEdit(content="   "))
+                await w.call(
+                    MessageService, "edit_message", p["mem"], plain, MessageEdit(content="   ")
+                )
             captioned = await post(w, text, p["mem"], "look", image_key="k/1.webp")
             response = await w.call(
                 MessageService, "edit_message", p["mem"], captioned, MessageEdit(content="")
@@ -422,7 +439,10 @@ def test_deleting_leaves_a_tombstone_out_of_history(side_effects):
             page = await w.call(MessageService, "get_message_page", p["mem2"], text)
             assert [m.content for m in page.messages] == ["stays"]
             # And it cannot be brought back
-            for method, args in (("edit_message", (MessageEdit(content="back"),)), ("delete_message", ())):
+            for method, args in (
+                ("edit_message", (MessageEdit(content="back"),)),
+                ("delete_message", ()),
+            ):
                 with pytest.raises(NotFoundException):
                     await w.call(MessageService, method, p["mem"], gone, *args)
 
@@ -437,7 +457,9 @@ def test_edits_and_deletes_take_the_next_number_and_say_so(side_effects):
             b = await post(w, text, p["mem"], content="b")
             start = await head(w, text)
 
-            edited = await w.call(MessageService, "edit_message", p["mem"], a, MessageEdit(content="a2"))
+            edited = await w.call(
+                MessageService, "edit_message", p["mem"], a, MessageEdit(content="a2")
+            )
             assert (edited.seq, edited.change_seq) == (start - 1, start + 1)
             assert side_effects.events[-1].metadata["change_seq"] == start + 1
             assert side_effects.events[-1].metadata["seq"] == start - 1
@@ -471,7 +493,9 @@ def test_the_change_feed_catches_up_exactly(side_effects):
             # The same, a row at a time, ends at the same place
             walked, after = [], cursor
             while True:
-                page = await w.call(MessageService, "get_changes", p["mem2"], text, after=after, limit=1)
+                page = await w.call(
+                    MessageService, "get_changes", p["mem2"], text, after=after, limit=1
+                )
                 walked += [m.id for m in page.changes]
                 after = page.cursor
                 if not page.has_more:
@@ -481,7 +505,9 @@ def test_the_change_feed_catches_up_exactly(side_effects):
             empty = await w.call(MessageService, "get_changes", p["mem2"], text, after=feed.cursor)
             assert empty.changes == [] and empty.cursor == feed.cursor
 
-            ahead = await w.call(MessageService, "get_changes", p["mem2"], text, after=feed.cursor + 1)
+            ahead = await w.call(
+                MessageService, "get_changes", p["mem2"], text, after=feed.cursor + 1
+            )
             assert ahead.reload and ahead.cursor == feed.cursor
 
     run(scenario())
@@ -623,12 +649,14 @@ def test_the_purge_drops_old_tombstones_and_older_cursors_reload(side_effects):
             assert await w.scalar(select(Message.id).where(Message.id == old)) is None
             assert await w.scalar(select(Message.id).where(Message.id == recent)) is not None
             assert await exists(w, kept)
-            assert await w.scalar(
-                select(Channel.purged_seq).where(Channel.id == text)
-            ) == old_change
+            assert (
+                await w.scalar(select(Channel.purged_seq).where(Channel.id == text)) == old_change
+            )
 
             # A cursor from before the purged delete cannot be caught up from
-            stale = await w.call(MessageService, "get_changes", p["mem2"], text, after=before_deletes)
+            stale = await w.call(
+                MessageService, "get_changes", p["mem2"], text, after=before_deletes
+            )
             assert stale.reload and stale.changes == [] and stale.cursor == await head(w, text)
 
             # One at or past it still can, and still learns of the newer delete

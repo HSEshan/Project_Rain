@@ -56,7 +56,6 @@ class IssuedSession:
 
 
 class AuthService(BaseService):
-
     async def get_user_by_id(self, user_id: str) -> User:
         result = await self.db.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
@@ -121,9 +120,7 @@ class AuthService(BaseService):
         else:
             user_to_login = await self.get_user_by_username(form_data.username)
 
-        password_hash = (
-            user_to_login.password_hash if user_to_login else DUMMY_PASSWORD_HASH
-        )
+        password_hash = user_to_login.password_hash if user_to_login else DUMMY_PASSWORD_HASH
         password_ok = await verify_password(
             plain_password=form_data.password,
             hashed_password=password_hash,
@@ -154,9 +151,7 @@ class AuthService(BaseService):
         await self.db.commit()
 
         access = await self._access_token(user, family_id)
-        return IssuedSession(
-            access_token=access, refresh_token=raw, refresh_expires_at=expires_at
-        )
+        return IssuedSession(access_token=access, refresh_token=raw, refresh_expires_at=expires_at)
 
     @staticmethod
     async def _access_token(user: User, family_id: str) -> Token:
@@ -214,9 +209,7 @@ class AuthService(BaseService):
             access_token=access, refresh_token=raw, refresh_expires_at=row.expires_at
         )
 
-    async def revoke_session(
-        self, raw_token: str | None, access_token: str | None = None
-    ) -> None:
+    async def revoke_session(self, raw_token: str | None, access_token: str | None = None) -> None:
         """Sign out. Ends the family, not just the token presented.
 
         The family *is* the session, so leaving its live token valid would mean
@@ -241,9 +234,7 @@ class AuthService(BaseService):
         await self._family_head(row.family_id)
         await self._end_family(row.user_id, row.family_id, generate_timestamp())
 
-    def _add_refresh_token(
-        self, user_id: str, family_id: str, expires_at: datetime
-    ) -> str:
+    def _add_refresh_token(self, user_id: str, family_id: str, expires_at: datetime) -> str:
         """Stage one token and return the raw value. The caller commits."""
         raw = generate_refresh_token()
         self.db.add(
@@ -266,9 +257,7 @@ class AuthService(BaseService):
         revoked, and takes the replay path below.
         """
         result = await self.db.execute(
-            select(RefreshToken)
-            .where(RefreshToken.token_hash == token_hash)
-            .with_for_update()
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
         )
         return result.scalar_one_or_none()
 
@@ -294,9 +283,7 @@ class AuthService(BaseService):
         # Twice, because the first may have waited for the live token while another
         # request renewed it. Postgres then answers with neither that token, now
         # spent, nor its successor, which is newer than the query.
-        head = await self._family_head(row.family_id) or await self._family_head(
-            row.family_id
-        )
+        head = await self._family_head(row.family_id) or await self._family_head(row.family_id)
         if head is not None and row.revoked_at is not None and now - row.revoked_at <= grace:
             logger.info(
                 "Refresh token replayed inside the grace window",

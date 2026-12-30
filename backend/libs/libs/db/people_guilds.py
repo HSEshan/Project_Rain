@@ -148,9 +148,7 @@ _FRIENDS = (
 
 _FRIEND_REQUESTS = (
     select(FriendRequest)
-    .where(
-        or_(FriendRequest.to_user_id == _USER_ID, FriendRequest.from_user_id == _USER_ID)
-    )
+    .where(or_(FriendRequest.to_user_id == _USER_ID, FriendRequest.from_user_id == _USER_ID))
     .order_by(FriendRequest.created_at, FriendRequest.id)
 )
 
@@ -202,9 +200,7 @@ async def get_user_guilds(
     """The guilds this user is in, or only `guild_id`, as they see them."""
     query = _GUILDS if guild_id is None else _GUILDS.where(Guild.id == guild_id)
     return [
-        GuildResponse.seen_by(
-            Standing(role, is_owner=str(guild.owner_id) == str(user_id)), guild
-        )
+        GuildResponse.seen_by(Standing(role, is_owner=str(guild.owner_id) == str(user_id)), guild)
         for guild, role in await db.execute(query, {"user_id": user_id})
     ]
 
@@ -215,7 +211,5 @@ async def get_guild_invites(db: AsyncSession, user_id: str) -> list[GuildInviteS
     Without this the only way to learn about an invite is the realtime event,
     which a reload throws away.
     """
-    rows = await db.execute(
-        _GUILD_INVITES, {"user_id": user_id, "now": datetime.now(UTC)}
-    )
+    rows = await db.execute(_GUILD_INVITES, {"user_id": user_id, "now": datetime.now(UTC)})
     return [GuildInviteSummary.model_validate(row) for row in rows]

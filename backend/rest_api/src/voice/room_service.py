@@ -50,9 +50,7 @@ def _admin_token(room: str | None = None) -> str:
     )
 
 
-async def _call(
-    client: httpx.AsyncClient, method: str, room: str, body: dict
-) -> None:
+async def _call(client: httpx.AsyncClient, method: str, room: str, body: dict) -> None:
     url = f"{settings.LIVEKIT_INTERNAL_URL}/twirp/livekit.RoomService/{method}"
     try:
         response = await client.post(
@@ -77,9 +75,7 @@ async def _call_all(method: str, rooms: list[str], body_for) -> None:
     if not settings.LIVEKIT_API_SECRET or not rooms:
         return
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
-        await asyncio.gather(
-            *(_call(client, method, room, body_for(room)) for room in rooms)
-        )
+        await asyncio.gather(*(_call(client, method, room, body_for(room)) for room in rooms))
 
 
 async def remove_from_rooms(rooms: list[str], identity: str) -> None:
@@ -90,9 +86,7 @@ async def remove_from_rooms(rooms: list[str], identity: str) -> None:
     mid-connection, or a client that never finishes connecting, is not on it. A
     room they are not in is a 404, and a guild has few voice channels.
     """
-    await _call_all(
-        "RemoveParticipant", rooms, lambda room: {"room": room, "identity": identity}
-    )
+    await _call_all("RemoveParticipant", rooms, lambda room: {"room": room, "identity": identity})
 
 
 async def close_rooms(rooms: list[str]) -> None:

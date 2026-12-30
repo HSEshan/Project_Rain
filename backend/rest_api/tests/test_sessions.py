@@ -90,9 +90,7 @@ def test_refresh_returns_an_access_token_and_rotates_the_cookie(
 
     # The marker is the opposite of the refresh cookie in every way that
     # matters: readable, path `/`, and worth nothing to whoever reads it.
-    hint_line = next(
-        line for line in header.splitlines() if line.startswith(SESSION_HINT_COOKIE)
-    )
+    hint_line = next(line for line in header.splitlines() if line.startswith(SESSION_HINT_COOKIE))
     assert "HttpOnly" not in hint_line
     assert "Path=/;" in hint_line or hint_line.rstrip().endswith("Path=/")
 
@@ -107,14 +105,12 @@ def test_a_refused_refresh_clears_the_cookie(test_client: TestClient) -> None:
     """
     override_dependency(get_auth_service, lambda: StubAuthService(None))
 
-    response = test_client.post(
-        "/auth/refresh", cookies={REFRESH_COOKIE_NAME: "a-dead-token"}
-    )
+    response = test_client.post("/auth/refresh", cookies={REFRESH_COOKIE_NAME: "a-dead-token"})
 
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
     header = set_cookie_header(response)
     assert REFRESH_COOKIE_NAME in header
-    assert 'Max-Age=0' in header or 'expires=Thu, 01 Jan 1970' in header.lower()
+    assert "Max-Age=0" in header or "expires=Thu, 01 Jan 1970" in header.lower()
 
 
 def test_refresh_without_a_cookie_is_401(test_client: TestClient) -> None:
@@ -132,9 +128,7 @@ def test_logout_revokes_and_clears(test_client: TestClient) -> None:
     stub = StubAuthService()
     override_dependency(get_auth_service, lambda: stub)
 
-    response = test_client.post(
-        "/auth/logout", cookies={REFRESH_COOKIE_NAME: "a-live-token"}
-    )
+    response = test_client.post("/auth/logout", cookies={REFRESH_COOKIE_NAME: "a-live-token"})
 
     assert response.status_code == status.HTTP_204_NO_CONTENT
     assert stub.revoked, "logout must revoke server-side, not just drop the cookie"

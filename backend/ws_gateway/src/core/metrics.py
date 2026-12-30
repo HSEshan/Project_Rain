@@ -13,10 +13,7 @@ REQUEST_TIMEOUT_SECONDS = 5
 
 
 def render(open_sockets: int) -> bytes:
-    body = (
-        "# TYPE rain_gateway_open_sockets gauge\n"
-        f"rain_gateway_open_sockets {open_sockets}\n"
-    )
+    body = f"# TYPE rain_gateway_open_sockets gauge\nrain_gateway_open_sockets {open_sockets}\n"
     return (
         "HTTP/1.1 200 OK\r\n"
         "Content-Type: text/plain; version=0.0.4\r\n"
@@ -28,7 +25,9 @@ def render(open_sockets: int) -> bytes:
 
 async def serve_metrics(port: int, open_sockets: Callable[[], int]) -> asyncio.Server:
     async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        with suppress(OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+        with suppress(
+            OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError
+        ):
             async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
                 await reader.readuntil(b"\r\n\r\n")
                 writer.write(render(open_sockets()))

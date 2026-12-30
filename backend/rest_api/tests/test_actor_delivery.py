@@ -15,9 +15,7 @@ from tests.service_db import run, side_effects, world
 
 def actions_for(recorder, user) -> list[str]:
     return [
-        (e.metadata or {}).get("action")
-        for e in recorder.events
-        if e.target_id == str(user.id)
+        (e.metadata or {}).get("action") for e in recorder.events if e.target_id == str(user.id)
     ]
 
 
@@ -61,7 +59,9 @@ def test_group_dm_changes_reach_the_actor(side_effects):
                 assert actions_for(side_effects, person) == [EventAction.CHANNELS_CHANGED.value]
 
             side_effects.events.clear()
-            await w.call(ChannelService, "update_group_dm", me, group.id, GroupDMUpdate(name="Crew"))
+            await w.call(
+                ChannelService, "update_group_dm", me, group.id, GroupDMUpdate(name="Crew")
+            )
             for person in (me, f1, f2):
                 assert actions_for(side_effects, person) == [EventAction.GROUP_DM_UPDATED.value]
 

@@ -21,9 +21,7 @@ from src.utils.exceptions import ForbiddenException, NotFoundException
 
 class GuildRepository:
     @staticmethod
-    async def get_standing(
-        db: AsyncSession, guild_id: str, user_id: str
-    ) -> Standing | None:
+    async def get_standing(db: AsyncSession, guild_id: str, user_id: str) -> Standing | None:
         """This user's standing in this guild, or None if they are not in it."""
         result = await db.execute(
             select(GuildMember.role, Guild.owner_id)
@@ -53,9 +51,7 @@ class GuildRepository:
         return standing
 
     @staticmethod
-    async def create_guild(
-        db: AsyncSession, guild: GuildCreate, user: CurrentUser
-    ) -> Guild:
+    async def create_guild(db: AsyncSession, guild: GuildCreate, user: CurrentUser) -> Guild:
         new_guild = Guild(
             name=guild.name,
             description=guild.description,
@@ -64,9 +60,7 @@ class GuildRepository:
         db.add(new_guild)
         await db.flush()
         await db.refresh(new_guild)
-        await GuildRepository.add_guild_member(
-            db, new_guild.id, user.id, GuildMemberRole.ADMIN
-        )
+        await GuildRepository.add_guild_member(db, new_guild.id, user.id, GuildMemberRole.ADMIN)
         channel_text = await GuildRepository.create_guild_channel(
             db,
             new_guild.id,
@@ -140,12 +134,7 @@ class GuildRepository:
             db, guild_id, user_id, GuildMemberRole.MEMBER
         )
         channels = await GuildRepository.get_guild_channels(db, guild_id)
-        db.add_all(
-            [
-                ChannelMember.joining(channel.id, user_id)
-                for channel in channels
-            ]
-        )
+        db.add_all([ChannelMember.joining(channel.id, user_id) for channel in channels])
         await db.execute(
             delete(GuildInvite).where(
                 GuildInvite.guild_id == guild_id, GuildInvite.user_id == user_id

@@ -15,9 +15,7 @@ from src.user.repository import UserRepository
 
 
 class FriendshipService(BaseService):
-    async def create_friend_request(
-        self, user: CurrentUser, to_username: str
-    ) -> FriendRequest:
+    async def create_friend_request(self, user: CurrentUser, to_username: str) -> FriendRequest:
         async with self.db.begin():
             to_user = await UserRepository.get_user_by_username(self.db, to_username)
             refuse_demo_contact(user.email, to_user.email)
@@ -39,9 +37,7 @@ class FriendshipService(BaseService):
         return friend_request
 
     async def get_friend_request_by_id(self, friend_request_id: str) -> FriendRequest:
-        return await FriendshipRepository.get_friend_request_by_id(
-            self.db, friend_request_id
-        )
+        return await FriendshipRepository.get_friend_request_by_id(self.db, friend_request_id)
 
     async def get_friend_requests_by_user_id(self, user_id: str) -> list[FriendRequest]:
         incoming, _ = await get_friend_requests(self.db, user_id)

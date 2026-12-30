@@ -80,9 +80,7 @@ def test_a_stranger_cannot_invite_and_is_told_404_not_403(side_effects):
             guild_id, p = await a_guild(w)
             target = await w.user("target")
             with pytest.raises(NotFoundException):
-                await w.call(
-                    GuildService, "create_guild_invite", p["out"], guild_id, target.id
-                )
+                await w.call(GuildService, "create_guild_invite", p["out"], guild_id, target.id)
 
     run(scenario())
 
@@ -131,15 +129,11 @@ def test_cannot_invite_a_member_or_invite_twice(side_effects):
         async with world() as w:
             guild_id, p = await a_guild(w)
             with pytest.raises(AlreadyExistsException):
-                await w.call(
-                    GuildService, "create_guild_invite", p["mem"], guild_id, p["mod"].id
-                )
+                await w.call(GuildService, "create_guild_invite", p["mem"], guild_id, p["mod"].id)
             target = await w.user("target")
             await w.call(GuildService, "create_guild_invite", p["mem"], guild_id, target.id)
             with pytest.raises(AlreadyExistsException):
-                await w.call(
-                    GuildService, "create_guild_invite", p["admin"], guild_id, target.id
-                )
+                await w.call(GuildService, "create_guild_invite", p["admin"], guild_id, target.id)
 
     run(scenario())
 
@@ -154,13 +148,9 @@ def test_only_the_recipient_can_accept_or_decline(side_effects):
             )
             for someone in (p["out"], p["owner"]):
                 with pytest.raises(ForbiddenException):
-                    await w.call(
-                        GuildService, "accept_guild_invite", someone, invite.invite_id
-                    )
+                    await w.call(GuildService, "accept_guild_invite", someone, invite.invite_id)
                 with pytest.raises(ForbiddenException):
-                    await w.call(
-                        GuildService, "decline_guild_invite", someone, invite.invite_id
-                    )
+                    await w.call(GuildService, "decline_guild_invite", someone, invite.invite_id)
             assert not await is_member(w, guild_id, p["out"])
 
     run(scenario())
@@ -178,14 +168,15 @@ def test_accepting_joins_every_channel_and_spends_the_invite(side_effects):
 
             assert await is_member(w, guild_id, target)
             assert await channel_memberships(w, guild_id, target) == 2
-            assert await w.scalar(
-                select(GuildInvite.invite_id).where(GuildInvite.user_id == target.id)
-            ) is None
+            assert (
+                await w.scalar(
+                    select(GuildInvite.invite_id).where(GuildInvite.user_id == target.id)
+                )
+                is None
+            )
             assert target.id in side_effects.invalidated
             with pytest.raises(NotFoundException):
-                await w.call(
-                    GuildService, "accept_guild_invite", target, invite.invite_id
-                )
+                await w.call(GuildService, "accept_guild_invite", target, invite.invite_id)
 
     run(scenario())
 
@@ -265,9 +256,7 @@ def test_kick_follows_rank(side_effects, actor, target, allowed):
             await w.member(guild_id, p["mod2"], MODERATOR)
             await w.member(guild_id, p["admin2"], ADMIN)
 
-            call = w.call(
-                GuildService, "remove_guild_member", p[actor], guild_id, p[target].id
-            )
+            call = w.call(GuildService, "remove_guild_member", p[actor], guild_id, p[target].id)
             if allowed:
                 await call
                 assert not await is_member(w, guild_id, p[target])
@@ -285,18 +274,12 @@ def test_kick_without_permission_is_403_and_non_member_is_404(side_effects):
         async with world() as w:
             guild_id, p = await a_guild(w)
             with pytest.raises(ForbiddenException):
-                await w.call(
-                    GuildService, "remove_guild_member", p["mem"], guild_id, p["mod"].id
-                )
+                await w.call(GuildService, "remove_guild_member", p["mem"], guild_id, p["mod"].id)
             with pytest.raises(NotFoundException):
-                await w.call(
-                    GuildService, "remove_guild_member", p["out"], guild_id, p["mem"].id
-                )
+                await w.call(GuildService, "remove_guild_member", p["out"], guild_id, p["mem"].id)
             # A target who is not in the guild
             with pytest.raises(NotFoundException):
-                await w.call(
-                    GuildService, "remove_guild_member", p["admin"], guild_id, p["out"].id
-                )
+                await w.call(GuildService, "remove_guild_member", p["admin"], guild_id, p["out"].id)
 
     run(scenario())
 
@@ -312,9 +295,12 @@ def test_a_kick_leaves_every_channel_ends_their_links_and_their_calls(side_effec
 
             assert await channel_memberships(w, guild_id, p["mem"]) == 0
             # A kick the kicked person can undo with a URL they kept is no kick
-            assert await w.scalar(
-                select(GuildInviteLink.code).where(GuildInviteLink.code == link.code)
-            ) is None
+            assert (
+                await w.scalar(
+                    select(GuildInviteLink.code).where(GuildInviteLink.code == link.code)
+                )
+                is None
+            )
             assert p["mem"].id in side_effects.invalidated
             voice = [
                 str(c.id) for c in await w.guild_channels(guild_id) if c.type.value == "guild_voice"
@@ -361,11 +347,15 @@ def test_removal_cancels_sent_invites(action, side_effects):
                 assert await w.call(GuildService, "get_user_guild_invites", p["out"])
             side_effects.events.clear()
             await w.call(
-                GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id,
+                GuildService,
+                "remove_guild_member",
+                p["mod"],
+                guild_id,
+                p["mem"].id,
                 ban=action != "kick",
             )
             assert not await w.call(GuildService, "get_user_guild_invites", p["out"])
-            event, = [e for e in side_effects.events if e.target_id == p["out"].id]
+            (event,) = [e for e in side_effects.events if e.target_id == p["out"].id]
             assert event.metadata["invite_id"] == str(invite.invite_id)
             assert event.text == "The invitation to Guild was canceled"
             with pytest.raises(NotFoundException):
@@ -381,8 +371,12 @@ def test_ban_by_username(side_effects):
             for name, error in [("OUT", NotFoundException), ("owner", ForbiddenException)]:
                 with pytest.raises(error):
                     await w.call(
-                        GuildService, "remove_guild_member", p["mod"], guild_id,
-                        username=name, ban=True,
+                        GuildService,
+                        "remove_guild_member",
+                        p["mod"],
+                        guild_id,
+                        username=name,
+                        ban=True,
                     )
             await w.call(
                 GuildService, "remove_guild_member", p["mod"], guild_id, username="out", ban=True
@@ -406,9 +400,7 @@ def test_a_ban_keeps_them_out_of_every_door(side_effects):
 
             # Personal invite: refused at creation
             with pytest.raises(ForbiddenException):
-                await w.call(
-                    GuildService, "create_guild_invite", p["admin"], guild_id, p["mem"].id
-                )
+                await w.call(GuildService, "create_guild_invite", p["admin"], guild_id, p["mem"].id)
             # Invite link: refused at accept, and the use is not spent
             with pytest.raises(ForbiddenException):
                 await w.call(InviteLinkService, "accept", p["mem"], link.code)
@@ -433,9 +425,12 @@ def test_a_ban_removes_an_open_invite_so_it_cannot_be_accepted_later(side_effect
             await w.call(
                 GuildService, "remove_guild_member", p["mod"], guild_id, p["mem"].id, ban=True
             )
-            assert await w.scalar(
-                select(GuildInvite.invite_id).where(GuildInvite.user_id == p["mem"].id)
-            ) is None
+            assert (
+                await w.scalar(
+                    select(GuildInvite.invite_id).where(GuildInvite.user_id == p["mem"].id)
+                )
+                is None
+            )
 
     run(scenario())
 
@@ -512,9 +507,12 @@ def test_banning_a_non_member_clears_their_open_invite(side_effects):
             await w.call(
                 GuildService, "remove_guild_member", p["mod"], guild_id, p["out"].id, ban=True
             )
-            assert await w.scalar(
-                select(GuildInvite.invite_id).where(GuildInvite.user_id == p["out"].id)
-            ) is None
+            assert (
+                await w.scalar(
+                    select(GuildInvite.invite_id).where(GuildInvite.user_id == p["out"].id)
+                )
+                is None
+            )
 
     run(scenario())
 
@@ -548,14 +546,17 @@ def test_banning_an_id_that_is_no_account_says_nothing_and_writes_nothing(side_e
     async def scenario():
         async with world() as w:
             guild_id, p = await a_guild(w)
-            assert await w.call(
-                GuildService,
-                "remove_guild_member",
-                p["mod"],
-                guild_id,
-                "00000000-0000-4000-8000-000000000000",
-                ban=True,
-            ) is True
+            assert (
+                await w.call(
+                    GuildService,
+                    "remove_guild_member",
+                    p["mod"],
+                    guild_id,
+                    "00000000-0000-4000-8000-000000000000",
+                    ban=True,
+                )
+                is True
+            )
             assert await w.scalar(select(GuildBan.user_id)) is None
 
     run(scenario())
@@ -599,17 +600,18 @@ def test_a_moderator_cannot_lift_a_ban_placed_above_them(side_effects):
                 )
                 with pytest.raises(ForbiddenException, match="placed by people below you"):
                     await w.call(GuildService, "remove_ban", p["mod"], guild_id, target.id)
-                assert await w.scalar(
-                    select(GuildBan.user_id).where(GuildBan.user_id == target.id)
-                ) == target.id
+                assert (
+                    await w.scalar(select(GuildBan.user_id).where(GuildBan.user_id == target.id))
+                    == target.id
+                )
             # The owner outranks the admin, so may lift the admin's ban
             by_admin = await w.scalar(
                 select(GuildBan.user_id).where(GuildBan.banned_by == p["admin"].id)
             )
             await w.call(GuildService, "remove_ban", p["owner"], guild_id, by_admin)
-            assert await w.scalar(
-                select(GuildBan.user_id).where(GuildBan.user_id == by_admin)
-            ) is None
+            assert (
+                await w.scalar(select(GuildBan.user_id).where(GuildBan.user_id == by_admin)) is None
+            )
 
     run(scenario())
 
@@ -667,8 +669,7 @@ def lock_trace(monkeypatch):
 
     trace: list[tuple[str, str]] = []
     real = {
-        name: getattr(GuildRepository, name)
-        for name in ("lock_guild", "get_standing", "is_banned")
+        name: getattr(GuildRepository, name) for name in ("lock_guild", "get_standing", "is_banned")
     }
 
     def spy(name):
@@ -720,9 +721,7 @@ def test_a_join_locks_the_guild_before_checking_bans(side_effects, lock_trace):
             )
             lock_trace.clear()
             await w.call(GuildService, "accept_guild_invite", joiner, invite_id)
-            assert lock_trace.index(("lock_guild", "")) < lock_trace.index(
-                ("is_banned", joiner.id)
-            )
+            assert lock_trace.index(("lock_guild", "")) < lock_trace.index(("is_banned", joiner.id))
 
     run(scenario())
 
@@ -779,9 +778,7 @@ def test_leaving_drops_channels_and_links(side_effects):
     async def scenario():
         async with world() as w:
             guild_id, p = await a_guild(w)
-            await w.call(
-                InviteLinkService, "create_link", p["admin"], guild_id, InviteLinkCreate()
-            )
+            await w.call(InviteLinkService, "create_link", p["admin"], guild_id, InviteLinkCreate())
             await w.call(GuildService, "leave_guild", p["admin"], guild_id)
             assert not await is_member(w, guild_id, p["admin"])
             assert await channel_memberships(w, guild_id, p["admin"]) == 0
@@ -795,13 +792,9 @@ def test_only_the_owner_can_transfer_and_only_to_a_member(side_effects):
         async with world() as w:
             guild_id, p = await a_guild(w)
             with pytest.raises(ForbiddenException):
-                await w.call(
-                    GuildService, "transfer_ownership", p["admin"], guild_id, p["mem"].id
-                )
+                await w.call(GuildService, "transfer_ownership", p["admin"], guild_id, p["mem"].id)
             with pytest.raises(NotFoundException):
-                await w.call(
-                    GuildService, "transfer_ownership", p["owner"], guild_id, p["out"].id
-                )
+                await w.call(GuildService, "transfer_ownership", p["owner"], guild_id, p["out"].id)
             with pytest.raises(BadRequestException):
                 await w.call(
                     GuildService, "transfer_ownership", p["owner"], guild_id, p["owner"].id
@@ -828,9 +821,7 @@ def test_after_a_transfer_the_old_owner_is_an_outranked_admin(side_effects):
             # The new owner can now remove the old one; the old one cannot act
             # on the new one, and can now leave.
             with pytest.raises(ForbiddenException):
-                await w.call(
-                    GuildService, "remove_guild_member", p["owner"], guild_id, p["mem"].id
-                )
+                await w.call(GuildService, "remove_guild_member", p["owner"], guild_id, p["mem"].id)
             with pytest.raises(ForbiddenException):
                 await w.call(GuildService, "leave_guild", p["mem"], guild_id)
             await w.call(GuildService, "leave_guild", p["owner"], guild_id)
@@ -903,11 +894,17 @@ def test_every_guild_response_says_what_its_reader_may_do(side_effects):
                 check(await w.call(GuildService, "get_guild_for_user", p[who], guild_id), standing)
             for who in ("owner", "admin"):
                 rename = GuildUpdate(name=who)
-                check(await w.call(GuildService, "update_guild", p[who], guild_id, rename), standings[who])
+                check(
+                    await w.call(GuildService, "update_guild", p[who], guild_id, rename),
+                    standings[who],
+                )
                 check(await w.call(GuildService, "clear_icon", p[who], guild_id), standings[who])
 
             below = {
-                "owner": {"admin", "mod", "mem"}, "admin": {"mod", "mem"}, "mod": {"mem"}, "mem": set()
+                "owner": {"admin", "mod", "mem"},
+                "admin": {"mod", "mem"},
+                "mod": {"mem"},
+                "mem": set(),
             }
             for who in standings:
                 members = await w.call(GuildService, "get_guild_members", p[who], guild_id)

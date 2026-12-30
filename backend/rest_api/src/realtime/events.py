@@ -6,7 +6,6 @@ caused the change. Keeping construction here means the metadata contract with
 the frontend lives in one file rather than being spelled out at each call site.
 """
 
-
 from libs.event.schema import (
     CHANGE_SEQ_KEY,
     CHANNELS_CHANGED_FLAG,
@@ -261,9 +260,7 @@ def user_updated(
     )
 
 
-def read_state_updated(
-    *, user_id: str, channel_id: str, last_read_seq: int
-) -> Event:
+def read_state_updated(*, user_id: str, channel_id: str, last_read_seq: int) -> Event:
     """The user read a channel. To themselves, for their other tabs.
 
     The actor exclusion every other publish applies would defeat the point

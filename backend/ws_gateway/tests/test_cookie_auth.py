@@ -142,7 +142,8 @@ class CookieAuth(unittest.IsolatedAsyncioTestCase):
     async def test_of_two_token_cookies_the_first_counts(self):
         # rest_api reads the first too, so both services agree who this is
         await self.assert_accepted(
-            origin=OURS, cookie=f"{token('alice')}; other=1; {ACCESS_COOKIE_NAME}={token('mallory')}"
+            origin=OURS,
+            cookie=f"{token('alice')}; other=1; {ACCESS_COOKIE_NAME}={token('mallory')}",
         )
 
     async def test_no_credentials_is_refused(self):

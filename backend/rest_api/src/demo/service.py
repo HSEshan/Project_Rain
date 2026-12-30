@@ -38,7 +38,6 @@ _RESET_LOCK_KEY = "demo:reset:cooldown"
 
 
 class DemoService(BaseService):
-
     def status(self) -> DemoStatus:
         if not settings.DEMO_ENABLED:
             return DemoStatus(enabled=False)
@@ -54,9 +53,7 @@ class DemoService(BaseService):
         one session in the app that expires mid-use.
         """
         if not settings.DEMO_ENABLED:
-            raise ServiceUnavailableException(
-                "The demo account is not enabled on this server"
-            )
+            raise ServiceUnavailableException("The demo account is not enabled on this server")
 
         stale_media: list[str] = []
         async with self.db.begin():
@@ -94,9 +91,7 @@ class DemoService(BaseService):
         if not redis:
             return True
         try:
-            claimed = await redis.set(
-                _RESET_LOCK_KEY, "1", ex=RESET_COOLDOWN_SECONDS, nx=True
-            )
+            claimed = await redis.set(_RESET_LOCK_KEY, "1", ex=RESET_COOLDOWN_SECONDS, nx=True)
             return bool(claimed)
         except Exception:
             logger.exception("Demo cooldown check failed, resetting anyway")

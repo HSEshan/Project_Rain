@@ -27,9 +27,7 @@ def run(coro):
 @pytest.mark.parametrize("password,stored", list(PASSLIB_HASHES.items()))
 def test_passlib_hashes_still_verify(password: str, stored: str) -> None:
     assert run(hashing.verify_password(password, stored))
-    assert not run(hashing.verify_password(password + "x", stored)) or len(
-        password.encode()
-    ) >= 72
+    assert not run(hashing.verify_password(password + "x", stored)) or len(password.encode()) >= 72
 
 
 def test_wrong_password_fails() -> None:

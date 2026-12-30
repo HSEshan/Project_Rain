@@ -95,7 +95,11 @@ async def main():
                 str([e.metadata for e in stored]),
             )
             end = (await session.execute(last_seq)).scalar_one()
-            report("the channel counter ends on the last number used", end - start == 3, str(end - start))
+            report(
+                "the channel counter ends on the last number used",
+                end - start == 3,
+                str(end - start),
+            )
         finally:
             await transaction.rollback()
 

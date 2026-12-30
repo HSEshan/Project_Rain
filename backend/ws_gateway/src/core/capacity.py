@@ -91,9 +91,7 @@ class RateLimitedLog:
     or None when this one should stay quiet.
     """
 
-    def __init__(
-        self, interval: float, clock: Callable[[], float] = time.monotonic
-    ):
+    def __init__(self, interval: float, clock: Callable[[], float] = time.monotonic):
         self.interval = interval
         self.clock = clock
         self._last: float | None = None

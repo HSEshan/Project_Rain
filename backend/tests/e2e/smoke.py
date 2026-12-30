@@ -89,9 +89,7 @@ def register(tag):
 
 def login_form(username, password):
     """POST /auth/login, which takes an OAuth2 password form rather than JSON."""
-    form = urllib.parse.urlencode(
-        {"username": username, "password": password}
-    ).encode()
+    form = urllib.parse.urlencode({"username": username, "password": password}).encode()
     req = urllib.request.Request(BASE + "/auth/login", data=form, method="POST")
     req.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
@@ -109,9 +107,7 @@ def psql(statement: str) -> bool:
     """
     try:
         result = subprocess.run(
-            stack.exec_in(
-                "postgres", "psql", "-U", "superuser", "-d", "devdb", "-c", statement
-            ),
+            stack.exec_in("postgres", "psql", "-U", "superuser", "-d", "devdb", "-c", statement),
             capture_output=True,
             text=True,
         )
@@ -211,8 +207,7 @@ status, body = call(
 check("duplicate username is 409", status == 409, f"got {status}")
 check(
     "duplicate username says which field",
-    isinstance((body or {}).get("detail"), str)
-    and "username" in body["detail"].lower(),
+    isinstance((body or {}).get("detail"), str) and "username" in body["detail"].lower(),
     str(body),
 )
 
@@ -276,9 +271,7 @@ status, body = call(
     {"username": "no spaces allowed!", "email": "not-an-email", "password": "short"},
 )
 fields = [
-    error.get("loc", [])[-1]
-    for error in (body or {}).get("detail", [])
-    if isinstance(error, dict)
+    error.get("loc", [])[-1] for error in (body or {}).get("detail", []) if isinstance(error, dict)
 ]
 check(
     "every bad field is reported at once, not one per attempt",
@@ -290,9 +283,7 @@ check(
 # wrong. Two answers let anyone submit an email and read the status code to
 # find out who has an account here.
 unknown_status, unknown_body = login_form("nobody@nowhere.example", "Passw0rd!23")
-wrong_status, wrong_body = login_form(
-    f"{alice['username']}@example.com", "Wr0ng!pass"
-)
+wrong_status, wrong_body = login_form(f"{alice['username']}@example.com", "Wr0ng!pass")
 check("an unknown account is 401", unknown_status == 401, f"got {unknown_status}")
 check("a wrong password is 401", wrong_status == 401, f"got {wrong_status}")
 check(
@@ -367,7 +358,9 @@ status, body, set_cookies = session_call(
     "/auth/login", form={"username": f"{s_user}@example.com", "password": s_password}
 )
 login_cookie = refresh_set_cookie(set_cookies)
-check("sign-in returns an access token", status == 200 and "access_token" in (body or {}), str(body))
+check(
+    "sign-in returns an access token", status == 200 and "access_token" in (body or {}), str(body)
+)
 check("sign-in sets a refresh cookie", login_cookie is not None, str(set_cookies))
 check(
     "the refresh cookie is httponly, so the page cannot read it",
@@ -379,9 +372,7 @@ check(
     "path=/api/auth" in (login_cookie or "").lower(),
     login_cookie or "",
 )
-hint_cookie = next(
-    (c for c in set_cookies if c.startswith("rain_session=")), None
-)
+hint_cookie = next((c for c in set_cookies if c.startswith("rain_session=")), None)
 check(
     "sign-in also sets a readable session marker",
     hint_cookie is not None,
@@ -419,7 +410,11 @@ check(
 )
 for origin, expected in ((None, 403), ("https://evil.example", 403), (stack.ORIGIN, 404)):
     status, answer, _ = session_call(nowhere, method="DELETE", origin=origin, **as_browser)
-    check(f"the access cookie from {origin} is answered {expected}", status == expected, f"{status} {answer}")
+    check(
+        f"the access cookie from {origin} is answered {expected}",
+        status == expected,
+        f"{status} {answer}",
+    )
 status, answer, _ = session_call(
     "/auth/login",
     form={"username": f"{s_user}@example.com", "password": s_password},
@@ -453,9 +448,7 @@ check(
 
 # Replaying the token that was just spent. Inside the grace window this is two
 # tabs waking together, not theft, and the session must survive it.
-status, _, grace_cookies = session_call(
-    "/auth/refresh", cookie=as_request_cookie(login_cookie)
-)
+status, _, grace_cookies = session_call("/auth/refresh", cookie=as_request_cookie(login_cookie))
 check(
     "replaying a just-rotated token inside the grace window is served, not punished",
     status == 200,
@@ -473,9 +466,7 @@ if psql(
     status, _, _ = session_call("/auth/refresh", cookie=as_request_cookie(login_cookie))
     check("replaying a long-spent token is refused", status == 401, f"got {status}")
 
-    status, _, _ = session_call(
-        "/auth/refresh", cookie=as_request_cookie(grace_cookie)
-    )
+    status, _, _ = session_call("/auth/refresh", cookie=as_request_cookie(grace_cookie))
     check(
         "reuse revokes the whole family, not just the replayed token",
         status == 401,
@@ -487,9 +478,7 @@ status, body, set_cookies = session_call(
     "/auth/login", form={"username": f"{s_user}@example.com", "password": s_password}
 )
 logout_cookie = refresh_set_cookie(set_cookies)
-status, _, cleared = session_call(
-    "/auth/logout", cookie=as_request_cookie(logout_cookie)
-)
+status, _, cleared = session_call("/auth/logout", cookie=as_request_cookie(logout_cookie))
 check("logout is 204", status == 204, f"got {status}")
 check(
     "logout clears the cookie",
@@ -570,9 +559,7 @@ status, _ = call(
 )
 check("self request rejected", status == 409, f"got {status}")
 
-status, bob_requests = call(
-    "GET", "/friendship/friends/request/me", token=bob["token"], expect=200
-)
+status, bob_requests = call("GET", "/friendship/friends/request/me", token=bob["token"], expect=200)
 check("bob sees one request", len(bob_requests or []) == 1, str(bob_requests))
 
 status, accepted = call(
@@ -661,9 +648,7 @@ status, invite = call(
 invite_id = (invite or {}).get("invite_id")
 check("invite created", bool(invite_id), str(invite))
 
-status, _ = call(
-    "POST", f"/guilds/{guild_id}/invite", {"user_id": bob["id"]}, token=alice["token"]
-)
+status, _ = call("POST", f"/guilds/{guild_id}/invite", {"user_id": bob["id"]}, token=alice["token"])
 check("duplicate invite rejected", status == 409, f"got {status}")
 
 # The invitee has to be able to find the invite after a reload, not only catch
@@ -697,18 +682,14 @@ status, pending = call("GET", "/guilds/invites/me", token=bob["token"], expect=2
 check("accepting clears the pending invite", pending == [], str(pending))
 
 status, bob_channels = call("GET", "/channels/me", token=bob["token"], expect=200)
-bob_guild_channels = sorted(
-    c["name"] for c in bob_channels or [] if c.get("guild_id") == guild_id
-)
+bob_guild_channels = sorted(c["name"] for c in bob_channels or [] if c.get("guild_id") == guild_id)
 check(
     "invitee joined all guild channels",
     bob_guild_channels == ["announcements", "general-text", "general-voice"],
     str(bob_guild_channels),
 )
 
-status, _ = call(
-    "POST", f"/guilds/{guild_id}/invites/{invite_id}/accept", token=bob["token"]
-)
+status, _ = call("POST", f"/guilds/{guild_id}/invites/{invite_id}/accept", token=bob["token"])
 check("invite is single use", status == 404, f"got {status}")
 
 # The UI invites by username — a person types a name, not a uuid
@@ -722,7 +703,9 @@ status, by_name = call(
 check("invite by username", status == 201, str(by_name))
 
 status, body = call(
-    "POST", f"/guilds/{guild_id}/invite", {"username": "no_such_user"},
+    "POST",
+    f"/guilds/{guild_id}/invite",
+    {"username": "no_such_user"},
     token=alice["token"],
 )
 check("invite to an unknown username is 404", status == 404, f"got {status}")
@@ -770,9 +753,7 @@ check(
     str(carol_guilds),
 )
 
-status, _ = call(
-    "DELETE", f"/guilds/{guild_id}/invites/{carol_invite_id}", token=carol["token"]
-)
+status, _ = call("DELETE", f"/guilds/{guild_id}/invites/{carol_invite_id}", token=carol["token"])
 check("declining a consumed invite is 404", status == 404, f"got {status}")
 
 status, _ = call(
@@ -802,8 +783,7 @@ if psql(
     status, pending = call("GET", "/guilds/invites/me", token=carol["token"])
     check(
         "an invite with no inviter is still listed",
-        [i["invite_id"] for i in pending or []]
-        == [(reinvite or {}).get("invite_id")]
+        [i["invite_id"] for i in pending or []] == [(reinvite or {}).get("invite_id")]
         and (pending or [{}])[0].get("inviter_username") is None,
         str(pending),
     )
@@ -917,8 +897,11 @@ check(
 )
 
 status, updated = call(
-    "PATCH", "/users/me", {"bio": "Builds things and breaks them."},
-    token=alice["token"], expect=200,
+    "PATCH",
+    "/users/me",
+    {"bio": "Builds things and breaks them."},
+    token=alice["token"],
+    expect=200,
 )
 check(
     "PATCH /users/me returns the updated profile",
@@ -927,8 +910,7 @@ check(
 )
 check(
     "the update response is a full profile, not a fragment",
-    (updated or {}).get("friend_state") == "self"
-    and "created_at" in (updated or {}),
+    (updated or {}).get("friend_state") == "self" and "created_at" in (updated or {}),
     str(updated),
 )
 
@@ -950,8 +932,11 @@ check(
 )
 
 status, whitespace = call(
-    "PATCH", "/users/me", {"bio": "  padded  \n\n\n\n  and spaced  "},
-    token=alice["token"], expect=200,
+    "PATCH",
+    "/users/me",
+    {"bio": "  padded  \n\n\n\n  and spaced  "},
+    token=alice["token"],
+    expect=200,
 )
 check(
     "a bio is trimmed and its blank-line runs collapsed",
@@ -960,8 +945,11 @@ check(
 )
 
 status, stripped = call(
-    "PATCH", "/users/me", {"bio": "before‮after\x07"},
-    token=alice["token"], expect=200,
+    "PATCH",
+    "/users/me",
+    {"bio": "before‮after\x07"},
+    token=alice["token"],
+    expect=200,
 )
 check(
     "control and direction-override characters are removed",
@@ -969,9 +957,7 @@ check(
     repr((stripped or {}).get("bio")),
 )
 
-status, body = call(
-    "PATCH", "/users/me", {"bio": "x" * 191}, token=alice["token"]
-)
+status, body = call("PATCH", "/users/me", {"bio": "x" * 191}, token=alice["token"])
 check("an over-long bio is 422", status == 422, f"got {status}")
 message = next(
     (
@@ -992,26 +978,20 @@ check(
     "the rejected value came back in the error body",
 )
 
-status, exact = call(
-    "PATCH", "/users/me", {"bio": "y" * 190}, token=alice["token"], expect=200
-)
+status, exact = call("PATCH", "/users/me", {"bio": "y" * 190}, token=alice["token"], expect=200)
 check(
     "a bio of exactly the limit is accepted",
     (exact or {}).get("bio") == "y" * 190,
     str(status),
 )
 
-status, cleared = call(
-    "PATCH", "/users/me", {"bio": "   "}, token=alice["token"], expect=200
-)
+status, cleared = call("PATCH", "/users/me", {"bio": "   "}, token=alice["token"], expect=200)
 check(
     "a blank bio clears it rather than storing an empty string",
     (cleared or {}).get("bio") is None,
     repr((cleared or {}).get("bio")),
 )
-status, cleared = call(
-    "PATCH", "/users/me", {"bio": None}, token=alice["token"], expect=200
-)
+status, cleared = call("PATCH", "/users/me", {"bio": None}, token=alice["token"], expect=200)
 check("an explicit null clears it too", (cleared or {}).get("bio") is None, str(cleared))
 
 status, _ = call("PATCH", "/users/me", {"bio": "anonymous"})
@@ -1019,9 +999,7 @@ check("PATCH /users/me requires auth", status == 401, f"got {status}")
 
 # There is deliberately no route that edits anyone else, so the closest thing to
 # an authz check is that the path cannot name a victim.
-status, _ = call(
-    "PATCH", f"/users/{bob['id']}", {"bio": "written by alice"}, token=alice["token"]
-)
+status, _ = call("PATCH", f"/users/{bob['id']}", {"bio": "written by alice"}, token=alice["token"])
 check(
     "there is no route for editing another account",
     status in (404, 405),
@@ -1057,19 +1035,18 @@ status, group = call(
 group_id = (group or {}).get("id")
 check("group dm created", status == 201, str(group))
 check("group dm has its own type", (group or {}).get("type") == "group_dm", str(group))
-check(
-    "the creator owns it", (group or {}).get("owner_id") == alice["id"], str(group)
-)
+check("the creator owns it", (group or {}).get("owner_id") == alice["id"], str(group))
 
 status, members = call("GET", f"/channels/{group_id}/members", token=bob["token"])
 member_ids = [m["user_id"] for m in (members or {}).get("members", [])]
-check("everyone is in it", sorted(member_ids) == sorted(
-    [alice["id"], bob["id"], carol["id"]]
-), str(members))
+check(
+    "everyone is in it",
+    sorted(member_ids) == sorted([alice["id"], bob["id"], carol["id"]]),
+    str(members),
+)
 check(
     "exactly one owner, and it is the creator",
-    [m["user_id"] for m in (members or {}).get("members", []) if m["is_owner"]]
-    == [alice["id"]],
+    [m["user_id"] for m in (members or {}).get("members", []) if m["is_owner"]] == [alice["id"]],
     str(members),
 )
 
@@ -1088,9 +1065,7 @@ status, body = call(
     token=alice["token"],
 )
 check("cannot open a group with a non-friend", status == 403, f"got {status} {body}")
-status, _ = call(
-    "POST", "/channels/group", {"user_ids": [bob["id"]]}, token=alice["token"]
-)
+status, _ = call("POST", "/channels/group", {"user_ids": [bob["id"]]}, token=alice["token"])
 check("a group needs more than one other person", status == 422, f"got {status}")
 status, _ = call(
     "POST", "/channels/group", {"user_ids": [bob["id"], bob["id"]]}, token=alice["token"]
@@ -1148,20 +1123,15 @@ check(
 # None of this applies to a two-person DM, which has no roster to manage
 status, _ = call("PATCH", f"/channels/{dm_channel_id}", {"name": "no"}, token=alice["token"])
 check("a two-person dm cannot be renamed", status == 403, f"got {status}")
-status, _ = call(
-    "DELETE", f"/channels/{dm_channel_id}/members/me", token=alice["token"]
-)
+status, _ = call("DELETE", f"/channels/{dm_channel_id}/members/me", token=alice["token"])
 check("a two-person dm cannot be left", status == 403, f"got {status}")
 
-status, _ = call(
-    "DELETE", f"/channels/{group_id}/members/me", token=alice["token"], expect=204
-)
+status, _ = call("DELETE", f"/channels/{group_id}/members/me", token=alice["token"], expect=204)
 check("the owner can leave", status == 204, f"got {status}")
 status, members = call("GET", f"/channels/{group_id}/members", token=bob["token"])
 check(
     "ownership moves to the longest-standing member left",
-    [m["user_id"] for m in (members or {}).get("members", []) if m["is_owner"]]
-    == [bob["id"]],
+    [m["user_id"] for m in (members or {}).get("members", []) if m["is_owner"]] == [bob["id"]],
     str(members),
 )
 status, _ = call("GET", f"/channels/{group_id}/members", token=alice["token"])
@@ -1173,9 +1143,7 @@ status, _ = call("GET", f"/channels/{group_id}", token=bob["token"])
 check("the last one out deletes the group", status == 404, f"got {status}")
 
 print("== dm calls ==")
-status, session = call(
-    "POST", f"/channels/{dm_channel_id}/voice/join", token=alice["token"]
-)
+status, session = call("POST", f"/channels/{dm_channel_id}/voice/join", token=alice["token"])
 check("a dm accepts a call", status == 200 and bool((session or {}).get("token")), str(status))
 check(
     "the call room is the dm channel",
@@ -1195,11 +1163,11 @@ status, session = call(
     f"/channels/{(callable_group or {}).get('id')}/voice/join",
     token=carol["token"],
 )
-check("a group dm accepts a call", status == 200 and bool((session or {}).get("token")), str(status))
-
-status, roster = call(
-    "GET", f"/channels/{dm_channel_id}/voice/participants", token=bob["token"]
+check(
+    "a group dm accepts a call", status == 200 and bool((session or {}).get("token")), str(status)
 )
+
+status, roster = call("GET", f"/channels/{dm_channel_id}/voice/participants", token=bob["token"])
 check("the other side can read the call roster", status == 200, str(roster))
 
 status, _ = call("POST", f"/channels/{dm_channel_id}/voice/join", token=dave["token"])
@@ -1207,7 +1175,9 @@ check("a non-member cannot call", status == 404, f"got {status}")
 
 print("== websocket round trip ==")
 # Someone with a row in every list, so that `READY` has something to get wrong
-listed, l_friend, l_asker, l_asked = (register(f"li_{n}") for n in ("me", "friend", "asker", "asked"))
+listed, l_friend, l_asker, l_asked = (
+    register(f"li_{n}") for n in ("me", "friend", "asker", "asked")
+)
 for sender, to in ((l_friend, listed), (l_asker, listed), (listed, l_asked)):
     call("POST", f"/friendship/friends/request?to_username={to['username']}", token=sender["token"])
 _, waiting = call("GET", "/friendship/friends/request/me", token=listed["token"])
@@ -1252,15 +1222,24 @@ print("== the worker crashes ==")
 # meanwhile is delivered, in order, when it is back
 worker_probe = subprocess.Popen(
     stack.exec_in(
-        "ws_gateway", "python", "-c",
-        stack.script(pathlib.Path(__file__).with_name("worker_loss_probe.py").read_text(encoding="utf-8")),
+        "ws_gateway",
+        "python",
+        "-c",
+        stack.script(
+            pathlib.Path(__file__).with_name("worker_loss_probe.py").read_text(encoding="utf-8")
+        ),
         json.dumps({"channel_id": dm_channel_id, "sender": alice, "receiver": bob}),
     ),
-    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    text=True,
 )
 try:
     for expected, act in (("connected", stack.crash_worker), ("sent", stack.start_worker)):
-        check(f"the probe got as far as: {expected}", worker_probe.stdout.readline().strip() == expected)
+        check(
+            f"the probe got as far as: {expected}",
+            worker_probe.stdout.readline().strip() == expected,
+        )
         act()
         worker_probe.stdin.write("go\n")
         worker_probe.stdin.flush()
@@ -1368,7 +1347,8 @@ check(
 status, rows = call("GET", f"/guilds/{rg}/members", token=member["token"])
 check(
     "the member list is allowlisted",
-    status == 200 and set((rows or [{}])[0]) == {"guild_id", "user_id", "status", "role", "below_me"},
+    status == 200
+    and set((rows or [{}])[0]) == {"guild_id", "user_id", "status", "role", "below_me"},
     str((rows or [{}])[0]),
 )
 
@@ -1380,9 +1360,7 @@ check("a moderator cannot rename the guild (403)", status == 403, f"{status} {bo
 status, body = call("PATCH", f"/guilds/{rg}", {"name": "Nope"}, token=outsider["token"])
 check("a non-member cannot rename the guild (404)", status == 404, f"{status} {body}")
 
-status, body = call(
-    "PATCH", f"/guilds/{rg}", {"name": "  Renamed  "}, token=admin["token"]
-)
+status, body = call("PATCH", f"/guilds/{rg}", {"name": "  Renamed  "}, token=admin["token"])
 check(
     "an admin can rename, and the name is trimmed",
     status == 200 and (body or {}).get("name") == "Renamed",
@@ -1393,9 +1371,7 @@ check(
     (body or {}).get("description") == "roles",
     str(body),
 )
-status, body = call(
-    "PATCH", f"/guilds/{rg}", {"description": "changed"}, token=owner["token"]
-)
+status, body = call("PATCH", f"/guilds/{rg}", {"description": "changed"}, token=owner["token"])
 check(
     "a description edit leaves the name alone",
     status == 200
@@ -1409,9 +1385,7 @@ status, body = call("PATCH", f"/guilds/{rg}", {"name": None}, token=owner["token
 check("a null name is a 422", status == 422, f"{status} {body}")
 status, body = call("PATCH", f"/guilds/{rg}", {"name": "x" * 101}, token=owner["token"])
 check("an over-long name is a 422", status == 422, f"{status} {body}")
-status, body = call(
-    "PATCH", f"/guilds/{rg}", {"description": "x" * 301}, token=owner["token"]
-)
+status, body = call("PATCH", f"/guilds/{rg}", {"description": "x" * 301}, token=owner["token"])
 check("an over-long description is a 422", status == 422, f"{status} {body}")
 status, body = call("POST", "/guilds/", {"name": " ", "description": ""}, token=owner["token"])
 check("a guild cannot be created with a blank name", status == 422, f"{status} {body}")
@@ -1455,12 +1429,16 @@ status, body = call("DELETE", f"/channels/{dm_channel_id}", token=alice["token"]
 check("a DM cannot be deleted (403)", status == 403, f"{status} {body}")
 
 print("== who is in a channel you are not in ==")
-status, seen = call(
-    "POST", "/channels/bulk/participants", [dm_channel_id], token=outsider["token"]
+status, seen = call("POST", "/channels/bulk/participants", [dm_channel_id], token=outsider["token"])
+check(
+    "a stranger cannot read a DM's participants", status == 200 and seen == {}, f"{status} {seen}"
 )
-check("a stranger cannot read a DM's participants", status == 200 and seen == {}, f"{status} {seen}")
 status, seen = call("POST", "/channels/bulk/participants", [dm_channel_id], token=alice["token"])
-check("a member still can", status == 200 and bool((seen or {}).get(dm_channel_id)), f"{status} {seen}")
+check(
+    "a member still can",
+    status == 200 and bool((seen or {}).get(dm_channel_id)),
+    f"{status} {seen}",
+)
 
 print("== each member is told what they may do ==")
 for person, expected in (
@@ -1533,8 +1511,12 @@ check("a pending invite goes with it", pending == [], str(pending))
 
 print("== message edit and delete ==")
 me_owner, me_admin, me_mod, me_mod2, me_member, me_out = (
-    register("me_owner"), register("me_admin"), register("me_mod"),
-    register("me_mod2"), register("me_member"), register("me_out"),
+    register("me_owner"),
+    register("me_admin"),
+    register("me_mod"),
+    register("me_mod2"),
+    register("me_member"),
+    register("me_out"),
 )
 _, me_guild = call(
     "POST", "/guilds/", {"name": "Edits", "description": ""}, token=me_owner["token"]
@@ -1601,17 +1583,25 @@ check(
     f"{page_status} pages={sizes} walked={len(walked)} fixture={len(fixture)}",
 )
 small, _, _ = walk_history(me_member, mc, 7)
-check("a different page size walks the same history", small == walked, f"{len(small)} vs {len(walked)}")
+check(
+    "a different page size walks the same history",
+    small == walked,
+    f"{len(small)} vs {len(walked)}",
+)
 check("every page but the last is full", all(n == 50 for n in sizes[:-1]), str(sizes))
 status, _ = call("GET", f"/channels/{mc}/messages", token=me_out["token"])
 check("a non-member's history page is 404", status == 404, str(status))
-status, _ = call("GET", f"/channels/{mc}/messages?before=bm90IGEgY3Vyc29y", token=me_member["token"])
+status, _ = call(
+    "GET", f"/channels/{mc}/messages?before=bm90IGEgY3Vyc29y", token=me_member["token"]
+)
 check("a forged cursor is 400", status == 400, str(status))
 status, _ = call("GET", f"/channels/{mc}/messages?limit=101", token=me_member["token"])
 check("a page over 100 is 422", status == 422, str(status))
 status, _ = call("GET", "/channels/not-a-uuid/messages", token=me_member["token"])
 check("a malformed channel id is 422", status == 422, str(status))
-psql(f"DELETE FROM messages WHERE channel_id = '{mc}' AND created_at = timestamptz '2020-01-01' OR (channel_id = '{mc}' AND content LIKE 'page %')")
+psql(
+    f"DELETE FROM messages WHERE channel_id = '{mc}' AND created_at = timestamptz '2020-01-01' OR (channel_id = '{mc}' AND content LIKE 'page %')"
+)
 
 mine = seed_message(me_member)
 status, body = call("PATCH", f"/messages/{mine}", {"content": "edited"}, token=me_member["token"])
@@ -1636,7 +1626,12 @@ status, body = call("PATCH", f"/messages/{mine}", {"content": "   "}, token=me_m
 check("a text message cannot be edited empty (400)", status == 400, f"{status} {body}")
 status, body = call("PATCH", f"/messages/{mine}", {"content": "x" * 4001}, token=me_member["token"])
 check("an over-long edit is a 422", status == 422, f"{status} {body}")
-status, body = call("PATCH", "/messages/00000000-0000-0000-0000-000000000000", {"content": "x"}, token=me_member["token"])
+status, body = call(
+    "PATCH",
+    "/messages/00000000-0000-0000-0000-000000000000",
+    {"content": "x"},
+    token=me_member["token"],
+)
 check("an unknown message is a 404", status == 404, f"{status} {body}")
 
 status, body = call("DELETE", f"/messages/{mine}", token=me_member["token"])
@@ -1683,7 +1678,9 @@ print("== message change feed ==")
 
 def changes(reader, after, limit=100, channel=None):
     return call(
-        "GET", f"/channels/{channel or mc}/changes?after={after}&limit={limit}", token=reader["token"]
+        "GET",
+        f"/channels/{channel or mc}/changes?after={after}&limit={limit}",
+        token=reader["token"],
     )
 
 
@@ -1693,7 +1690,10 @@ status, body = changes(me_member, 10**12)
 head = (body or {}).get("cursor")
 check(
     "a cursor ahead of the channel is told to reload, with the head",
-    status == 200 and body.get("reload") is True and isinstance(head, int) and body["changes"] == [],
+    status == 200
+    and body.get("reload") is True
+    and isinstance(head, int)
+    and body["changes"] == [],
     f"{status} {body}",
 )
 kept = seed_message(me_member, "kept")
@@ -1715,8 +1715,12 @@ check(
 )
 check(
     "an edit carries its text, a delete is a tombstone with none",
-    feed[:1] and feed[0]["content"] == "kept, edited" and feed[0]["deleted_at"] is None
-    and len(feed) == 2 and feed[1]["content"] == "" and feed[1]["deleted_at"]
+    feed[:1]
+    and feed[0]["content"] == "kept, edited"
+    and feed[0]["deleted_at"] is None
+    and len(feed) == 2
+    and feed[1]["content"] == ""
+    and feed[1]["deleted_at"]
     and feed[1]["attachments"] == [],
     str(feed),
 )
@@ -1724,16 +1728,24 @@ status, first = changes(me_owner, head, limit=1)
 status2, second = changes(me_owner, (first or {}).get("cursor", 0), limit=1)
 check(
     "a short page continues from its cursor",
-    status == 200 and status2 == 200
-    and [m["id"] for m in first["changes"]] == [kept] and first["has_more"] is True
+    status == 200
+    and status2 == 200
+    and [m["id"] for m in first["changes"]] == [kept]
+    and first["has_more"] is True
     and first["cursor"] == head + 3
-    and [m["id"] for m in second["changes"]] == [dropped] and second["has_more"] is False,
+    and [m["id"] for m in second["changes"]] == [dropped]
+    and second["has_more"] is False,
     f"{first} {second}",
 )
 status, body = changes(me_owner, head + 4)
-check("nothing after the newest change", status == 200 and body["changes"] == [], f"{status} {body}")
+check(
+    "nothing after the newest change", status == 200 and body["changes"] == [], f"{status} {body}"
+)
 history_ids = [m["id"] for m in newest_page(me_owner, mc)]
-check("history shows the edit and not the tombstone", kept in history_ids and dropped not in history_ids)
+check(
+    "history shows the edit and not the tombstone",
+    kept in history_ids and dropped not in history_ids,
+)
 status, _ = changes(me_out, 0)
 check("a non-member's feed is 404", status == 404, str(status))
 status, _ = changes(me_member, -1)
@@ -1782,43 +1794,42 @@ check(
     str(state),
 )
 one_seq = in_history(first_unread, rs_reader)["seq"]
-status, body = call(
-    "POST", f"/channels/{mc}/read", {"seq": one_seq}, token=rs_reader["token"]
-)
+status, body = call("POST", f"/channels/{mc}/read", {"seq": one_seq}, token=rs_reader["token"])
 check(
     "reading up to a message leaves the ones after it unread",
-    status == 200 and (body or {}).get("last_read_seq") == one_seq
+    status == 200
+    and (body or {}).get("last_read_seq") == one_seq
     and (body or {}).get("unread_count") == 1,
     f"{status} {body}",
 )
-status, body = call(
-    "POST", f"/channels/{mc}/read", {"seq": 0}, token=rs_reader["token"]
-)
+status, body = call("POST", f"/channels/{mc}/read", {"seq": 0}, token=rs_reader["token"])
 check(
     "reading up to an older number moves nothing back",
     status == 200 and (body or {}).get("last_read_seq") == one_seq,
     f"{status} {body}",
 )
-status, body = call(
-    "POST", f"/channels/{mc}/read", {"seq": -1}, token=rs_reader["token"]
-)
+status, body = call("POST", f"/channels/{mc}/read", {"seq": -1}, token=rs_reader["token"])
 check("a negative number is a 422", status == 422, str(status))
 status, body = call("POST", f"/channels/{mc}/read", token=rs_reader["token"])
 check(
     "reading now clears the count",
-    status == 200 and (body or {}).get("unread_count") == 0
+    status == 200
+    and (body or {}).get("unread_count") == 0
     and (read_state(rs_reader, mc) or {}).get("unread_count") == 0,
     f"{status} {body}",
 )
 state = read_state(rs_reader, mc)
 status, body = call(
-    "POST", f"/channels/{mc}/read", {"seq": state["last_read_seq"] + 1000},
+    "POST",
+    f"/channels/{mc}/read",
+    {"seq": state["last_read_seq"] + 1000},
     token=rs_reader["token"],
 )
 seed_message(me_member, "after the cap")
 check(
     "a number past the channel's counter is capped, so the next message is unread",
-    status == 200 and (body or {}).get("last_read_seq") == state["last_read_seq"]
+    status == 200
+    and (body or {}).get("last_read_seq") == state["last_read_seq"]
     and (read_state(rs_reader, mc) or {}).get("unread_count") == 1,
     f"{status} {body} {read_state(rs_reader, mc)}",
 )
@@ -1829,7 +1840,10 @@ check("a malformed channel id is a 422", status == 422, str(status))
 
 print("== leave and transfer ==")
 lt_owner, lt_heir, lt_member, lt_out = (
-    register("lt_owner"), register("lt_heir"), register("lt_member"), register("lt_out"),
+    register("lt_owner"),
+    register("lt_heir"),
+    register("lt_member"),
+    register("lt_out"),
 )
 _, lt_guild = call(
     "POST", "/guilds/", {"name": "Heirloom", "description": ""}, token=lt_owner["token"]
@@ -1891,7 +1905,11 @@ check("the new owner outranks the old one", status == 204, f"{status} {body}")
 
 print("== invite links ==")
 il_owner, il_member, il_a, il_b, il_c = (
-    register("il_owner"), register("il_member"), register("il_a"), register("il_b"), register("il_c"),
+    register("il_owner"),
+    register("il_member"),
+    register("il_a"),
+    register("il_b"),
+    register("il_c"),
 )
 _, il_guild = call(
     "POST", "/guilds/", {"name": "Open Door", "description": "come in"}, token=il_owner["token"]
@@ -1906,7 +1924,10 @@ check(
     f"{status} {link}",
 )
 code = (link or {}).get("code")
-check("with no expiry and no limit by default", link.get("expires_at") is None and link.get("max_uses") is None)
+check(
+    "with no expiry and no limit by default",
+    link.get("expires_at") is None and link.get("max_uses") is None,
+)
 status, body = call("POST", f"/guilds/{ig}/invite-links", {}, token=il_a["token"])
 check("a non-member cannot make one (404)", status == 404, f"{status} {body}")
 status, body = call("POST", f"/guilds/{ig}/invite-links", {"max_uses": 0}, token=il_owner["token"])
@@ -1916,7 +1937,8 @@ status, preview = call("GET", f"/invites/{code}")
 check(
     "the preview needs no account",
     status == 200
-    and preview == {
+    and preview
+    == {
         "guild_name": "Open Door",
         "guild_description": "come in",
         "icon_url": None,
@@ -1966,7 +1988,9 @@ _, expiring = call(
     "POST", f"/guilds/{ig}/invite-links", {"expires_in_hours": 1}, token=il_owner["token"]
 )
 check("an expiring link says when", bool(expiring.get("expires_at")), str(expiring))
-psql(f"UPDATE guild_invite_links SET expires_at = now() - interval '1 minute' WHERE code = '{expiring['code']}'")
+psql(
+    f"UPDATE guild_invite_links SET expires_at = now() - interval '1 minute' WHERE code = '{expiring['code']}'"
+)
 status, body = call("POST", f"/invites/{expiring['code']}/accept", token=il_c["token"])
 check("an expired link is refused", status == 404, f"{status} {body}")
 
@@ -1995,7 +2019,9 @@ check(
 )
 status, body = call("DELETE", f"/guilds/{ig}/invite-links/{code}", token=il_member["token"])
 check("a member cannot revoke someone else's link (403)", status == 403, f"{status} {body}")
-status, body = call("DELETE", f"/guilds/{ig}/invite-links/{third['code']}", token=il_member["token"])
+status, body = call(
+    "DELETE", f"/guilds/{ig}/invite-links/{third['code']}", token=il_member["token"]
+)
 check("a member can revoke their own", status == 204, f"{status} {body}")
 status, body = call("DELETE", f"/guilds/{ig}/invite-links/{code}", token=il_owner["token"])
 check("an admin can revoke anyone's", status == 204, f"{status} {body}")
@@ -2009,12 +2035,13 @@ check("removing someone ends the links they made", status == 404, f"{status} {bo
 
 print("== bans ==")
 bn_owner, bn_mod, bn_admin, bn_member, bn_troll = (
-    register("bn_owner"), register("bn_mod"), register("bn_admin"),
-    register("bn_member"), register("bn_troll"),
+    register("bn_owner"),
+    register("bn_mod"),
+    register("bn_admin"),
+    register("bn_member"),
+    register("bn_troll"),
 )
-_, bn_guild = call(
-    "POST", "/guilds/", {"name": "Bans", "description": ""}, token=bn_owner["token"]
-)
+_, bn_guild = call("POST", "/guilds/", {"name": "Bans", "description": ""}, token=bn_owner["token"])
 bg = bn_guild["id"]
 for person in (bn_mod, bn_admin, bn_member, bn_troll):
     join(person, bg, bn_owner)
@@ -2123,6 +2150,7 @@ demo_token = demo_login()
 if not demo_token:
     print("  SKIP  demo reset (DEMO_ENABLED is off)")
 else:
+
     def demo_guild():
         _, guilds = call("GET", "/guilds/me", token=demo_token)
         return guilds[0] if guilds else {}
@@ -2154,9 +2182,7 @@ else:
         token=demo_token,
     )
     check("a demo visitor can promote the cast", status == 200, f"got {status}")
-    status, _ = call(
-        "POST", f"/friendship/friends/request?to_username={s_user}", token=demo_token
-    )
+    status, _ = call("POST", f"/friendship/friends/request?to_username={s_user}", token=demo_token)
     check("a demo visitor cannot befriend a real account", status == 403, f"got {status}")
     status, _ = call(
         "POST", f"/guilds/{guild['id']}/invite", {"username": s_user}, token=demo_token
@@ -2307,9 +2333,13 @@ def upload(method, path, data, token, filename="image.png", ctype="image/png"):
     """A multipart upload with one `file` field. Returns (status, parsed body)."""
     boundary = uuid.uuid4().hex
     body = (
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
-        f"filename=\"{filename}\"\r\nContent-Type: {ctype}\r\n\r\n"
-    ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+            f'filename="{filename}"\r\nContent-Type: {ctype}\r\n\r\n'
+        ).encode()
+        + data
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
     req = urllib.request.Request(BASE + path, data=body, method=method)
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
     req.add_header("Authorization", f"Bearer {token}")
@@ -2336,8 +2366,7 @@ def fetch_media(url):
 status, friends = call("GET", "/friendship/friends/me", token=alice["token"], expect=200)
 check(
     "friends list hides emails and password hashes",
-    bool(friends)
-    and all("email" not in f and "password_hash" not in f for f in friends),
+    bool(friends) and all("email" not in f and "password_hash" not in f for f in friends),
     str(friends)[:200],
 )
 
@@ -2349,7 +2378,10 @@ check(
     bool(avatar_url) and avatar_url.startswith("/media/avatars/") and avatar_url.endswith(".webp"),
     str(avatar_url),
 )
-check("avatar is served by the edge as webp", fetch_media(avatar_url or "/media/x") == (200, "image/webp"))
+check(
+    "avatar is served by the edge as webp",
+    fetch_media(avatar_url or "/media/x") == (200, "image/webp"),
+)
 
 status, others_view = call("GET", f"/users/{alice['id']}/profile", token=bob["token"])
 check("other people see the avatar", (others_view or {}).get("avatar_url") == avatar_url)
@@ -2412,6 +2444,7 @@ demo_token = demo_login()
 if not demo_token:
     print("  SKIP  demo reset (DEMO_ENABLED is off)")
 else:
+
     def demo_contents():
         """What a visitor sees besides the guild's shape. Without ids, which may
         change, and without what only counts upwards."""
@@ -2432,7 +2465,10 @@ else:
             "guilds": len(guilds),
             "channels": sorted((c["type"], c["name"] or "") for c in channels),
             "messages": sorted(
-                [(m["sender_id"], m["content"]) for m in newest_page({"token": demo_token}, c["id"])]
+                [
+                    (m["sender_id"], m["content"])
+                    for m in newest_page({"token": demo_token}, c["id"])
+                ]
                 for c in channels
             ),
             "unread": sorted(s["unread_count"] for s in states),
@@ -2460,7 +2496,9 @@ else:
         "makes a group": call(
             "POST", "/channels/group", {"user_ids": [f["id"] for f in friends]}, token=demo_token
         ),
-        "makes a guild": call("POST", "/guilds/", {"name": "Mine", "description": ""}, token=demo_token),
+        "makes a guild": call(
+            "POST", "/guilds/", {"name": "Mine", "description": ""}, token=demo_token
+        ),
         "reads everything": [
             call("POST", f"/channels/{c['id']}/read", token=demo_token) for c in channels
         ][0],
@@ -2499,15 +2537,9 @@ def livekit_credentials():
         )
     except FileNotFoundError:
         return None
-    env = dict(
-        line.split("=", 1) for line in result.stdout.splitlines() if "=" in line
-    )
+    env = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
     secret = env.get("LIVEKIT_API_SECRET")
-    return (
-        {"key": env.get("LIVEKIT_API_KEY", "devkey"), "secret": secret}
-        if secret
-        else None
-    )
+    return {"key": env.get("LIVEKIT_API_KEY", "devkey"), "secret": secret} if secret else None
 
 
 livekit = livekit_credentials()

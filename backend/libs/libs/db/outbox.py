@@ -28,9 +28,7 @@ async def add(db: AsyncSession, *events: Event) -> None:
         raise RuntimeError("Outbox events belong to the transaction of their change")
     if not events:
         return
-    await db.execute(
-        insert(OutboxEvent), [{"payload": e.model_dump(mode="json")} for e in events]
-    )
+    await db.execute(insert(OutboxEvent), [{"payload": e.model_dump(mode="json")} for e in events])
     if db.get_bind().dialect.name == "postgresql":
         # Delivered by Postgres on commit, and not at all on rollback
         await db.execute(select(func.pg_notify(NOTIFY_CHANNEL, "")))

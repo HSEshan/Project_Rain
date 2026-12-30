@@ -76,9 +76,7 @@ class MessageService(BaseService):
             query = query.where(Message.seq < decode_cursor(before))
         # Newest first so LIMIT keeps the right end, and one extra row to learn
         # whether anything older exists without a second query.
-        result = await self.db.execute(
-            query.order_by(Message.seq.desc()).limit(limit + 1)
-        )
+        result = await self.db.execute(query.order_by(Message.seq.desc()).limit(limit + 1))
         rows = list(result.scalars().all())
         has_older = len(rows) > limit
         rows = rows[:limit]
@@ -201,7 +199,7 @@ class MessageService(BaseService):
                     edited_at=response.edited_at.isoformat(),
                     seq=response.seq,
                     change_seq=response.change_seq,
-                )
+                ),
             )
         return response
 
@@ -249,7 +247,7 @@ class MessageService(BaseService):
                     message_id=message_id,
                     seq=seq,
                     change_seq=change_seq,
-                )
+                ),
             )
         try:
             await MediaService(self.db).delete_reserved(ids)
@@ -258,9 +256,7 @@ class MessageService(BaseService):
             # reserved and the hourly sweep tries the files again.
             logger.exception("Failed to delete message images", channel_id=channel_id)
 
-    async def _require_moderation(
-        self, user: CurrentUser, message: Message
-    ) -> tuple[str, str]:
+    async def _require_moderation(self, user: CurrentUser, message: Message) -> tuple[str, str]:
         """Someone else's message, in a guild, by someone who outranks its author.
 
         A DM or a group DM has no hierarchy to appeal to, so there it is your own or
@@ -270,9 +266,7 @@ class MessageService(BaseService):
         Returns the guild id and the channel name, for the audit log.
         """
         channel = await self.db.execute(
-            select(Channel.guild_id, Channel.name).where(
-                Channel.id == message.channel_id
-            )
+            select(Channel.guild_id, Channel.name).where(Channel.id == message.channel_id)
         )
         guild_id, channel_name = channel.one()
         if guild_id is None:
@@ -282,9 +276,7 @@ class MessageService(BaseService):
         actor = await GuildRepository.require_permission(
             self.db, guild_id, user.id, GuildPermission.MANAGE_MESSAGES
         )
-        author = await GuildRepository.get_standing(
-            self.db, guild_id, str(message.sender_id)
-        )
+        author = await GuildRepository.get_standing(self.db, guild_id, str(message.sender_id))
         if author is not None and not outranks(actor, author):
             raise ForbiddenException(
                 "You can only delete messages from people below you in this guild"

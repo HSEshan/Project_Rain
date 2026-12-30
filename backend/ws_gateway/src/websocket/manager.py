@@ -257,21 +257,15 @@ class WebsocketManager:
         # Before the rate limit: a full gateway should not spend a Redis call
         # per refusal, and a refusal here is not the user's fault.
         if not self._admit(websocket):
-            await websocket.close(
-                code=WS_1013_TRY_AGAIN_LATER, reason="Gateway full"
-            )
+            await websocket.close(code=WS_1013_TRY_AGAIN_LATER, reason="Gateway full")
             return False
 
         # Before the rate limit: a stolen token must not use up its owner's
         # connects. The caller checks again once the socket is registered.
-        if await is_revoked(
-            getattr(self.redis_manager, "redis", None), current_user.session_id
-        ):
+        if await is_revoked(getattr(self.redis_manager, "redis", None), current_user.session_id):
             self._admitted.discard(websocket)
             logger.info("Session ended, refusing socket", user=current_user.id)
-            await websocket.close(
-                code=status.WS_1008_POLICY_VIOLATION, reason=SESSION_ENDED
-            )
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=SESSION_ENDED)
             return False
 
         if not await self._connect_allowed(current_user.limit_key):
@@ -295,9 +289,7 @@ class WebsocketManager:
                     sockets=held,
                 )
                 self._admitted.discard(websocket)
-                await websocket.close(
-                    code=WS_1013_TRY_AGAIN_LATER, reason="Too many connections"
-                )
+                await websocket.close(code=WS_1013_TRY_AGAIN_LATER, reason="Too many connections")
                 return False
             await self._register(current_user, websocket, hold)
         return True
@@ -349,9 +341,7 @@ class WebsocketManager:
             )
         return decision.allowed
 
-    async def _register(
-        self, current_user: CurrentUser, websocket: WebSocket, hold: bool = False
-    ):
+    async def _register(self, current_user: CurrentUser, websocket: WebSocket, hold: bool = False):
         sockets = self.clients.setdefault(current_user.id, set())
         sockets.add(websocket)
         self._writers[websocket] = SocketWriter(websocket, held=hold)
@@ -478,9 +468,7 @@ class WebsocketManager:
         channel_ids = await self.redis_manager.get_user_channel_ids(user_id)
         await self._apply_channels(user_id, channel_ids)
 
-    async def _apply_channels(
-        self, user_id: str, channel_ids: list[str], periodic: bool = False
-    ):
+    async def _apply_channels(self, user_id: str, channel_ids: list[str], periodic: bool = False):
         """Make this user's mapping and topics match `channel_ids`."""
         known_channel_ids = set(self.user_mapping.get_user_channel_ids(user_id))
 
@@ -546,17 +534,13 @@ class WebsocketManager:
             sockets.clear()
 
         if sockets:
-            logger.info(
-                f"Socket closed for {client_id}, {len(sockets)} still connected"
-            )
+            logger.info(f"Socket closed for {client_id}, {len(sockets)} still connected")
             return
 
         del self.clients[client_id]
         self._stamps.pop(client_id, None)
         empty_channel_ids = self.user_mapping.remove_user_from_channels(client_id)
-        self._leave_topics(
-            [user_topic(client_id), *map(channel_topic, empty_channel_ids)]
-        )
+        self._leave_topics([user_topic(client_id), *map(channel_topic, empty_channel_ids)])
         logger.info(f"Client {client_id} disconnected")
 
     def close_session(self, user_id: str, session_id: str | None) -> None:
@@ -577,9 +561,7 @@ class WebsocketManager:
         effort. Run periodically by `core.setup.recheck_loop`, this caps how
         long a lost one leaves a signed-out socket open.
         """
-        ended = await revoked_among(
-            self.redis_manager.redis, set(self._sessions.values())
-        )
+        ended = await revoked_among(self.redis_manager.redis, set(self._sessions.values()))
         for socket, session_id in self._sessions.items():
             if session_id in ended:
                 self._end(socket)

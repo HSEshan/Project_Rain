@@ -146,9 +146,7 @@ class SocketLifecycle(unittest.IsolatedAsyncioTestCase):
         # client frame must not go through it. A valid message is still
         # queued; NaN is still junk, ignored without closing the socket.
         channel = str(uuid4())
-        message = json.dumps(
-            {"event_type": "message", "target_id": channel, "text": "hi"}
-        )
+        message = json.dumps({"event_type": "message", "target_id": channel, "text": "hi"})
         nan = '{"event_type": "message", "target_id": "%s", "text": "x", "n": NaN}'
         queued = []
 

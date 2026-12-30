@@ -58,9 +58,7 @@ async def read_upload(upload: UploadFile) -> bytes:
     while chunk := await upload.read(_READ_CHUNK):
         size += len(chunk)
         if size > limit:
-            raise PayloadTooLargeException(
-                f"Images must be {limit // (1024 * 1024)} MB or smaller"
-            )
+            raise PayloadTooLargeException(f"Images must be {limit // (1024 * 1024)} MB or smaller")
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -77,9 +75,7 @@ async def store_image(
     raw = await read_upload(upload)
     # Decoding and encoding is CPU work measured in tens of milliseconds for a
     # large photo; in the event loop it would stall every other request.
-    image = await asyncio.get_running_loop().run_in_executor(
-        _DECODER, process_image, raw, kind
-    )
+    image = await asyncio.get_running_loop().run_in_executor(_DECODER, process_image, raw, kind)
     key = f"{prefix}/{generate_id()}.{image.extension}"
     # Cancelling the request cannot stop a worker already writing the file.
     # Wait for it before deleting, or a late rename can recreate the object.
@@ -87,6 +83,7 @@ async def store_image(
     try:
         await asyncio.shield(write)
     except asyncio.CancelledError:
+
         async def cleanup():
             await asyncio.gather(write, return_exceptions=True)
             await delete_quietly([key])
@@ -120,12 +117,8 @@ async def record_upload(db: AsyncSession, key: str | None):
 
 
 class MediaService(BaseService):
-    async def upload_attachment(
-        self, user: CurrentUser, upload: UploadFile
-    ) -> AttachmentResponse:
-        key, image = await store_image(
-            upload, ImageKind.ATTACHMENT, f"attachments/{user.id}"
-        )
+    async def upload_attachment(self, user: CurrentUser, upload: UploadFile) -> AttachmentResponse:
+        key, image = await store_image(upload, ImageKind.ATTACHMENT, f"attachments/{user.id}")
         attachment = Attachment(
             id=generate_id(),
             uploader_id=user.id,
@@ -155,9 +148,7 @@ class MediaService(BaseService):
         # conditional UPDATE waits for this lock and rejects reserved rows.
         async with self.db.begin():
             result = await self.db.execute(
-                query.order_by(Attachment.id)
-                .limit(SWEEP_BATCH)
-                .with_for_update(skip_locked=True)
+                query.order_by(Attachment.id).limit(SWEEP_BATCH).with_for_update(skip_locked=True)
             )
             orphans = result.scalars().all()
             ids = [str(row.id) for row in orphans]
@@ -198,4 +189,3 @@ class MediaService(BaseService):
 
 def get_media_service(db: AsyncSession = Depends(get_db)) -> MediaService:
     return MediaService(db)
-

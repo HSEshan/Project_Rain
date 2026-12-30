@@ -61,10 +61,14 @@ def pct(values: list[float], p: float) -> float | None:
     return round(ordered[min(len(ordered) - 1, int(p * len(ordered)))] * 1000, 1)
 
 
-def problems(stats: Stats, accounts: list[dict], everyone_since: float, max_p50: float, p50: float | None) -> list[str]:
+def problems(
+    stats: Stats, accounts: list[dict], everyone_since: float, max_p50: float, p50: float | None
+) -> list[str]:
     """What `--check` fails on. Messages from before everyone was connected are left out."""
     members = Counter(a["channel"] for a in accounts)
-    counted = {t: room for t, room in stats.rooms.items() if float(t.split("|")[1]) >= everyone_since}
+    counted = {
+        t: room for t, room in stats.rooms.items() if float(t.split("|")[1]) >= everyone_since
+    }
     missing = sum(max(0, members[room] - stats.arrivals[t]) for t, room in counted.items())
     repeated = sum(max(0, stats.arrivals[t] - members[room]) for t, room in counted.items())
     found = {
@@ -80,7 +84,12 @@ def problems(stats: Stats, accounts: list[dict], everyone_since: float, max_p50:
 
 
 async def user(
-    url: str, account: dict, stats: Stats, interval: float, quiet: asyncio.Event, stop: asyncio.Event
+    url: str,
+    account: dict,
+    stats: Stats,
+    interval: float,
+    quiet: asyncio.Event,
+    stop: asyncio.Event,
 ) -> None:
     """Sends until `quiet`, and listens until `stop`."""
     # What a browser on the deployed app sends (`backend/libs/libs/cookies.py`)
@@ -109,7 +118,10 @@ async def user(
     async def reader() -> None:
         async for raw in ws:
             frame = json.loads(raw)
-            if frame.get("metadata", {}) and (frame.get("metadata") or {}).get("action") == "rate_limited":
+            if (
+                frame.get("metadata", {})
+                and (frame.get("metadata") or {}).get("action") == "rate_limited"
+            ):
                 stats.rate_limited += 1
                 continue
             text = frame.get("text") or ""
@@ -159,8 +171,15 @@ async def main() -> None:
     ap.add_argument("--ramp", type=float, default=25, help="new connections per second")
     ap.add_argument("--hold", type=float, default=120, help="seconds at full load")
     ap.add_argument("--interval", type=float, default=30, help="seconds between a user's messages")
-    ap.add_argument("--warmup", type=float, default=0, help="seconds after the ramp left out of the steady numbers")
-    ap.add_argument("--check", action="store_true", help="exit 1 on any loss, repeat, disconnect or slow median")
+    ap.add_argument(
+        "--warmup",
+        type=float,
+        default=0,
+        help="seconds after the ramp left out of the steady numbers",
+    )
+    ap.add_argument(
+        "--check", action="store_true", help="exit 1 on any loss, repeat, disconnect or slow median"
+    )
     ap.add_argument("--max-p50", type=float, default=250, help="ms, for --check")
     ap.add_argument("--out")
     args = ap.parse_args()
@@ -180,8 +199,8 @@ async def main() -> None:
             print(
                 f"t={time.time() - t0:5.0f}s conn={stats.connected - stats.closed} "
                 f"fail={stats.connect_failures} closed={stats.closed} sent={stats.sent} "
-                f"recv={stats.received} p50={pct(recent, .5)} p95={pct(recent, .95)} "
-                f"p99={pct(recent, .99)} max={pct(recent, 1)} rl={stats.rate_limited}",
+                f"recv={stats.received} p50={pct(recent, 0.5)} p95={pct(recent, 0.95)} "
+                f"p99={pct(recent, 0.99)} max={pct(recent, 1)} rl={stats.rate_limited}",
                 flush=True,
             )
 
@@ -220,16 +239,16 @@ async def main() -> None:
         "errors": stats.errors,
         "dropped_during_run": stats.closed,
         "close_codes": stats.close_codes,
-        "connect_ms_p50": pct(stats.connect_times, .5),
-        "connect_ms_p95": pct(stats.connect_times, .95),
+        "connect_ms_p50": pct(stats.connect_times, 0.5),
+        "connect_ms_p95": pct(stats.connect_times, 0.95),
         "sent": stats.sent,
         "received": stats.received,
         "rate_limited": stats.rate_limited,
         "steady_samples": len(steady),
         "steady_ms": {
-            "p50": pct(steady, .5),
-            "p95": pct(steady, .95),
-            "p99": pct(steady, .99),
+            "p50": pct(steady, 0.5),
+            "p95": pct(steady, 0.95),
+            "p99": pct(steady, 0.99),
             "max": pct(steady, 1),
             "mean": round(statistics.mean(steady) * 1000, 1) if steady else None,
         },
@@ -241,7 +260,10 @@ async def main() -> None:
         found = problems(stats, accounts, ramp_done, args.max_p50, summary["steady_ms"]["p50"])
         if len(accounts) < args.users:
             found.append(f"only {len(accounts)} accounts in {args.tokens}")
-        print("\n".join(f"FAIL  {p}" for p in found) or "PASS  every message reached everyone in its room once")
+        print(
+            "\n".join(f"FAIL  {p}" for p in found)
+            or "PASS  every message reached everyone in its room once"
+        )
         sys.exit(1 if found else 0)
 
 

@@ -127,18 +127,14 @@ async def get_current_user(
         name = payload.get("name")
         id = payload.get("id")
         if not email or not id:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Token"
-            )
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Token")
 
     except PyJWTError as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not verify user"
         ) from error
     if await is_revoked(realtime_publisher.redis, payload["sid"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended"
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended")
     return CurrentUser(
         email=email,
         name=name,

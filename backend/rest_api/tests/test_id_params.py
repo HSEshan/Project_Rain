@@ -68,10 +68,13 @@ def test_bulk_users_refuses_too_many_ids_and_non_ids(client):
     assert client.post("/api/users/bulk", json={"ids": ["x"]}).status_code == 422
 
 
-@pytest.mark.parametrize("path, body", [
-    ("group", {"user_ids": [GOOD, "bad"]}),
-    (f"{GOOD}/members", {"user_id": "bad"}),
-])
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("group", {"user_ids": [GOOD, "bad"]}),
+        (f"{GOOD}/members", {"user_id": "bad"}),
+    ],
+)
 def test_dm_member_ids_are_validated(client, path, body):
     assert client.post(f"/api/channels/{path}", json=body).status_code == 422
 

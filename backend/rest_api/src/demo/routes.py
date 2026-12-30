@@ -26,9 +26,7 @@ async def get_demo_status(demo_service: DemoService = Depends(get_demo_service))
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(refuse_other_sites), Depends(limit_ip(DEMO_IP))],
 )
-async def login_as_demo(
-    response: Response, demo_service: DemoService = Depends(get_demo_service)
-):
+async def login_as_demo(response: Response, demo_service: DemoService = Depends(get_demo_service)):
     """Reset the demo account and return a token for it.
 
     503 when `DEMO_ENABLED` is false. Sets the same cookies a real

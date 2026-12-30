@@ -36,9 +36,7 @@ async def uses(w, code):
 
 
 async def make(w, who, guild_id, **kwargs):
-    return await w.call(
-        InviteLinkService, "create_link", who, guild_id, InviteLinkCreate(**kwargs)
-    )
+    return await w.call(InviteLinkService, "create_link", who, guild_id, InviteLinkCreate(**kwargs))
 
 
 def test_a_stranger_cannot_make_a_link(side_effects):
@@ -69,9 +67,15 @@ def test_members_see_their_own_links_and_admins_see_all(side_effects):
             mine = await make(w, p["mem"], guild_id)
             theirs = await make(w, p["mem2"], guild_id)
 
-            seen = {link.code for link in await w.call(InviteLinkService, "list_links", p["mem"], guild_id)}
+            seen = {
+                link.code
+                for link in await w.call(InviteLinkService, "list_links", p["mem"], guild_id)
+            }
             assert seen == {mine.code}
-            seen = {link.code for link in await w.call(InviteLinkService, "list_links", p["admin"], guild_id)}
+            seen = {
+                link.code
+                for link in await w.call(InviteLinkService, "list_links", p["admin"], guild_id)
+            }
             assert seen == {mine.code, theirs.code}
             with pytest.raises(NotFoundException):
                 await w.call(InviteLinkService, "list_links", p["out"], guild_id)
@@ -208,9 +212,7 @@ def test_a_guild_holds_a_bounded_number_of_live_links(side_effects):
 
             # Dead links do not count, and making a new one clears them
             async with w.session() as db:
-                await db.execute(
-                    update(GuildInviteLink).values(max_uses=1, uses=1)
-                )
+                await db.execute(update(GuildInviteLink).values(max_uses=1, uses=1))
                 await db.commit()
             await make(w, p["mem2"], guild_id)
             assert len(await w.scalars(select(GuildInviteLink.code))) == 1
@@ -228,9 +230,12 @@ def test_a_link_from_a_member_who_left_stops_working(side_effects):
             await w.call(GuildService, "leave_guild", p["mem"], guild_id)
             with pytest.raises(NotFoundException):
                 await w.call(InviteLinkService, "accept", p["out"], link.code)
-            assert await w.scalar(
-                select(GuildMember.user_id).where(GuildMember.user_id == p["out"].id)
-            ) is None
+            assert (
+                await w.scalar(
+                    select(GuildMember.user_id).where(GuildMember.user_id == p["out"].id)
+                )
+                is None
+            )
 
     run(scenario())
 
@@ -258,8 +263,13 @@ def test_link_expires_while_acceptance_waits(side_effects, monkeypatch):
             with pytest.raises(NotFoundException):
                 await w.call(InviteLinkService, "accept", p["out"], link.code)
             assert await uses(w, link.code) == 0
-            assert await w.scalar(select(GuildMember).where(
-                GuildMember.guild_id == guild_id, GuildMember.user_id == p["out"].id
-            )) is None
+            assert (
+                await w.scalar(
+                    select(GuildMember).where(
+                        GuildMember.guild_id == guild_id, GuildMember.user_id == p["out"].id
+                    )
+                )
+                is None
+            )
 
     run(scenario())

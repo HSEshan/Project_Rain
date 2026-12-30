@@ -30,10 +30,12 @@ async def until_one_waits(w):
     async with asyncio.timeout(5):
         while True:
             async with w.session() as db:
-                if await db.scalar(text(
-                    "SELECT count(*) FROM pg_stat_activity"
-                    " WHERE datname = current_database() AND wait_event_type = 'Lock'"
-                )):
+                if await db.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                ):
                     return
             await asyncio.sleep(0.02)
 
@@ -85,9 +87,13 @@ def test_the_purge_leaves_a_channel_in_use_for_the_next_run(monkeypatch):
             alice = await w.user("alice")
             busy, _idle = await a_group(w, alice), await a_group(w, alice)
             async with w.session() as db, db.begin():
-                await db.execute(update(Channel).values(
-                    deleted_at=generate_timestamp(-purge.DELETED_RETENTION - timedelta(minutes=1))
-                ))
+                await db.execute(
+                    update(Channel).values(
+                        deleted_at=generate_timestamp(
+                            -purge.DELETED_RETENTION - timedelta(minutes=1)
+                        )
+                    )
+                )
             async with w.session() as db, db.begin():
                 await db.execute(select(Channel.id).where(Channel.id == busy).with_for_update())
                 assert await purge.purge_deleted(w.sessions) == 1

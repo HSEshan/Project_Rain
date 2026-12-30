@@ -59,9 +59,7 @@ class EventDispatcher:
                 async with self.session_factory() as session:
                     messages = batch.get(EventType.MESSAGE)
                     if uncertain and messages:
-                        recovered = await self.message_event_dispatcher.committed(
-                            session, messages
-                        )
+                        recovered = await self.message_event_dispatcher.committed(session, messages)
                         # One transaction covered them all, so it is all or
                         # none. Only some means someone sent those again through
                         # another gateway, and this batch was not stored.
@@ -73,17 +71,11 @@ class EventDispatcher:
                         return
                     uncertain = False
                     if messages:
-                        allowed = await self.message_event_dispatcher.authorized(
-                            session, messages
-                        )
-                        batch[EventType.MESSAGE] = (
-                            await self.message_event_dispatcher.dispatch_events(
-                                session, allowed
-                            )
-                        )
-                        await outbox.add(
-                            session, *map(_outgoing, batch[EventType.MESSAGE])
-                        )
+                        allowed = await self.message_event_dispatcher.authorized(session, messages)
+                        batch[
+                            EventType.MESSAGE
+                        ] = await self.message_event_dispatcher.dispatch_events(session, allowed)
+                        await outbox.add(session, *map(_outgoing, batch[EventType.MESSAGE]))
                     uncertain = True
                     await session.commit()
                 break
@@ -94,9 +86,7 @@ class EventDispatcher:
                 if give_up_at is None:
                     give_up_at = now + DB_RETRY_SECONDS
                 expired = now >= give_up_at
-                if not connection_failed(exc) or last_read or (
-                    expired and not can_reconcile
-                ):
+                if not connection_failed(exc) or last_read or (expired and not can_reconcile):
                     logger.exception(
                         "Batch persistence failed", events=sum(map(len, batch.values()))
                     )
@@ -117,9 +107,7 @@ class EventDispatcher:
                 await asyncio.sleep(0)
             metadata = event.metadata or {}
             if metadata.get("action") == EventAction.SESSION_REVOKED.value:
-                self.websocket_manager.close_session(
-                    event.target_id, metadata.get("session_id")
-                )
+                self.websocket_manager.close_session(event.target_id, metadata.get("session_id"))
                 continue
             if metadata.get(CHANNELS_CHANGED_FLAG) and not refreshed:
                 refreshed = True
@@ -180,9 +168,7 @@ class EventDispatcher:
         ones fan out to whichever members of that channel are on this gateway."""
         if event.target_type is TargetType.USER:
             return [event.user_id]
-        return list(
-            self.websocket_manager.user_mapping.get_channel_user_ids(event.channel_id)
-        )
+        return list(self.websocket_manager.user_mapping.get_channel_user_ids(event.channel_id))
 
 
 event_dispatcher = EventDispatcher()

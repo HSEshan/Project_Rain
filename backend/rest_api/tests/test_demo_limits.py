@@ -24,9 +24,7 @@ GUILD = "00000000-0000-4000-8000-000000000001"
 
 
 def demo_user(session="visit-1"):
-    return CurrentUser(
-        id=GUILD, name=DEMO_USERNAME, email=DEMO_EMAIL, session_id=session
-    )
+    return CurrentUser(id=GUILD, name=DEMO_USERNAME, email=DEMO_EMAIL, session_id=session)
 
 
 @pytest.mark.parametrize(
@@ -61,7 +59,11 @@ async def the_demo_user(w, name=DEMO_USERNAME):
 def test_the_demo_and_real_people_cannot_contact_each_other(side_effects, name):
     async def scenario():
         async with world() as w:
-            demo, alice, bob = await the_demo_user(w, name), await w.user("alice"), await w.user("bob")
+            demo, alice, bob = (
+                await the_demo_user(w, name),
+                await w.user("alice"),
+                await w.user("bob"),
+            )
             for sender, to in ((demo, "alice"), (alice, name)):
                 with pytest.raises(ForbiddenException):
                     await w.call(FriendshipService, "create_friend_request", sender, to)

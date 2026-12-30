@@ -35,9 +35,7 @@ from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def allocate_seqs(
-    session: AsyncSession, channel_ids: Iterable[str]
-) -> dict[str, list[int]]:
+async def allocate_seqs(session: AsyncSession, channel_ids: Iterable[str]) -> dict[str, list[int]]:
     """Reserve one number per item of `channel_ids`, in the order given.
 
     `channel_ids` has one entry per change about to be written, so a batch

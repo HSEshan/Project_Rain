@@ -125,9 +125,7 @@ class RealtimePublisher:
         if not self.redis or not user_ids:
             return
         try:
-            await self.redis.delete(
-                *[RediKeys.user_channels(str(user_id)) for user_id in user_ids]
-            )
+            await self.redis.delete(*[RediKeys.user_channels(str(user_id)) for user_id in user_ids])
         except Exception:
             logger.exception("Failed to invalidate user channel cache")
 

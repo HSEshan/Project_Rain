@@ -17,9 +17,7 @@ def request_with(headers: dict[str, str], peer: str = "172.18.0.5") -> Request:
     return Request(
         {
             "type": "http",
-            "headers": [
-                (key.lower().encode(), value.encode()) for key, value in headers.items()
-            ],
+            "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()],
             "client": (peer, 1234),
         }
     )
@@ -31,9 +29,7 @@ def test_reads_the_address_the_edge_set():
 
 def test_x_forwarded_for_is_ignored():
     # The leftmost entry of this header is whatever the client chose to send
-    request = request_with(
-        {"X-Real-IP": "203.0.113.7", "X-Forwarded-For": "1.2.3.4, 203.0.113.7"}
-    )
+    request = request_with({"X-Real-IP": "203.0.113.7", "X-Forwarded-For": "1.2.3.4, 203.0.113.7"})
     assert client_address(request) == "203.0.113.7"
 
 

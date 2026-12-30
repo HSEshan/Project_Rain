@@ -44,7 +44,9 @@ def crash(gateway: str) -> None:
     where = "jsonpath={.spec.nodeName} {.status.containerStatuses[0].containerID}"
     node, container = kubectl("get", gateway, "-o", where).split()
     container = container.removeprefix("containerd://")
-    subprocess.run(["docker", "exec", node, "crictl", "stop", "--timeout", "0", container], check=True)
+    subprocess.run(
+        ["docker", "exec", node, "crictl", "stop", "--timeout", "0", container], check=True
+    )
 
 
 def main() -> int:
@@ -57,23 +59,55 @@ def main() -> int:
     args = ap.parse_args()
 
     kubectl("delete", "pod", POD, "--ignore-not-found", "--grace-period=1")
-    kubectl("run", POD, "--image=rain/ws-gateway:dev", "--restart=Never", "--command", "--", "sleep", "900")
+    kubectl(
+        "run",
+        POD,
+        "--image=rain/ws-gateway:dev",
+        "--restart=Never",
+        "--command",
+        "--",
+        "sleep",
+        "900",
+    )
     try:
         seed("seed", str(args.users), "20")
         kubectl("wait", "--for=condition=Ready", f"pod/{POD}", "--timeout=60s")
         copy_in("tokens.json", seed("tokens", str(args.users)))
         copy_in("load.py", (LOAD / "reconnect_load.py").read_text(encoding="utf-8"))
         client = subprocess.Popen(
-            [*KUBECTL, "exec", POD, "--", "python", "/tmp/load.py", "--tokens", "/tmp/tokens.json",
-             "--url", "ws://edge/ws", "--origin", "http://localhost:8090", "--hold", str(args.hold), "--interval", str(args.interval),
-             *(["--no-resend"] if args.no_resend else [])],
-            stdout=subprocess.PIPE, encoding="utf-8",
+            [
+                *KUBECTL,
+                "exec",
+                POD,
+                "--",
+                "python",
+                "/tmp/load.py",
+                "--tokens",
+                "/tmp/tokens.json",
+                "--url",
+                "ws://edge/ws",
+                "--origin",
+                "http://localhost:8090",
+                "--hold",
+                str(args.hold),
+                "--interval",
+                str(args.interval),
+                *(["--no-resend"] if args.no_resend else []),
+            ],
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
         )
         if client.stdout.readline().strip() != "CONNECTED":
             print(client.stdout.read())
             return 1
         gateway = kubectl(
-            "get", "pod", "-l", "app=ws-gateway", "--sort-by=.metadata.creationTimestamp", "-o", "name"
+            "get",
+            "pod",
+            "-l",
+            "app=ws-gateway",
+            "--sort-by=.metadata.creationTimestamp",
+            "-o",
+            "name",
         ).split()[0]  # the oldest: a new one may hold nobody yet
         threading.Timer(args.hold / 3, crash if args.crash else remove, [gateway]).start()
         print(client.stdout.read())

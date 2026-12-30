@@ -32,14 +32,21 @@ class ReadSnapshot(unittest.IsolatedAsyncioTestCase):
                     result = await db.execute(query, params)
                     if not self.posted and "messages" in str(query):
                         self.posted = True
-                        db.add(Message(channel_id=channel, sender_id=generate_id(),
-                                       content="hi", seq=1, change_seq=1))
+                        db.add(
+                            Message(
+                                channel_id=channel,
+                                sender_id=generate_id(),
+                                content="hi",
+                                seq=1,
+                                change_seq=1,
+                            )
+                        )
                         await db.commit()
                     return result
 
             reader = Reader()
-            first, = await get_read_states(reader, user)
+            (first,) = await get_read_states(reader, user)
             self.assertTrue(reader.posted)
             self.assertEqual((first["last_message_seq"], first["unread_count"]), (0, 0))
-            later, = await get_read_states(db, user)
+            (later,) = await get_read_states(db, user)
             self.assertEqual((later["last_message_seq"], later["unread_count"]), (1, 1))

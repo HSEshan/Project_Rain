@@ -47,8 +47,12 @@ async def add_message(w, channel_id, author) -> str:
     async with w.session() as db:
         db.add(
             Message(
-                id=message_id, content="secret", sender_id=author.id,
-                channel_id=channel_id, seq=1, change_seq=1,
+                id=message_id,
+                content="secret",
+                sender_id=author.id,
+                channel_id=channel_id,
+                seq=1,
+                change_seq=1,
             )
         )
         await db.commit()
@@ -60,10 +64,19 @@ def test_every_kind_of_change_is_recorded(side_effects):
         async with world() as w:
             guild_id, p = await a_guild(w)
             owner, admin, mod, mem = p["owner"], p["admin"], p["mod"], p["mem"]
-            await w.call(GuildService, "update_guild", admin, guild_id, GuildUpdate(name="New", description="e"))
+            await w.call(
+                GuildService,
+                "update_guild",
+                admin,
+                guild_id,
+                GuildUpdate(name="New", description="e"),
+            )
             await w.call(GuildService, "update_member_role", admin, guild_id, mem.id, MODERATOR)
             channel = await w.call(
-                ChannelService, "create_guild_channel", admin, guild_id,
+                ChannelService,
+                "create_guild_channel",
+                admin,
+                guild_id,
                 GuildChannelCreate(name="plans", type=ChannelType.GUILD_TEXT),
             )
             message_id = await add_message(w, channel.id, mem)
@@ -94,7 +107,9 @@ def test_revoking_a_link_is_recorded_only_for_someone_elses(side_effects):
         async with world() as w:
             guild_id, p = await a_guild(w)
             for maker in ("admin", "mem"):
-                link = await w.call(InviteLinkService, "create_link", p[maker], guild_id, InviteLinkCreate())
+                link = await w.call(
+                    InviteLinkService, "create_link", p[maker], guild_id, InviteLinkCreate()
+                )
                 await w.call(InviteLinkService, "revoke_link", p["admin"], guild_id, link.code)
             # The code is a credential, so it is not in the entry
             assert await summary(w, p["owner"], guild_id) == [
@@ -112,7 +127,8 @@ def test_icon_changes_are_recorded(side_effects):
             await w.call(GuildService, "_swap_icon", p["owner"], guild_id, "guild-icons/x.webp")
             await w.call(GuildService, "clear_icon", p["owner"], guild_id)
             assert [e[0] for e in await summary(w, p["owner"], guild_id)] == [
-                "icon_changed", "icon_removed",
+                "icon_changed",
+                "icon_removed",
             ]
 
     run(scenario())
@@ -125,11 +141,17 @@ def test_what_changes_nothing_or_is_your_own_business_is_not_recorded(side_effec
             owner, mem = p["owner"], p["mem"]
             channel_id = (await w.guild_channels(guild_id))[0].id
             await w.call(GuildService, "update_guild", owner, guild_id, GuildUpdate(name="Guild"))
-            await w.call(GuildService, "update_member_role", owner, guild_id, mem.id, GuildMemberRole.MEMBER)
-            await w.call(MessageService, "delete_message", mem, await add_message(w, channel_id, mem))
+            await w.call(
+                GuildService, "update_member_role", owner, guild_id, mem.id, GuildMemberRole.MEMBER
+            )
+            await w.call(
+                MessageService, "delete_message", mem, await add_message(w, channel_id, mem)
+            )
             await w.call(GuildService, "leave_guild", mem, guild_id)
             # An id that is no account: a 204, and nothing written
-            await w.call(GuildService, "remove_guild_member", owner, guild_id, generate_id(), ban=True)
+            await w.call(
+                GuildService, "remove_guild_member", owner, guild_id, generate_id(), ban=True
+            )
             assert await entries(w, owner, guild_id) == []
 
             await w.call(GuildService, "remove_guild_member", owner, guild_id, mem.id, ban=True)
@@ -150,7 +172,9 @@ def test_a_change_that_fails_leaves_no_entry(side_effects, monkeypatch):
             with monkeypatch.context() as patch:
                 patch.setattr(outbox, "add", broken)
                 with pytest.raises(RuntimeError):
-                    await w.call(GuildService, "remove_guild_member", p["owner"], guild_id, p["mem"].id)
+                    await w.call(
+                        GuildService, "remove_guild_member", p["owner"], guild_id, p["mem"].id
+                    )
             assert await entries(w, p["owner"], guild_id) == []
             assert await w.scalar(
                 select(GuildMember.user_id).where(GuildMember.user_id == p["mem"].id)
@@ -182,8 +206,13 @@ def test_pages_do_not_repeat_or_skip_and_stay_in_their_guild(side_effects):
             async with w.session() as db, db.begin():
                 for i in range(AUDIT_PAGE + 3):
                     for guild in (guild_id, other):
-                        audit.record(db, guild, p["owner"], audit.AuditAction.CHANNEL_CREATED,
-                                     details={"channel": f"{guild}-{i}"})
+                        audit.record(
+                            db,
+                            guild,
+                            p["owner"],
+                            audit.AuditAction.CHANNEL_CREATED,
+                            details={"channel": f"{guild}-{i}"},
+                        )
                     await db.flush()
             first = await entries(w, p["owner"], guild_id)
             rest = await entries(w, p["owner"], guild_id, first[-1].id)
@@ -217,7 +246,9 @@ def test_old_entries_are_purged(side_effects):
                 await db.execute(
                     update(GuildAuditEntry)
                     .where(GuildAuditEntry.target_id == p["mem"].id)
-                    .values(created_at=generate_timestamp(-audit.AUDIT_RETENTION - timedelta(minutes=1)))
+                    .values(
+                        created_at=generate_timestamp(-audit.AUDIT_RETENTION - timedelta(minutes=1))
+                    )
                 )
             assert await audit.purge_audit_log(w.sessions) == 1
             assert [e.target_username for e in await entries(w, p["owner"], guild_id)] == ["mod"]

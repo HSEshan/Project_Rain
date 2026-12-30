@@ -81,9 +81,7 @@ def main() -> None:
     )
 
     for service in ("rest_api", "ws_gateway"):
-        set_values(
-            shared / f"{service}.env", {"CORS_ALLOWED_ORIGINS": env["RAIN_APP_URL"]}
-        )
+        set_values(shared / f"{service}.env", {"CORS_ALLOWED_ORIGINS": env["RAIN_APP_URL"]})
 
     if env.get("RAIN_USE_RDS") == "true":
         credentials = {

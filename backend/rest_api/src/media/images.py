@@ -82,9 +82,7 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
         # here as UnidentifiedImageError. The check below stays as a backstop.
         with Image.open(io.BytesIO(raw), formats=ACCEPTED_FORMATS) as image:
             if image.format not in ACCEPTED_FORMATS:
-                raise UnsupportedMediaTypeException(
-                    "Images must be PNG, JPEG, WebP or GIF"
-                )
+                raise UnsupportedMediaTypeException("Images must be PNG, JPEG, WebP or GIF")
             width, height = image.size
             most = MAX_WEBP_PIXELS if image.format == "WEBP" else MAX_PIXELS
             if width > MAX_SIDE or height > MAX_SIDE or width * height > most:
@@ -102,9 +100,7 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
                     Image.Resampling.LANCZOS,
                 )
             else:
-                image = ImageOps.fit(
-                    image, (SQUARE_SIDE, SQUARE_SIDE), Image.Resampling.LANCZOS
-                )
+                image = ImageOps.fit(image, (SQUARE_SIDE, SQUARE_SIDE), Image.Resampling.LANCZOS)
 
             # Phones store "rotate me" as an EXIF tag rather than rotating the
             # pixels; applying it here is what stops portrait photos arriving
@@ -115,9 +111,7 @@ def process_image(raw: bytes, kind: ImageKind) -> ProcessedImage:
             out = io.BytesIO()
             # No `exif=` argument, so none is written: see the module docstring.
             image.save(out, OUTPUT_FORMAT, quality=OUTPUT_QUALITY, method=4)
-            return ProcessedImage(
-                data=out.getvalue(), width=image.width, height=image.height
-            )
+            return ProcessedImage(data=out.getvalue(), width=image.width, height=image.height)
     except (UnsupportedMediaTypeException, MemoryError):
         raise
     except Exception as error:

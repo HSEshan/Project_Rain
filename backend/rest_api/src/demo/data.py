@@ -137,8 +137,7 @@ DEMO = DemoDefinition(
             DemoMessage("demo_linus", "Here. What is up?", 316),
             DemoMessage(
                 "demo_grace",
-                "Just checking the guild fan-out still works after the last "
-                "deploy. Looks fine.",
+                "Just checking the guild fan-out still works after the last deploy. Looks fine.",
                 315,
             ),
             DemoMessage("demo_ada", "It does. I watched the gateway logs.", 44),

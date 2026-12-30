@@ -51,14 +51,10 @@ async def _read(user_id: str, redis: Redis) -> dict:
         await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         rows = await get_user_channels(db, user_id)
         states = await get_read_states(db, user_id)
-        participants = await get_channel_participants(
-            db, user_id, _ids(rows, DIRECT_CHANNEL_TYPES)
-        )
+        participants = await get_channel_participants(db, user_id, _ids(rows, DIRECT_CHANNEL_TYPES))
         lists = await _lists(db, user_id)
     return {
-        "channels": [
-            ChannelResponse.model_validate(row).model_dump(mode="json") for row in rows
-        ],
+        "channels": [ChannelResponse.model_validate(row).model_dump(mode="json") for row in rows],
         "read_states": [ReadState(**state).model_dump(mode="json") for state in states],
         "participants": {
             str(channel_id): [str(member) for member in members]
@@ -79,10 +75,7 @@ async def _lists(db: AsyncSession, user_id: str) -> dict[str, list[dict]]:
         "guilds": await get_user_guilds(db, user_id),
         "guild_invites": await get_guild_invites(db, user_id),
     }
-    return {
-        name: [row.model_dump(mode="json") for row in rows]
-        for name, rows in answers.items()
-    }
+    return {name: [row.model_dump(mode="json") for row in rows] for name, rows in answers.items()}
 
 
 def _ids(channels: list, types: frozenset[ChannelType]) -> list[str]:

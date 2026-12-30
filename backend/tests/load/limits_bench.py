@@ -69,9 +69,7 @@ async def scratch():
 
 
 async def seed(engine) -> list[tuple[str, list[str]]]:
-    rooms = [
-        (str(uuid4()), [str(uuid4()) for _ in range(ROOM_SIZE)]) for _ in range(ROOMS)
-    ]
+    rooms = [(str(uuid4()), [str(uuid4()) for _ in range(ROOM_SIZE)]) for _ in range(ROOMS)]
     people = [person for _, members in rooms for person in members]
     async with engine.begin() as db:
         await db.execute(

@@ -78,9 +78,13 @@ async def stay_connected(user: User, args, closes: Counter, stop: asyncio.Event)
                 ready = json.loads(await ws.recv())
                 if cursor is None:
                     states = ready["snapshot"]["read_states"]
-                    user.cursor = next(s["last_message_seq"] for s in states if s["channel_id"] == user.channel)
+                    user.cursor = next(
+                        s["last_message_seq"] for s in states if s["channel_id"] == user.channel
+                    )
                 else:
-                    await ws.send(json.dumps({"event_type": "resume", "cursors": {user.channel: cursor}}))
+                    await ws.send(
+                        json.dumps({"event_type": "resume", "cursors": {user.channel: cursor}})
+                    )
                     user.resumes += 1
                     if args.resend:
                         for frame in user.unseen.values():
@@ -130,7 +134,9 @@ async def main() -> None:
     ap.add_argument("--tokens", required=True)
     ap.add_argument("--url", required=True)
     ap.add_argument("--origin", required=True, help="the site's own address")
-    ap.add_argument("--hold", type=float, default=30, help="seconds of sending once everyone is connected")
+    ap.add_argument(
+        "--hold", type=float, default=30, help="seconds of sending once everyone is connected"
+    )
     ap.add_argument("--settle", type=float, default=8, help="seconds of quiet before counting")
     ap.add_argument("--interval", type=float, default=5)
     ap.add_argument("--no-resend", dest="resend", action="store_false")
@@ -179,7 +185,14 @@ async def main() -> None:
         "seconds_away_max": round(away[-1], 2) if away else None,
     }
     print(json.dumps(result, indent=2), flush=True)
-    bad = ("disconnected_more_than_once", "never_saved", "saved_twice", "missing_from_someone", "offline_at_the_end", "resume_was_not_enough")
+    bad = (
+        "disconnected_more_than_once",
+        "never_saved",
+        "saved_twice",
+        "missing_from_someone",
+        "offline_at_the_end",
+        "resume_was_not_enough",
+    )
     failed = [key for key in bad if result[key]] + ([] if sent else ["nothing was sent"])
     print(f"FAIL  {', '.join(failed)}" if failed else "PASS  everyone holds every message once")
     stop.set()

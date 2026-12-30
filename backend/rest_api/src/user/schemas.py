@@ -63,9 +63,7 @@ class UserProfile(BaseModel):
 # textarea, so newlines are legitimate; a NUL, a bell, or one of the
 # bidirectional-override characters is not, and those are exactly the ones that
 # make text render as something other than what was typed.
-_CONTROL_CHARACTERS = re.compile(
-    r"[\x00-\x08\x0b-\x1f\x7f‎‏‪-‮]"
-)
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f‎‏‪-‮]")
 _BLANK_LINE_RUNS = re.compile(r"\n{3,}")
 
 
@@ -109,8 +107,7 @@ class UserUpdate(BaseModel):
         # that fits. One sentence a person can act on, like the signup rules.
         if len(bio) > BIO_MAX_LENGTH:
             raise ValueError(
-                f"Bio must be {BIO_MAX_LENGTH} characters or fewer "
-                f"(that one is {len(bio)})"
+                f"Bio must be {BIO_MAX_LENGTH} characters or fewer (that one is {len(bio)})"
             )
 
         # An empty bio is the absence of one. Storing "" would hand the card a

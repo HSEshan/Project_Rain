@@ -94,9 +94,7 @@ class ChangeFeed(BaseModel):
     reload: bool = False
 
 
-async def read_changes(
-    db: AsyncSession, channel_id: str, after: int, limit: int
-) -> ChangeFeed:
+async def read_changes(db: AsyncSession, channel_id: str, after: int, limit: int) -> ChangeFeed:
     """Every row whose latest change is numbered after `after`, in order,
     tombstones included. How a client that missed live events catches up
     exactly, rather than refetching a page and guessing what went.
@@ -133,9 +131,7 @@ async def read_changes(
     return ChangeFeed(
         changes=await message_responses(db, rows),
         # The counter is older than the rows, so either may be the higher
-        cursor=rows[-1].change_seq
-        if has_more
-        else max([head, *(row.change_seq for row in rows)]),
+        cursor=rows[-1].change_seq if has_more else max([head, *(row.change_seq for row in rows)]),
         has_more=has_more,
     )
 
@@ -148,15 +144,11 @@ async def channel_head(db: AsyncSession, channel_id: str) -> int:
 
 async def _purged(db: AsyncSession, channel_id: str) -> int:
     """The newest change number whose tombstone may already be gone."""
-    result = await db.execute(
-        select(Channel.purged_seq).where(Channel.id == channel_id)
-    )
+    result = await db.execute(select(Channel.purged_seq).where(Channel.id == channel_id))
     return result.scalar_one()
 
 
-async def message_responses(
-    db: AsyncSession, messages: Sequence[Message]
-) -> list[MessageResponse]:
+async def message_responses(db: AsyncSession, messages: Sequence[Message]) -> list[MessageResponse]:
     """Messages as the client sees them, each with its images in order."""
     # One query for every attachment in the page rather than one per
     # message. Most messages have none, so this is usually an empty result.

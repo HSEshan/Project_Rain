@@ -19,16 +19,19 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 def load_checker():
     """A fresh module each time, since it accumulates failures in globals."""
-    spec = importlib.util.spec_from_file_location(
-        "check_config", ROOT / "check_config.py"
-    )
+    spec = importlib.util.spec_from_file_location("check_config", ROOT / "check_config.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def write_deployment(directory, secret="s3cret", livekit_secret="lk",
-                     gateway_origin="https://app.example", gateway_redis="redis"):
+def write_deployment(
+    directory,
+    secret="s3cret",
+    livekit_secret="lk",
+    gateway_origin="https://app.example",
+    gateway_redis="redis",
+):
     files = {
         "rest_api": [
             f"SECRET_KEY={secret}",

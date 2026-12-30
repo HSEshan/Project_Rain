@@ -22,18 +22,14 @@ class User(Base):
         CheckConstraint("email = lower(email)", name="email_lowercase"),
     )
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
     username: Mapped[str] = mapped_column(String, unique=True, index=True)
     email: Mapped[str] = mapped_column(String, unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String)
     # The first thing a user may say about themselves. Nullable rather than
     # defaulted to "": null means "never wrote one", which is what the card
     # renders a prompt for, and it is also what clearing a bio returns to.
-    bio: Mapped[str | None] = mapped_column(
-        String(BIO_MAX_LENGTH), nullable=True
-    )
+    bio: Mapped[str | None] = mapped_column(String(BIO_MAX_LENGTH), nullable=True)
     # Storage key of the avatar, never a URL: the URL depends on where media is
     # served from (see libs.media), and a key survives a change of backend.
     avatar_key: Mapped[str | None] = mapped_column(String, nullable=True)

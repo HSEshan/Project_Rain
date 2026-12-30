@@ -66,12 +66,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     timeout=max(seconds_until(current_user.exp), 0),
                 )
             except TimeoutError:
-                logger.info(
-                    "Access token expired, closing socket", user=current_user.id
-                )
-                await websocket.close(
-                    code=status.WS_1008_POLICY_VIOLATION, reason="Token expired"
-                )
+                logger.info("Access token expired, closing socket", user=current_user.id)
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Token expired")
                 return
 
             if message["type"] == "websocket.disconnect":
@@ -164,9 +160,7 @@ async def _let_in(websocket: WebSocket, current_user: CurrentUser) -> bool:
         if await is_revoked(redis, current_user.session_id):
             websocket_manager.close_session(current_user.id, current_user.session_id)
         else:
-            websocket_manager.send_first(
-                websocket, await ready_frame(current_user.id, redis)
-            )
+            websocket_manager.send_first(websocket, await ready_frame(current_user.id, redis))
         return True
     finally:
         timer.cancel()

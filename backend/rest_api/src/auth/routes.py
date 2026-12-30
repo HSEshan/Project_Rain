@@ -20,9 +20,7 @@ from src.core.rate_limit import (
     limit_login_account,
 )
 
-router = APIRouter(
-    prefix="/auth", tags=["auth"], dependencies=[Depends(refuse_other_sites)]
-)
+router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(refuse_other_sites)])
 
 
 @router.post(
@@ -31,9 +29,7 @@ router = APIRouter(
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(limit_ip(REGISTER_IP))],
 )
-async def register_user(
-    user: UserCreate, service: AuthService = Depends(get_auth_service)
-):
+async def register_user(user: UserCreate, service: AuthService = Depends(get_auth_service)):
     return await service.register_user(user)
 
 
@@ -87,9 +83,7 @@ async def refresh_session(
     try:
         session = await service.rotate_session(rain_refresh)
     except HTTPException as exc:
-        failure = JSONResponse(
-            status_code=exc.status_code, content={"detail": exc.detail}
-        )
+        failure = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
         clear_session_cookies(failure)
         return failure
     set_session_cookies(

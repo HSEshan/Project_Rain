@@ -68,9 +68,7 @@ async def main() -> int:
 
         at_sender = await frames(sender_ws, 3)
         refusals = [
-            f
-            for f in at_sender
-            if (f.get("metadata") or {}).get("action") == "rate_limited"
+            f for f in at_sender if (f.get("metadata") or {}).get("action") == "rate_limited"
         ]
         report("a flood gets a rate_limited frame", len(refusals) == 10, str(len(refusals)))
         report(
@@ -88,19 +86,13 @@ async def main() -> int:
         )
         report(
             "the refusal goes only to the socket that sent too fast",
-            not [
-                f
-                for f in at_other
-                if (f.get("metadata") or {}).get("action") == "rate_limited"
-            ],
+            not [f for f in at_other if (f.get("metadata") or {}).get("action") == "rate_limited"],
         )
 
         # The limit is on the sender, so someone else in the channel is unaffected
         unaffected = f"{tag} other"
         await other_ws.send(
-            json.dumps(
-                {"event_type": "message", "target_id": CHANNEL, "text": unaffected}
-            )
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": unaffected})
         )
         received = await frames(sender_ws, 2)
         report(

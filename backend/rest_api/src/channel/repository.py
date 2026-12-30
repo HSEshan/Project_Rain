@@ -6,7 +6,6 @@ from src.utils.exceptions import NotFoundException
 
 
 class ChannelRepository:
-
     @staticmethod
     async def lock_channel(db: AsyncSession, channel_id: str, missing: str) -> Channel:
         result = await db.execute(
@@ -42,9 +41,7 @@ class ChannelRepository:
         """
         if not channel_ids:
             return
-        await db.execute(
-            delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids))
-        )
+        await db.execute(delete(ChannelMember).where(ChannelMember.channel_id.in_(channel_ids)))
         await db.execute(
             update(Channel)
             .where(Channel.id.in_(channel_ids))
@@ -73,9 +70,7 @@ class ChannelRepository:
         await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
 
     @staticmethod
-    async def create_dm_channel(
-        db: AsyncSession, channel_create: DMChannelCreate
-    ) -> Channel:
+    async def create_dm_channel(db: AsyncSession, channel_create: DMChannelCreate) -> Channel:
         new_channel = Channel(
             type=ChannelType.DM,
         )
@@ -83,20 +78,14 @@ class ChannelRepository:
         await db.flush()
         await db.refresh(new_channel)
 
-        await ChannelRepository.add_user_to_channel(
-            db, new_channel.id, channel_create.user_id
-        )
+        await ChannelRepository.add_user_to_channel(db, new_channel.id, channel_create.user_id)
 
-        await ChannelRepository.add_user_to_channel(
-            db, new_channel.id, channel_create.user_id2
-        )
+        await ChannelRepository.add_user_to_channel(db, new_channel.id, channel_create.user_id2)
 
         return new_channel
 
     @staticmethod
-    async def add_user_to_channel(
-        db: AsyncSession, channel_id: str, user_id: str
-    ) -> ChannelMember:
+    async def add_user_to_channel(db: AsyncSession, channel_id: str, user_id: str) -> ChannelMember:
         channel_member = ChannelMember.joining(channel_id, user_id)
         db.add(channel_member)
         await db.flush()
@@ -118,9 +107,7 @@ class ChannelRepository:
         return result
 
     @staticmethod
-    async def remove_user_from_channel(
-        db: AsyncSession, channel_id: str, user_id: str
-    ) -> None:
+    async def remove_user_from_channel(db: AsyncSession, channel_id: str, user_id: str) -> None:
         member = await db.execute(
             select(ChannelMember).where(
                 ChannelMember.channel_id == channel_id,
@@ -171,9 +158,7 @@ class ChannelRepository:
         read and a write. Returns the position, or None when the caller is not
         a member.
         """
-        counter = (
-            select(Channel.last_seq).where(Channel.id == channel_id).scalar_subquery()
-        )
+        counter = select(Channel.last_seq).where(Channel.id == channel_id).scalar_subquery()
         target = counter if up_to_seq is None else func.least(up_to_seq, counter)
         result = await db.execute(
             update(ChannelMember)
@@ -187,9 +172,7 @@ class ChannelRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
-    async def count_unread(
-        db: AsyncSession, user_id: str, channel_id: str, after_seq: int
-    ) -> int:
+    async def count_unread(db: AsyncSession, user_id: str, channel_id: str, after_seq: int) -> int:
         """Other people's messages in one channel numbered after `after_seq`."""
         result = await db.execute(
             select(func.count()).where(

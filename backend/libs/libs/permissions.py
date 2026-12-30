@@ -125,9 +125,7 @@ def assignable_roles(actor: Standing) -> list[GuildMemberRole]:
     return [role for role in sorted(ROLE_RANK, key=ROLE_RANK.get) if ROLE_RANK[role] <= actor.rank]
 
 
-def can_assign(
-    actor: Standing, target: Standing, new_role: GuildMemberRole
-) -> bool:
+def can_assign(actor: Standing, target: Standing, new_role: GuildMemberRole) -> bool:
     """May `actor` give `target` this role?
 
     An admin may make another admin, which grants nothing they do not hold, but

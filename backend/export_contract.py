@@ -48,8 +48,14 @@ def export_contract() -> bytes:
         add(name, schema)
     add("Event", event)
     enums = (
-        EventType, EventAction, TargetType, ChannelType, GuildPermission,
-        GuildMemberRole, GuildMemberStatus, FriendState,
+        EventType,
+        EventAction,
+        TargetType,
+        ChannelType,
+        GuildPermission,
+        GuildMemberRole,
+        GuildMemberStatus,
+        FriendState,
     )
     for enum in enums:
         add(enum.__name__, TypeAdapter(enum).json_schema())

@@ -44,7 +44,7 @@ def test_group_friend_checks(allowed, side_effects):
                     await w.call(ChannelService, "create_group_dm", me, request)
                     # SQLite emits separate membership INSERTs. Count reads only.
                     counts.append(sum(sql.startswith("SELECT") for sql in statements))
-                    assert side_effects.invalidated[-size - 1:] == [me.id, *ids]
+                    assert side_effects.invalidated[-size - 1 :] == [me.id, *ids]
                 else:
                     with pytest.raises(ForbiddenException):
                         await w.call(ChannelService, "create_group_dm", me, request)
@@ -54,7 +54,9 @@ def test_group_friend_checks(allowed, side_effects):
     run(check())
 
 
-@pytest.mark.parametrize("path", ["friends", "bulk", "channels", "participants", "channel", "guild"])
+@pytest.mark.parametrize(
+    "path", ["friends", "bulk", "channels", "participants", "channel", "guild"]
+)
 def test_directory_reads(path):
     async def check():
         samples = []
@@ -74,12 +76,14 @@ def test_directory_reads(path):
                 if path == "friends":
                     expected = await w.scalars(
                         select(User)
-                        .join(Friendship, or_(
-                            Friendship.user_1_id == User.id, Friendship.user_2_id == User.id
-                        ))
-                        .where(or_(
-                            Friendship.user_1_id == me.id, Friendship.user_2_id == me.id
-                        ), User.id != me.id)
+                        .join(
+                            Friendship,
+                            or_(Friendship.user_1_id == User.id, Friendship.user_2_id == User.id),
+                        )
+                        .where(
+                            or_(Friendship.user_1_id == me.id, Friendship.user_2_id == me.id),
+                            User.id != me.id,
+                        )
                         .order_by(Friendship.created_at, User.id)
                     )
                 elif path == "bulk":

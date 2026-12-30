@@ -65,9 +65,7 @@ async def live_after(request: str, spent_first: bool) -> int:
         return await db.scalar(
             select(func.count())
             .select_from(RefreshToken)
-            .where(
-                RefreshToken.family_id == family, RefreshToken.revoked_at.is_(None)
-            )
+            .where(RefreshToken.family_id == family, RefreshToken.revoked_at.is_(None))
         )
 
 

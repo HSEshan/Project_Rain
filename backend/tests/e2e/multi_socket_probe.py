@@ -63,9 +63,7 @@ async def main() -> int:
 
         both_text = ctx["text"] + " both"
         await sender.send(
-            json.dumps(
-                {"event_type": "message", "target_id": CHANNEL, "text": both_text}
-            )
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": both_text})
         )
         got_one, got_two = await asyncio.gather(
             expect(tab_one, both_text), expect(tab_two, both_text)
@@ -79,9 +77,7 @@ async def main() -> int:
 
         after_text = ctx["text"] + " after close"
         await sender.send(
-            json.dumps(
-                {"event_type": "message", "target_id": CHANNEL, "text": after_text}
-            )
+            json.dumps({"event_type": "message", "target_id": CHANNEL, "text": after_text})
         )
         report(
             "remaining tab still receives after the other closes",

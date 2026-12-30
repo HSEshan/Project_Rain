@@ -11,9 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 class Guild(Base):
     __tablename__ = "guilds"
 
-    id: Mapped[str] = mapped_column(
-        UUID, primary_key=True, default=generate_id
-    )
+    id: Mapped[str] = mapped_column(UUID, primary_key=True, default=generate_id)
     name: Mapped[str] = mapped_column(String, index=True)
     description: Mapped[str] = mapped_column(String, index=True)
     owner_id: Mapped[str] = mapped_column(
@@ -32,9 +30,7 @@ class Guild(Base):
     )
     # Deleted, and waiting for `src/channel/purge.py` in rest_api. Its members
     # went at once, and every read goes through a membership.
-    deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     @property
     def icon_url(self) -> str | None:
@@ -63,9 +59,7 @@ class GuildMember(Base):
     user_id: Mapped[str] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True, primary_key=True
     )
-    status: Mapped[GuildMemberStatus] = mapped_column(
-        SQLAlchemyEnum(GuildMemberStatus), index=True
-    )
+    status: Mapped[GuildMemberStatus] = mapped_column(SQLAlchemyEnum(GuildMemberStatus), index=True)
     role: Mapped[GuildMemberRole] = mapped_column(
         SQLAlchemyEnum(GuildMemberRole), index=True, default=GuildMemberRole.MEMBER
     )
@@ -113,9 +107,7 @@ class GuildInviteLink(Base):
     )
     max_uses: Mapped[int | None] = mapped_column(Integer, nullable=True)
     uses: Mapped[int] = mapped_column(Integer, default=0)
-    expires_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=generate_timestamp
     )
@@ -156,12 +148,8 @@ class GuildAuditEntry(Base):
     __table_args__ = (Index("ix_guild_audit_log_guild_id_id", "guild_id", "id"),)
 
     # SQLite, which the service tests use, only numbers a plain INTEGER key
-    id: Mapped[int] = mapped_column(
-        BigInteger().with_variant(Integer, "sqlite"), primary_key=True
-    )
-    guild_id: Mapped[str] = mapped_column(
-        UUID, ForeignKey("guilds.id", ondelete="CASCADE")
-    )
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    guild_id: Mapped[str] = mapped_column(UUID, ForeignKey("guilds.id", ondelete="CASCADE"))
     actor_id: Mapped[str | None] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

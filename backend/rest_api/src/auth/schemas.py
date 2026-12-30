@@ -26,7 +26,7 @@ class Token(BaseModel):
 
 
 def _sentence(items: list[str]) -> str:
-    """"a", "a and b", "a, b and c"."""
+    """ "a", "a and b", "a, b and c"."""
     if len(items) == 1:
         return items[0]
     return ", ".join(items[:-1]) + " and " + items[-1]
@@ -67,17 +67,11 @@ class UserCreate(BaseModel):
     @classmethod
     def username_rules(cls, username: str) -> str:
         if len(username) < USERNAME_MIN_LENGTH:
-            raise ValueError(
-                f"Username must be at least {USERNAME_MIN_LENGTH} characters"
-            )
+            raise ValueError(f"Username must be at least {USERNAME_MIN_LENGTH} characters")
         if len(username) > USERNAME_MAX_LENGTH:
-            raise ValueError(
-                f"Username must be at most {USERNAME_MAX_LENGTH} characters"
-            )
+            raise ValueError(f"Username must be at most {USERNAME_MAX_LENGTH} characters")
         if not re.fullmatch(r"[a-zA-Z0-9_]+", username):
-            raise ValueError(
-                "Username can only contain letters, numbers and underscores"
-            )
+            raise ValueError("Username can only contain letters, numbers and underscores")
         return username
 
     @field_validator("password")
@@ -91,9 +85,7 @@ class UserCreate(BaseModel):
         """
         clauses = []
         if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
-            clauses.append(
-                f"be between {PASSWORD_MIN_LENGTH} and {PASSWORD_MAX_LENGTH} characters"
-            )
+            clauses.append(f"be between {PASSWORD_MIN_LENGTH} and {PASSWORD_MAX_LENGTH} characters")
         if "\x00" in password:
             # bcrypt can't hash it (hashing.py refuses it); a 422 here instead
             # of a ValueError (500) at hash time.

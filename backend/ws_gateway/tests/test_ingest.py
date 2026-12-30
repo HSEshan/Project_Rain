@@ -70,9 +70,7 @@ class WhatIsAccepted(unittest.TestCase):
 
     def test_an_image_needs_no_text(self):
         image = str(uuid4())
-        event = build_client_event(
-            frame(text="", metadata={"attachment_ids": [image]}), SENDER
-        )
+        event = build_client_event(frame(text="", metadata={"attachment_ids": [image]}), SENDER)
         self.assertEqual(event.metadata, {"attachment_ids": [image]})
 
     def test_a_message_at_the_limit(self):
@@ -147,9 +145,7 @@ class WhatIsIgnored(unittest.TestCase):
         event = build_client_event(
             frame(metadata={"attachment_ids": [ids[0], ids[0], "nope", *ids]}), SENDER
         )
-        self.assertEqual(
-            event.metadata["attachment_ids"], ids[:MAX_ATTACHMENTS_PER_MESSAGE]
-        )
+        self.assertEqual(event.metadata["attachment_ids"], ids[:MAX_ATTACHMENTS_PER_MESSAGE])
 
 
 class ParsingAFrame(unittest.TestCase):
@@ -205,9 +201,7 @@ class FakeSession:
 
 class Authorized(unittest.TestCase):
     def authorized(self, events, rows):
-        return asyncio.run(
-            MessageEventDispatcher().authorized(FakeSession(rows), events)
-        )
+        return asyncio.run(MessageEventDispatcher().authorized(FakeSession(rows), events))
 
     def test_a_member_is_kept_and_a_stranger_is_dropped(self):
         stranger = str(uuid4())
@@ -290,13 +284,9 @@ class InsertIsolation(unittest.TestCase):
         bad = build_client_event(frame(target_id=poison), SENDER)
         l2 = build_client_event(frame(target_id=low), SENDER)
         session = FlakySession(poison)
-        kept = asyncio.run(
-            MessageEventDispatcher().dispatch_events(session, [h1, l1, h2, bad, l2])
-        )
+        kept = asyncio.run(MessageEventDispatcher().dispatch_events(session, [h1, l1, h2, bad, l2]))
         self.assertEqual(kept, [h1, l1, h2, l2])
-        self.assertEqual(
-            session.stored, [l1.event_id, l2.event_id, h1.event_id, h2.event_id]
-        )
+        self.assertEqual(session.stored, [l1.event_id, l2.event_id, h1.event_id, h2.event_id])
 
     def test_a_clean_batch_is_one_insert(self):
         events = [build_client_event(frame(), SENDER) for _ in range(3)]
@@ -329,9 +319,7 @@ class InsertIsolation(unittest.TestCase):
 
     def test_nothing_to_insert_does_not_touch_the_database(self):
         session = FlakySession(str(uuid4()))
-        self.assertEqual(
-            asyncio.run(MessageEventDispatcher().dispatch_events(session, [])), []
-        )
+        self.assertEqual(asyncio.run(MessageEventDispatcher().dispatch_events(session, [])), [])
 
 
 if __name__ == "__main__":

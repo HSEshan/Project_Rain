@@ -56,7 +56,9 @@ def load_images() -> None:
 
 def main() -> None:
     write_secrets()
-    clusters = subprocess.run(["kind", "get", "clusters"], capture_output=True, text=True, check=True)
+    clusters = subprocess.run(
+        ["kind", "get", "clusters"], capture_output=True, text=True, check=True
+    )
     if "rain" not in clusters.stdout.split():
         run("kind", "create", "cluster", "--config", "k8s/local/kind.yaml", "--wait", "120s")
 
