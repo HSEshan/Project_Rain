@@ -3,8 +3,6 @@ import apiClient from "../utils/apiClientBase";
 
 export { FriendState } from "../generated/api";
 
-export type MutualGuild = components["schemas"]["MutualGuild"];
-
 /** Mirrors BIO_MAX_LENGTH in `libs.db`, which is where the real cap lives. */
 export const BIO_MAX_LENGTH = 190;
 

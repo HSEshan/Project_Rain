@@ -50,7 +50,7 @@ const MAX_BACKOFF_EXPONENT = 5;
  * Retrying it *unchanged* is pointless: the token that was refused is the only
  * token this tab has, so every attempt gets the same answer, and the socket
  * used to settle into a 30 second poll against a server that would reject it
- * forever. Since Phase 15 there is a third possibility between "outage" and
+ * forever. There is a third possibility between "outage" and
  * "signed out" — the access token simply reached the end of its hour while the
  * socket was open, and the gateway closes the socket with 1008 at the token's
  * `exp` (`ws_gateway/src/api/router.py`). So a 1008 is answered by renewing
@@ -79,7 +79,7 @@ const TRY_AGAIN_LATER_MIN_DELAY = 15000; // 15-30 seconds with jitter
  * milliseconds. Resetting the backoff on `onopen` turned every such refusal into
  * a retry about a second later, each with a full REST resync, and a single
  * looping tab spent the user's whole connect budget and locked their healthy
- * tabs out (2026-11-30 review, R-M1). So a socket is only *established* once it
+ * tabs out. So a socket is only *established* once it
  * has stayed open this long, or the server has sent it a frame (the gateway only
  * sends after registering, `READY` first). Until then a close is a
  * failed attempt: backoff keeps growing and no resync fires.
@@ -102,7 +102,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   // established", which a page whose first socket opened and was then refused
   // (1013/1011, or a gateway restart inside `ESTABLISHED_AFTER_MS`) never
   // reached, so the connection that finally established skipped the resync and
-  // everything published since the initial fetch was lost (review R2-M1).
+  // everything published since the initial fetch was lost.
   const needsResyncRef = useRef(false);
   // Whether this run of disconnections has already spent a forced renewal. A
   // gateway that refuses a freshly minted token is not refusing it for being
@@ -132,7 +132,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     // The browser sends the access cookie with the upgrade. The page cannot read
     // it, but knows when it expires and renews it first: the gateway refuses an expired token before `accept`,
     // which the browser reports as 1006, not 1008, so the renewal in `onclose`
-    // would never run and the tab would retry a dead token (review R2-H1).
+    // would never run and the tab would retry a dead token.
     //
     // Expired, about to, or gone (the cookie expires with the token). Renew
     // first, unforced: if another tab or `SessionWatch` already renewed, this
@@ -168,7 +168,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     setIsConnecting(true);
-    console.log("Creating new WebSocket connection...");
 
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
     const host = window.location.host;
@@ -188,7 +187,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       if (established || wsRef.current !== newWs) return;
       established = true;
       clearEstablishTimeout();
-      console.log("✅ WebSocket connection established");
       retryCountRef.current = 0;
       // The outage is over, so the next one may renew again.
       renewedForOutageRef.current = false;
@@ -197,7 +195,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
       // and is not retried anywhere, so the client has to assume it is behind.
       if (needsResyncRef.current) {
         needsResyncRef.current = false;
-        console.log("🔁 Reconnected, resyncing stores");
         emitResync(snapshotApplied);
       }
       // What went into the last socket and never came back. Anything the server
@@ -211,7 +208,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     };
 
     newWs.onopen = () => {
-      console.log("✅ WebSocket opened");
       setIsConnected(true);
       setIsConnecting(false);
       // Not yet a connection: the gateway may still refuse it (see
@@ -242,19 +238,17 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         markEstablished();
         eventBus.emit(data as EventPayload);
-        console.log("🔔 Message received:", data);
       } catch (err) {
-        console.error("❌ Invalid WS event", err);
+        console.error("Invalid WebSocket event", err);
       }
     };
 
     newWs.onerror = (error) => {
-      console.error("⚠️ WebSocket error:", error);
+      console.error("WebSocket error", error);
       setIsConnecting(false);
     };
 
     newWs.onclose = (event) => {
-      console.log("❌ WebSocket closed:", event.code, event.reason);
       // A socket this provider has already let go of: `disconnect` cleared
       // `wsRef` and closed it, and the close reports later, by which time a
       // `reconnect` may have opened its replacement. Everything below is about
@@ -330,6 +324,9 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     };
 
     wsRef.current = newWs;
+    // `scheduleReconnect` is defined below and depends on this, so listing it
+    // would be circular.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnecting]);
 
   // `minDelay`: a floor the server asked for (1013), jittered from `minDelay`
@@ -354,10 +351,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     const floor = minDelay > 0 ? Math.round(minDelay + Math.random() * minDelay) : 0;
     const delay = Math.max(backoff, floor);
 
-    console.log(
-      `🔄 Scheduling reconnection attempt ${retryCountRef.current} in ${delay}ms`
-    );
-
     retryTimeoutRef.current = setTimeout(() => {
       if (shouldReconnectRef.current) {
         connect();
@@ -366,7 +359,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [connect]);
 
   const disconnect = useCallback(() => {
-    console.log("🔌 Closing WebSocket connection");
     shouldReconnectRef.current = false;
     stopGenerationRef.current++;
     retryCountRef.current = 0;
@@ -392,7 +384,6 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const reconnect = useCallback(() => {
-    console.log("🔄 Manual reconnection requested");
     retryCountRef.current = 0;
     shouldReconnectRef.current = true;
 
@@ -408,8 +399,9 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
     connect();
 
     return () => {
-      console.log("Cleaning up WebSocket connection");
       shouldReconnectRef.current = false;
+      // The latest value is the point: a renewal in flight compares against it.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       stopGenerationRef.current++;
 
       if (retryTimeoutRef.current) {
@@ -432,7 +424,10 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({
         socket.close();
       }
     };
-  }, []); // Only run on mount
+    // Once, on mount: `connect` changes with `isConnecting`, and running this
+    // again would close the socket it had just opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const contextValue: WebSocketContextType = {
     getWs: () => wsRef.current,

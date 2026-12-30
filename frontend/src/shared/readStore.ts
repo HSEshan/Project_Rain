@@ -23,7 +23,7 @@ import {
  * adds one, and looking at a channel marks it read up to the newest message
  * shown. Your own messages never make a channel unread.
  */
-export interface ChannelRead {
+interface ChannelRead {
   /** Every message numbered at or below this has been read. */
   lastReadSeq: number;
   /** The highest message number seen. Live messages can arrive out of order. */

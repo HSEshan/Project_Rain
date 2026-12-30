@@ -19,5 +19,9 @@ export default tseslint.config([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // Failures are worth a line in the visitor's console. Nothing else is.
+      'no-console': ['error', { allow: ['error', 'warn'] }],
+    },
   },
 ])

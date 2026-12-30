@@ -7,7 +7,7 @@ import type { Guild } from "../guild/types";
  * Mirrors MAX_UPLOAD_BYTES in rest_api. Checked here only so an oversized file
  * fails before it is sent; the server's check is the real one.
  */
-export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 /** Mirrors MAX_ATTACHMENTS_PER_MESSAGE in `libs.db`. */
 export const MAX_ATTACHMENTS_PER_MESSAGE = 4;
 /** What the file picker offers. The server decides from the bytes, not this. */

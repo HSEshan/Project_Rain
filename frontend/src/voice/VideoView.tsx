@@ -15,7 +15,7 @@ import { useVoiceStore } from "./voiceStore";
  * Our own camera is mirrored, the way every video app shows you to yourself;
  * everyone else sees it the right way round.
  */
-export function VideoView({
+function VideoView({
   track,
   mirror = false,
   fit = "cover",

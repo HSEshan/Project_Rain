@@ -46,10 +46,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
 
   fetchUsers: async (ids) => {
     const missingIds = get().getMissingUserIds(ids);
-    if (missingIds.length === 0) {
-      console.log("All users are loaded", ids);
-      return;
-    }
+    if (missingIds.length === 0) return;
 
     try {
       get().mergeUsers(await getUsers(missingIds));

@@ -37,7 +37,7 @@ export const useOutgoingRequests = () =>
     queryFn: fromSnapshot((lists) => lists.outgoing_requests, getOutgoingFriendRequests),
   });
 
-export const readFriendsAgain = () => readAgain(ALL);
+const readFriendsAgain = () => readAgain(ALL);
 
 /** Answered here: take it off the list at once, then ask what is true now. */
 export function requestAnswered(id: string): Promise<void> {

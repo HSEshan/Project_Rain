@@ -6,29 +6,8 @@ import { TOUR_STEPS, type TourStep } from "./steps";
  *
  * State only. Navigating between steps and measuring the target element are
  * effects, so they live in `TourOverlay` where the router hooks are available.
- *
- * "Seen" is remembered in localStorage so the tour does not reappear on every
- * visit, while the demo login starts it explicitly regardless.
+ * It never starts by itself: signing in to the demo starts it.
  */
-
-const SEEN_KEY = "rain.tour.seen";
-
-function markSeen() {
-  try {
-    localStorage.setItem(SEEN_KEY, "1");
-  } catch {
-    // Private mode or a blocked store. Losing the flag only means the tour can
-    // be offered again, which is harmless.
-  }
-}
-
-export function hasSeenTour(): boolean {
-  try {
-    return localStorage.getItem(SEEN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 interface TourStore {
   active: boolean;
@@ -68,10 +47,7 @@ export const useTourStore = create<TourStore>((set, get) => ({
     if (previous >= 0) set({ index: previous });
   },
 
-  end: () => {
-    markSeen();
-    set({ active: false, index: 0 });
-  },
+  end: () => set({ active: false, index: 0 }),
 
   // A step is dropped rather than blocking the tour when its target is not on
   // the page — an account with no guilds has no channel list to point at.

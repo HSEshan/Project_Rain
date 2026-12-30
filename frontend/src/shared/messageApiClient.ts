@@ -3,11 +3,11 @@ import apiClient from "../utils/apiClientBase";
 import type { Message } from "./types";
 
 /** Messages per page of history. The server caps it at 100. */
-export const HISTORY_PAGE_SIZE = 50;
+const HISTORY_PAGE_SIZE = 50;
 /** Changes per catch-up request. More than this and the client starts the
  * channel over from its newest page instead: after that much, a page is less
  * to download than the changes, and the reader is at the bottom anyway. */
-export const CHANGES_PAGE_SIZE = 200;
+const CHANGES_PAGE_SIZE = 200;
 
 /** Oldest first. Pass the opaque next_cursor as before. Null means the start. */
 export type MessagePage = components["schemas"]["MessagePage"];

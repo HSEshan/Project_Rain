@@ -26,7 +26,7 @@ import { useVoiceStore } from "./voiceStore";
  * roster this one reads already includes the join.
  */
 
-export const RING_MS = 30_000;
+const RING_MS = 30_000;
 
 export type IncomingCall = {
   channelId: string;

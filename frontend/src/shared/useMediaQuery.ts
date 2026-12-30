@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
  * CSS; this exists for the cases where behaviour changes too, like closing a
  * navigation drawer once it becomes a permanent sidebar.
  */
-export function useMediaQuery(query: string): boolean {
+function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(
     () => typeof window !== "undefined" && window.matchMedia(query).matches
   );

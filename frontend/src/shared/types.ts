@@ -12,19 +12,6 @@ export { ChannelType };
 /** DMs and group DMs: private conversations, listed in the messages sidebar. */
 export const DIRECT_CHANNEL_TYPES = [ChannelType.DM, ChannelType.GROUP_DM];
 
-/**
- * Channels you can call in. Mirrors CALLABLE_CHANNEL_TYPES in libs: guild text
- * is the only kind that cannot carry voice.
- */
-export const CALLABLE_CHANNEL_TYPES = [
-  ChannelType.GUILD_VOICE,
-  ChannelType.DM,
-  ChannelType.GROUP_DM,
-];
-
-export const isDirectChannel = (channel?: Channel) =>
-  !!channel && DIRECT_CHANNEL_TYPES.includes(channel.type);
-
 /** owner_id is for group DMs only, and moves to the longest-standing member if the owner leaves. */
 export type Channel = components["schemas"]["ChannelResponse"];
 

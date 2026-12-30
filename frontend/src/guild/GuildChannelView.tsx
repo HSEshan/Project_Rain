@@ -27,7 +27,7 @@ function MembersToggle() {
 /**
  * Route element for /guild/:guildId/channel/:channelId.
  * Text channels reuse the DM chat surface; voice channels connect to the
- * LiveKit SFU (see AGENTS.md — no mesh WebRTC).
+ * LiveKit SFU.
  */
 export default function GuildChannelView() {
   const { guildId, channelId } = useParams<{

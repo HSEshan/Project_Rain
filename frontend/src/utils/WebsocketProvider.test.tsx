@@ -395,7 +395,7 @@ describe("WebSocketProvider: a refused token (1008)", () => {
 });
 
 describe("WebSocketProvider: which token a reconnect uses", () => {
-  // Review R2-H1: reconnects once used the page-load token forever.
+  // Reconnects once used the page-load token forever.
   it("reconnects after a non-1008 close with the current token", async () => {
     const view = mount();
     const first = await establish();

@@ -7,7 +7,7 @@
  * rather than at a coordinate, so the layout can change without breaking it.
  */
 
-export type TourPlacement = "top" | "bottom" | "left" | "right";
+type TourPlacement = "top" | "bottom" | "left" | "right";
 
 export interface TourStep {
   id: string;

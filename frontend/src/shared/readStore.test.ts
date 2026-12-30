@@ -224,7 +224,7 @@ function deleted(n: number, changeSeq: number, actor = OTHER) {
 
 describe("a deleted message", () => {
   it("stops counting as unread", async () => {
-    // Review L4: the badge stayed at 1 for a message that no longer existed
+    // The badge once stayed at 1 for a message that no longer existed
     getMessagePage.mockResolvedValueOnce({
       messages: [msg(1), msg(2), msg(3)],
       next_cursor: null,

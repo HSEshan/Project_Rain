@@ -45,7 +45,7 @@ export type OlderStatus = "idle" | "loading" | "error";
  * the one held (a lower `change_seq`) is ignored, and a deleted message is not
  * brought back by a late copy of its creation. So applying a change twice, or
  * out of order, cannot make the screen wrong, which is what lets the server
- * deliver a change more than once (Phase 26 Stage B onwards).
+ * deliver a change more than once.
  *
  * A reconnect catches up the same way (`resumeChannels`), from the gateway's
  * answer instead of a request per channel.
@@ -454,7 +454,7 @@ eventBus.on(EventType.MESSAGE, (event: EventPayload) => {
   const { seq, change_seq } = metadata ?? {};
   const store = useMessageStore.getState();
   if (typeof seq !== "number" || typeof change_seq !== "number") {
-    // Unnumbered means a gateway from before Phase 26 A3; ask the server
+    // Unnumbered means a gateway from before numbers existed; ask the server
     void store.fetchChannelMessages(channelId);
     return;
   }

@@ -11,7 +11,7 @@ import type { SessionUser } from "../auth/sessionStore";
  *
  * Access tokens used to last ~300 minutes with no way to renew them, so this
  * was not an edge case: it was what happened to every person who left a tab
- * open overnight. Refresh rotation (Phase 15) moved that line — a session now
+ * open overnight. Refresh rotation moved that line — a session now
  * ends because the *refresh* failed, not because an access token expired — but
  * it did not remove it. Thirty days later, or after a sign-out elsewhere, the
  * app still has to say so rather than silently failing every request.

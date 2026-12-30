@@ -33,6 +33,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     initialize();
+    // Once, when the page loads. `initialize` is a new function every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A refresh from module scope (the axios interceptor, the websocket, the

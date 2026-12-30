@@ -4,7 +4,7 @@ import apiClient from "../utils/apiClientBase";
 /** url_path is a path on this origin that Caddy proxies to LiveKit, such as "/livekit". */
 export type VoiceJoinResponse = components["schemas"]["VoiceJoinResponse"];
 
-export type VoiceParticipants = components["schemas"]["VoiceParticipants"];
+type VoiceParticipants = components["schemas"]["VoiceParticipants"];
 
 /**
  * Deliberately throws rather than returning an empty result. Joining a voice

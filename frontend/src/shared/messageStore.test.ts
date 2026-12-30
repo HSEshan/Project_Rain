@@ -190,7 +190,7 @@ describe("live changes by number", () => {
   });
 
   it("moves on from your own edit and delete without a catch-up", async () => {
-    // Review L5 said the actor never gets these events. It does: they are
+    // The actor gets these events too: they are
     // channel-addressed, and the gateway delivers them to every member,
     // the actor included. The editing tab applies the response first, and
     // the event that follows is still what moves its cursor.
