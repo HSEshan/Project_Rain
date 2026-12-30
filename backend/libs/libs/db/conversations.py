@@ -72,26 +72,29 @@ _USER_CHANNELS = (
 )
 
 # One statement so a post or mark-read cannot commit between the
-# newest message, read position and unread count.
+# newest message, read position and unread count. The newest and the unread are
+# looked up per channel, from the end of the (channel_id, seq) index: joining
+# the messages instead read every channel's whole history on each connect.
+_VISIBLE = and_(
+    Message.channel_id == ChannelMember.channel_id,
+    Message.deleted_at.is_(None),
+)
 _POSITIONS = (
     select(
         ChannelMember.channel_id,
         ChannelMember.last_read_seq,
-        func.max(Message.seq).label("newest"),
-        func.count(Message.seq).filter(
+        select(func.max(Message.seq)).where(_VISIBLE).scalar_subquery().label("newest"),
+        select(func.count())
+        .select_from(Message)
+        .where(
+            _VISIBLE,
             Message.sender_id != _USER_ID,
             Message.seq > ChannelMember.last_read_seq,
-        ).label("unread"),
-    )
-    .outerjoin(
-        Message,
-        and_(
-            Message.channel_id == ChannelMember.channel_id,
-            Message.deleted_at.is_(None),
-        ),
+        )
+        .scalar_subquery()
+        .label("unread"),
     )
     .where(ChannelMember.user_id == _USER_ID)
-    .group_by(ChannelMember.id, ChannelMember.channel_id, ChannelMember.last_read_seq)
     .subquery()
 )
 _READ_STATES = select(_POSITIONS, Message.created_at).outerjoin(
@@ -116,8 +119,7 @@ async def get_user_channels(db: AsyncSession, user_id: str) -> list[Channel]:
 
 async def get_read_states(db: AsyncSession, user_id: str) -> list[dict]:
     """Read position, newest message and unread count for each of the
-    user's channels. Grouped queries over `messages.channel_id`, which is
-    indexed, rather than one per channel.
+    user's channels, in one statement.
     """
     rows = await db.execute(_READ_STATES, {"user_id": user_id})
     return [
