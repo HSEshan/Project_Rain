@@ -1,12 +1,10 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FiEdit2, FiImage, FiSend, FiTrash2, FiX } from "react-icons/fi";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FiImage, FiSend, FiX } from "react-icons/fi";
 import type { Attachment } from "../shared/types";
 import { useWebSocket } from "../utils/WebsocketProvider";
 import { useMessageStore, type StoredMessage } from "../shared/messageStore";
 import { useReadStore } from "../shared/readStore";
 import { useChannel } from "../shared/channelQueries";
-import { deleteMessage, patchMessage } from "../shared/messageApiClient";
-import { errorText } from "../shared/errors";
 import { useGuild, useGuildMembers } from "../guild/queries";
 import { can } from "../guild/permissions";
 import { GuildPermission } from "../guild/types";
@@ -19,15 +17,14 @@ import {
 } from "../utils/eventType";
 import { useAuth } from "../auth/AuthContext";
 import { useUserStore } from "../shared/userStore";
-import Avatar from "../shared/Avatar";
 import { Button } from "../shared/Button";
 import Spinner from "../shared/Spinner";
 import ViewHeader from "../shared/ViewHeader";
-import ProfileTrigger from "../profile/ProfileTrigger";
-import AttachmentGallery from "../media/AttachmentGallery";
 import EmojiPicker from "./EmojiPicker";
 import { useShownMessages } from "./useShownMessages";
-import { isJumboEmoji } from "./emoji";
+import { MAX_DRAFT_LENGTH, insertAtCaret } from "./draft";
+import { MessageRow } from "./MessageRow";
+import { buildRows } from "./messageRows";
 import { useAttachmentDrafts } from "../media/useAttachmentDrafts";
 import { sendUntilSeen } from "../shared/unseenMessages";
 import {
@@ -35,345 +32,9 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from "../media/apiClient";
 
-/** The gateway's MAX_MESSAGE_LENGTH; it drops anything longer. */
-const MAX_DRAFT_LENGTH = 4000;
-
-/**
- * Put `insert` at the textarea's caret, replacing any selection, and move the
- * caret after it. Null when the result would exceed the length limit. The
- * textarea keeps its selection while the emoji picker has focus, so it is still
- * there to read when a pick arrives.
- */
-function insertAtCaret(
-  node: HTMLTextAreaElement | null,
-  value: string,
-  insert: string
-): { next: string; place: () => void } | null {
-  const start = node?.selectionStart ?? value.length;
-  const end = node?.selectionEnd ?? value.length;
-  const next = value.slice(0, start) + insert + value.slice(end);
-  if (next.length > MAX_DRAFT_LENGTH) return null;
-  const caret = start + insert.length;
-  return { next, place: () => node?.setSelectionRange(caret, caret) };
-}
-
 /** The rule in index.css stops CSS motion; a scroll asked for here is ours. */
 const prefersReducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-
-/** Messages from the same person within this window share one header. */
-const GROUP_WINDOW_MS = 5 * 60 * 1000;
-
-function dayLabel(iso: string): string {
-  const date = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-
-  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  if (sameDay(date, yesterday)) return "Yesterday";
-  return date.toLocaleDateString(undefined, {
-    month: "long",
-    day: "numeric",
-    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
-  });
-}
-
-const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
-/**
- * The time without its AM/PM, for the gutter beside a grouped message. The
- * gutter is only as wide as an avatar, and "10:42 AM" is not; the full time is
- * one line up in the group's header and in the title.
- */
-const shortTimeLabel = (iso: string) =>
-  new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
-    .formatToParts(new Date(iso))
-    .filter((part) => part.type !== "dayPeriod")
-    .map((part) => part.value)
-    .join("")
-    .trim();
-
-type Row =
-  | { kind: "day"; key: string; label: string }
-  | { kind: "message"; key: string; message: StoredMessage; grouped: boolean };
-
-/**
- * Flatten the message list into render rows: date separators, plus a flag for
- * whether each message continues the previous author's run. Doing this once
- * here keeps the row component free of neighbour lookups.
- */
-function buildRows(messages: StoredMessage[], today: string): Row[] {
-  const rows: Row[] = [];
-  let lastDay = "";
-  let previous: StoredMessage | undefined;
-
-  for (const message of messages) {
-    const day = new Date(message.created_at).toDateString();
-    if (day !== lastDay) {
-      rows.push({
-        kind: "day",
-        key: "day-" + day,
-        label: day === today ? "Today" : dayLabel(message.created_at),
-      });
-      lastDay = day;
-      previous = undefined;
-    }
-    const grouped =
-      !!previous &&
-      previous.sender_id === message.sender_id &&
-      new Date(message.created_at).getTime() -
-        new Date(previous.created_at).getTime() <
-        GROUP_WINDOW_MS;
-
-    rows.push({ kind: "message", key: message.id, message, grouped });
-    previous = message;
-  }
-  return rows;
-}
-
-/** Edit in place. Enter saves and Escape cancels, as in the composer. */
-function MessageEditor({
-  message,
-  onDone,
-}: {
-  message: StoredMessage;
-  onDone: () => void;
-}) {
-  const updateMessage = useMessageStore((state) => state.updateMessage);
-  const [text, setText] = useState(message.content);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const save = async () => {
-    if (text === message.content) return onDone();
-    setBusy(true);
-    setError("");
-    try {
-      const saved = await patchMessage(message.id, text);
-      // Yours is the one client that must not wait for the event to catch up
-      updateMessage(message.id, {
-        content: saved.content,
-        edited_at: saved.edited_at,
-        change_seq: saved.change_seq,
-      });
-      onDone();
-    } catch (err) {
-      setError(errorText(err, "Could not save that edit."));
-      setBusy(false);
-    }
-  };
-
-  return (
-    // `relative` so the picker's popover anchors to the editor
-    <div className="relative mt-0.5">
-      <textarea
-        ref={editorRef}
-        autoFocus
-        aria-label="Edit message"
-        value={text}
-        rows={Math.min(text.split("\n").length, 8)}
-        maxLength={MAX_DRAFT_LENGTH}
-        disabled={busy}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Escape" && !e.defaultPrevented) onDone();
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            void save();
-          }
-        }}
-        className="w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-[15px] text-white focus:border-mist focus:outline-none focus:ring-1 focus:ring-mist"
-      />
-      <div className="flex items-center gap-2">
-        <EmojiPicker
-          disabled={busy}
-          onPick={(emoji) => {
-            const result = insertAtCaret(editorRef.current, text, emoji);
-            if (!result) return;
-            setText(result.next);
-            requestAnimationFrame(result.place);
-          }}
-        />
-        {error ? (
-          <p role="alert" className="text-xs text-danger">{error}</p>
-        ) : (
-          <p className="text-[11px] text-muted">
-            Enter to save, Escape to cancel
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const MessageRow = memo(function MessageRow({
-  message,
-  grouped,
-  isMine,
-  canDelete,
-  selfName,
-  onEdited,
-}: {
-  message: StoredMessage;
-  grouped: boolean;
-  isMine: boolean;
-  canDelete: boolean;
-  selfName?: string;
-  /** The editor closed, and the focus it held needs somewhere to go. */
-  onEdited: () => void;
-}) {
-  const removeMessage = useMessageStore((state) => state.removeMessage);
-  const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState("");
-
-  const remove = async () => {
-    setDeleting(true);
-    setError("");
-    try {
-      await deleteMessage(message.id);
-      removeMessage(message.id);
-    } catch (err) {
-      setError(errorText(err, "Could not delete that message."));
-      setConfirming(false);
-      setDeleting(false);
-    }
-  };
-
-  const author = useUserStore((state) => state.users[message.sender_id]);
-  // The label says "You", but the avatar still needs a real name to derive an
-  // initial from — the user store does not necessarily hold the current user.
-  const authorName = isMine ? selfName : author?.username;
-  const label = isMine ? "You" : authorName ?? "…";
-
-  return (
-    <div
-      className={`group relative flex gap-3 px-4 transition-colors hover:bg-surface sm:px-6 ${
-        grouped ? "py-0.5" : "pb-0.5 pt-4"
-      }`}
-    >
-      {(isMine || canDelete) && !editing && (
-        // A tap on a phone sets :hover, so this needs nothing of its own there.
-        // No pointer events until then, or an invisible delete button would sit
-        // over the end of the first line of text.
-        <div className="pointer-events-none absolute right-4 top-0 z-10 flex items-center gap-0.5 rounded-control border border-line bg-surface p-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 sm:right-6">
-          {confirming ? (
-            <>
-              <button
-                onClick={() => void remove()}
-                disabled={deleting}
-                className="rounded-control px-2 py-0.5 text-xs font-medium text-danger hover:bg-danger/15 disabled:opacity-50"
-              >
-                Delete
-              </button>
-              <button
-                onClick={() => setConfirming(false)}
-                className="rounded-control px-2 py-0.5 text-xs text-fog hover:bg-raised"
-              >
-                Keep
-              </button>
-            </>
-          ) : (
-            <>
-              {isMine && (
-                <button
-                  onClick={() => setEditing(true)}
-                  aria-label="Edit message"
-                  className="rounded-control p-1.5 text-muted hover:bg-raised hover:text-white"
-                >
-                  <FiEdit2 size={13} />
-                </button>
-              )}
-              <button
-                onClick={() => setConfirming(true)}
-                aria-label="Delete message"
-                className="rounded-control p-1.5 text-muted hover:bg-raised hover:text-danger"
-              >
-                <FiTrash2 size={13} />
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      {grouped ? (
-        // Keeps the text aligned and shows the timestamp only on hover, which
-        // is what stops a long run of messages becoming a wall of metadata.
-        <span
-          title={timeLabel(message.created_at)}
-          className="w-8 shrink-0 whitespace-nowrap pt-0.5 text-right text-[10px] tabular-nums leading-6 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-        >
-          {shortTimeLabel(message.created_at)}
-        </span>
-      ) : (
-        <ProfileTrigger
-          userId={message.sender_id}
-          label={authorName ? `View ${authorName}` : "View profile"}
-          className="mt-0.5 self-start"
-        >
-          <Avatar name={authorName} seed={message.sender_id} size="sm" />
-        </ProfileTrigger>
-      )}
-
-      <div className="min-w-0 flex-1">
-        {!grouped && (
-          <p className="mb-0.5 flex min-w-0 items-baseline gap-2">
-            {/* The name gives way to the time, never the other way round: a
-                shrinking time breaks at its space and drops "AM" a line. */}
-            <ProfileTrigger userId={message.sender_id} className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-white">
-                {label}
-              </span>
-            </ProfileTrigger>
-            <span className="shrink-0 whitespace-nowrap text-xs text-muted">
-              {timeLabel(message.created_at)}
-            </span>
-          </p>
-        )}
-        {/* A message can be images alone, and an empty paragraph would still
-            take a line of height above them. */}
-        {editing ? (
-          <MessageEditor
-            message={message}
-            onDone={() => {
-              setEditing(false);
-              onEdited();
-            }}
-          />
-        ) : (
-          message.content && (
-            <p
-              className={`whitespace-pre-wrap break-words text-mist ${
-                isJumboEmoji(message.content)
-                  ? "py-0.5 text-4xl leading-tight"
-                  : "text-[15px] leading-relaxed"
-              }`}
-            >
-              {message.content}
-              {message.edited_at && (
-                <span
-                  title={new Date(message.edited_at).toLocaleString()}
-                  className="ml-1.5 whitespace-nowrap text-[10px] text-muted"
-                >
-                  (edited)
-                </span>
-              )}
-            </p>
-          )
-        )}
-        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-        <AttachmentGallery attachments={message.attachments ?? []} />
-      </div>
-    </div>
-  );
-});
 
 export interface MessageViewProps {
   channelId: string;
@@ -390,10 +51,6 @@ export interface MessageViewProps {
   aboveComposer?: React.ReactNode;
 }
 
-/**
- * Chat surface for one channel. Channel-agnostic on purpose — DMs and guild
- * text channels are the same thing to the message store and the WS protocol.
- */
 /**
  * The shape of a conversation while its history is on the way. Known shape, so
  * not a spinner, and never the "no messages yet" copy, which would be a claim.
@@ -445,6 +102,10 @@ function channelSelector(channelId: string) {
   };
 }
 
+/**
+ * Chat surface for one channel. Channel-agnostic on purpose — DMs and guild
+ * text channels are the same thing to the message store and the WS protocol.
+ */
 export function MessageView({
   channelId,
   title,
