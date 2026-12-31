@@ -80,7 +80,7 @@ function VoiceRoster({ channelId }: { channelId: string }) {
   if (!participants?.length) return null;
 
   return (
-    <ul className="mt-0.5 space-y-1 pl-8">
+    <ul className="space-y-2.5 pb-2 pl-8 pt-1.5">
       {participants.map((userId) => (
         <li key={userId} className="flex items-center gap-2">
           <Avatar

@@ -108,7 +108,7 @@ export default function CallDock() {
           </span>
 
           <span className="min-w-0">
-            <span className="block text-xs font-medium text-live">
+            <span className="block truncate text-xs font-medium text-live">
               Voice connected
             </span>
             <span className="block truncate text-sm text-mist group-hover:text-white group-hover:underline">
@@ -121,7 +121,7 @@ export default function CallDock() {
 
           {/* Who is here and who is talking. Hidden on a phone, where the
               buttons need the width more than the faces do. */}
-          <span className="ml-auto hidden -space-x-2 sm:flex">
+          <span className="ml-auto hidden gap-2.5 px-1 sm:flex">
             {roster.slice(0, 5).map((userId) => (
               <Avatar
                 key={userId}
@@ -129,7 +129,6 @@ export default function CallDock() {
                 seed={userId}
                 size="xs"
                 speaking={speaking[userId] ?? false}
-                className="ring-2 ring-surface"
               />
             ))}
           </span>

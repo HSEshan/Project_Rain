@@ -52,7 +52,7 @@ function ParticipantTile({
   }
 
   return (
-    <div className="flex w-32 flex-col items-center gap-3 rounded-card border border-line bg-surface px-3 py-5 transition-colors hover:border-line-strong sm:w-36">
+    <div className="relative flex w-32 flex-col items-center gap-3 rounded-card border border-line bg-surface px-3 py-5 transition-colors hover:border-line-strong sm:w-36">
       <Avatar name={name} seed={userId} size="xl" speaking={speaking} />
       <div className="flex w-full items-center justify-center gap-1.5">
         <span className="truncate text-sm text-mist">{name}</span>
@@ -61,16 +61,14 @@ function ParticipantTile({
         )}
       </div>
       {isSelf && (
-        <span className="-mt-1.5 text-xs text-muted">
-          You
-        </span>
+        <span className="absolute left-2.5 top-2 text-xs text-muted">You</span>
       )}
     </div>
   );
 }
 
 /**
- * Control bar for a live session. Fixed to the bottom of the view so the
+ * Control bar for a live session. The view keeps it stuck to the bottom, so the
  * disconnect button is always reachable, however long the roster gets.
  */
 function ControlBar({
@@ -95,10 +93,10 @@ function ControlBar({
   onLeave: () => void;
 }) {
   const circle =
-    "flex h-12 w-12 items-center justify-center rounded-full transition-colors";
+    "flex h-11 w-11 items-center justify-center rounded-full transition-colors sm:h-12 sm:w-12";
 
   return (
-    <div className="border flex items-center gap-1.5 rounded-full sm:gap-2.5 p-2 shadow-lift">
+    <div className="flex items-center gap-1.5 rounded-full border bg-raised p-2 shadow-lift sm:gap-2.5">
       <button
         onClick={onMute}
         title={muted ? "Unmute" : "Mute"}
@@ -274,7 +272,7 @@ export default function VoiceChannelView({
           </p>
         )}
 
-        <div className="relative">
+        <div className={connected ? "sticky bottom-0 z-20" : "relative"}>
           {connected ? (
             <ControlBar
               muted={muted}

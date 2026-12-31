@@ -86,7 +86,11 @@ export default function Avatar({
   return (
     <span className={`relative inline-flex shrink-0 rounded-full ${className}`}>
       {speaking && (
-        <span className="absolute inset-0 z-10 rounded-full ring-2 ring-live ring-offset-2 ring-offset-surface" />
+        <span
+          className={`absolute inset-0 z-10 rounded-full ring-2 ring-live ring-offset-surface ${
+            size === "xs" ? "ring-offset-1" : "ring-offset-2"
+          }`}
+        />
       )}
       {showImage ? (
         <img

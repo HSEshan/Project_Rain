@@ -192,7 +192,7 @@ export default function CallBar({ channelId }: { channelId: string }) {
             : "border-line-strong bg-surface"
         }`}
       >
-        <span className="flex -space-x-2">
+        <span className="flex gap-2.5 px-1">
           {roster.slice(0, 4).map((userId) => (
             <Avatar
               key={userId}
@@ -200,7 +200,6 @@ export default function CallBar({ channelId }: { channelId: string }) {
               seed={userId}
               size="xs"
               speaking={speaking[userId] ?? false}
-              className="ring-2 ring-canvas"
             />
           ))}
         </span>

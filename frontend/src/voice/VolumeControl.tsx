@@ -59,7 +59,7 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
     };
   }, [open]);
 
-  const size = compact ? "h-9 w-9" : "h-12 w-12";
+  const size = compact ? "h-9 w-9" : "h-11 w-11 sm:h-12 sm:w-12";
   const icon = compact ? 15 : 17;
 
   // Nothing audible, nothing to adjust. Hooks run first so this stays a valid
