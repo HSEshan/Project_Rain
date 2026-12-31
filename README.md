@@ -43,6 +43,7 @@ and every gateway holding a recipient passes it on. Audio and video never touch 
 | `backend/ws_gateway/` | FastAPI websockets: receives messages, saves them and delivers every event |
 | `backend/libs/` | Shared by both: database models, event format, permissions, rate limits |
 | `backend/tests/` | End-to-end checks against a running stack, and the [load tests](backend/tests/load/README.md) |
+| `blog/` | Builds the pages at `/blog` from Markdown posts kept elsewhere ([README](blog/README.md)) |
 | `k8s/` | The same images on Kubernetes, with autoscaling ([README](k8s/README.md)) |
 | `aws/` | A proof of concept on AWS with Terraform ([README](aws/README.md)) |
 

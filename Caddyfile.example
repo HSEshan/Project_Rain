@@ -66,6 +66,23 @@
         reverse_proxy livekit:7880
     }
 
+    # --- Blog --- plain files made by blog/build.py. The style sheet's address
+    # changes with it and the font never does; the rest is checked on every visit.
+    redir /blog /blog/
+    handle_path /blog/* {
+        root * /srv/blog
+        @missing {
+            not path /
+            not file {path} {path}/index.html
+        }
+        redir @missing /blog/
+        @lasting path /style.css /inter.woff2
+        header @lasting Cache-Control "public, max-age=31536000, immutable"
+        @checked not path /style.css /inter.woff2
+        header @checked Cache-Control "no-cache"
+        file_server
+    }
+
     # --- Everything else -> frontend (SPA) ---
     handle /* {
         reverse_proxy frontend:80

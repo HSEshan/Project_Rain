@@ -1,0 +1,211 @@
+/* The same look as the app. Its colours are defined in frontend/tailwind.config.js. */
+@font-face {
+  font-family: "Inter Rain";
+  src: url("/blog/inter.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --canvas: #08090a;
+  --surface: #0f1011;
+  --line: #23252a;
+  --mist: #d0d6e0;
+  --fog: #9aa0aa;
+  --accent: #22d3ee;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--mist);
+  font: 17px/1.7 "Inter Rain", ui-sans-serif, system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+
+nav,
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  font-size: 14px;
+}
+
+nav a {
+  color: var(--mist);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: white;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: white;
+  font-size: 19px;
+  font-weight: 590;
+}
+
+main {
+  padding-top: 48px;
+  padding-bottom: 96px;
+}
+
+h1,
+h2,
+h3 {
+  color: white;
+  font-weight: 510;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0 0 32px;
+  font-size: clamp(32px, 6vw, 44px);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 48px 0 12px;
+  font-size: 26px;
+}
+
+h3 {
+  margin: 32px 0 8px;
+  font-size: 19px;
+}
+
+time {
+  display: block;
+  color: var(--fog);
+  font-size: 14px;
+}
+
+article header time {
+  margin-bottom: 12px;
+}
+
+main a {
+  color: white;
+  text-decoration-color: var(--fog);
+  text-underline-offset: 4px;
+}
+
+main a:hover {
+  text-decoration-color: white;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.posts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.posts a {
+  display: block;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.posts h2 {
+  margin: 4px 0;
+  font-size: 21px;
+}
+
+.posts p {
+  margin: 0;
+  color: var(--fog);
+}
+
+.posts a:hover h2 {
+  text-decoration: underline;
+}
+
+.back {
+  margin-top: 64px;
+  font-size: 15px;
+}
+
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+article img,
+article video {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+code {
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: var(--line);
+  font: 0.88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  line-height: 1.55;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+}
+
+blockquote {
+  margin: 24px 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+  color: var(--fog);
+}
+
+/* Scrolls by itself, so a wide one never moves the page */
+table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+th,
+td {
+  padding: 8px 14px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: white;
+  font-weight: 510;
+}

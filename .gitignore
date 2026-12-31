@@ -118,3 +118,6 @@ timeline.archive.md
 backend/tests/load/tokens*.json
 backend/tests/load/u[0-9]*.json
 backend/tests/load/monitor.log
+
+# Built by blog/build.py. Posts are never kept in this repository
+/blog_site/

@@ -155,6 +155,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       - media_data:/srv/media:ro
+      - ./blog_site:/srv/blog:ro
 
 volumes:
   postgres_data:

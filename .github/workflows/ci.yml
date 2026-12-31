@@ -43,6 +43,11 @@ jobs:
       - name: check_config tests
         run: python -m unittest discover -s backend/tests/unit -v
 
+      - name: Blog builder tests
+        run: |
+          pip install -q -r blog/requirements.txt
+          python -m unittest discover -s blog -v
+
       - name: Python lint and format
         # Rules are in pyproject.toml. Pinned: a new version can add findings
         run: |
