@@ -25,16 +25,26 @@ export async function filterIncoming(
   const plain = element.srcObject as MediaStream;
   const audio = (context ??= new AudioContext({ sampleRate: SAMPLE_RATE }));
   users++;
-  let node: AudioWorkletNode;
+  let node: AudioWorkletNode | undefined;
+  let source: MediaStreamAudioSourceNode | undefined;
+  let output: MediaStreamAudioDestinationNode;
   try {
     node = await createNoiseNode(audio, "light", onStopped);
+    // LiveKit can detach and reuse the element while the model loads.
+    if (element.srcObject !== plain) {
+      node.port.postMessage("close");
+      release();
+      return () => {};
+    }
+    source = audio.createMediaStreamSource(plain);
+    output = audio.createMediaStreamDestination();
+    source.connect(node).connect(output);
   } catch (error) {
+    source?.disconnect();
+    node?.port.postMessage("close");
     release();
     throw error;
   }
-  const source = audio.createMediaStreamSource(plain);
-  const output = audio.createMediaStreamDestination();
-  source.connect(node).connect(output);
 
   // Chrome only passes a remote track on while some element plays it
   const keepAlive = new Audio();

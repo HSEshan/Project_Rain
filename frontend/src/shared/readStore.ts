@@ -174,6 +174,12 @@ export const useReadStore = create<ReadStore>((set, get) => ({
     const current = get().reads[channelId];
     const upTo = seq ?? current?.newestSeq ?? 0;
     readThrough(channelId, upTo);
+    // Live numbers include deleted messages for deduplication. Prefer the
+    // surviving messages when we hold the whole interval after a partial read.
+    const unread = current && upTo < current.newestSeq
+      ? heldUnread(channelId, Math.max(current.lastReadSeq, upTo)) ??
+        live.get(channelId)?.numbers.size ?? 0
+      : 0;
     const alreadyRead =
       current &&
       current.unread === 0 &&
@@ -186,8 +192,7 @@ export const useReadStore = create<ReadStore>((set, get) => ({
           lastReadSeq: Math.max(current?.lastReadSeq ?? 0, upTo),
           newestSeq: Math.max(current?.newestSeq ?? 0, upTo),
           lastMessageAt: current?.lastMessageAt ?? null,
-          // A delayed send can arrive after someone else's newer message.
-          unread: live.get(channelId)?.numbers.size ?? 0,
+          unread,
         },
       },
     }));
