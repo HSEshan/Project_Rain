@@ -23,8 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from libs.event.schema import Event, EventType, TargetType
 from src.core.config import settings
-from src.event import event_queue as event_queue_module
-from src.event.event_queue import EventQueue
+from src.event import queue as event_queue_module
+from src.event.queue import EventQueue
 
 CHANNEL = str(uuid4())
 SENDER = str(uuid4())
@@ -262,7 +262,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
 
     async def exercise_retry(self, lost_reply):
         from libs.event.schema import SEQ_KEY
-        from src.event.event_dispatcher import EventDispatcher
+        from src.event.dispatcher import EventDispatcher
 
         dispatcher = EventDispatcher()
         self.queue.set_event_dispatcher(dispatcher)
@@ -317,7 +317,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             side_effect=lambda session, events: events
         )
         dispatcher.message_event_dispatcher.dispatch_events = persist
-        with mock.patch("src.event.event_dispatcher.outbox.add", save):
+        with mock.patch("src.event.dispatcher.outbox.add", save):
             await self.queue.enqueue_event(first)
             await self.queue.enqueue_event(second)
             await asyncio.wait_for(done.wait(), 2)
@@ -327,7 +327,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(attempts, 4)
 
     def test_upload_ids_are_not_sent_on_and_survive_a_retry(self):
-        from src.event.event_dispatcher import _outgoing
+        from src.event.dispatcher import _outgoing
         from src.message.dispatcher import ATTACHMENT_IDS_KEY
 
         event = message(1)
@@ -344,7 +344,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_one_stored_elsewhere_does_not_mean_the_batch_was(self):
         """A commit failed. Meanwhile one sender sent their message again, through
         another gateway, which stored it. The others' are not stored yet."""
-        from src.event.event_dispatcher import EventDispatcher
+        from src.event.dispatcher import EventDispatcher
 
         dispatcher = EventDispatcher()
         theirs, waiting = message(1), message(2)
@@ -368,7 +368,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(messages, "committed", committed),
             mock.patch.object(messages, "authorized", side_effect=lambda _s, e: e),
             mock.patch.object(messages, "dispatch_events", store),
-            mock.patch("src.event.event_dispatcher.outbox.add", mock.AsyncMock()),
+            mock.patch("src.event.dispatcher.outbox.add", mock.AsyncMock()),
         ):
             await dispatcher.dispatch_events({EventType.MESSAGE: [theirs, waiting]})
         self.assertEqual(session.commit.await_count, 2)
@@ -385,7 +385,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
 
     async def retry_until_given_up(self, budget):
         """Dispatch against a database that always refuses; return the tries."""
-        from src.event import event_dispatcher as module
+        from src.event import dispatcher as module
 
         dispatcher = module.EventDispatcher()
         tries = 0

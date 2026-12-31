@@ -20,7 +20,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from signed_in import open_as
-from src.api import router
+from src.api import routes as router
 from src.database import bounded
 from src.websocket import snapshot
 from src.websocket.manager import MAX_PENDING_FRAMES, websocket_manager

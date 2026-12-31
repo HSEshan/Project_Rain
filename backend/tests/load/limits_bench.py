@@ -108,7 +108,7 @@ def message(rooms) -> Event:
 
 def gateway(database, rooms, batch, start, results):
     """One gateway process, saving batches until time is up."""
-    from src.event.event_dispatcher import EventDispatcher
+    from src.event.dispatcher import EventDispatcher
 
     async def main():
         engine = create_engine(url(database))

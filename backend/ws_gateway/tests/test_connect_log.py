@@ -12,7 +12,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import structlog
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.websocket.manager import WebsocketManager
 from test_routing_race import CHANNELS, FakeBus, FakeRedis
 

@@ -3,7 +3,7 @@ import structlog
 from fastapi import WebSocket, WebSocketException, status
 from jwt import PyJWTError
 from libs.cookies import access_cookie_name
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.core.config import settings
 
 SECRET_KEY = settings.SECRET_KEY

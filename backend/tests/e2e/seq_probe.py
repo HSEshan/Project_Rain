@@ -18,7 +18,7 @@ sys.path.insert(0, "/app")
 from libs.db import Channel, Message
 from libs.event.schema import Event, EventType, TargetType
 from sqlalchemy import select
-from src.database.config import AsyncSessionLocal
+from src.database.core import AsyncSessionLocal
 from src.message.dispatcher import MessageEventDispatcher
 
 ctx = json.loads(sys.argv[1])

@@ -5,7 +5,7 @@ import structlog
 from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
 from sqlalchemy import bindparam, text
-from src.database.config import AsyncSessionLocal
+from src.database.core import AsyncSessionLocal
 
 logger = structlog.get_logger()
 

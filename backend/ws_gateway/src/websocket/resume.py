@@ -25,7 +25,7 @@ from libs.db.changes import ChangeFeed, read_changes
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.bounded import read_in_time
-from src.database.config import AsyncSessionLocal
+from src.database.core import AsyncSessionLocal
 from src.message.ingest import parse_client_frame
 
 RESUME = "resume"

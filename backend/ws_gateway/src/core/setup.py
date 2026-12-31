@@ -9,7 +9,7 @@ from libs.event.bus import FanoutBus, bus_client
 from libs.event.schema import Event
 from pydantic import ValidationError
 from sqlalchemy import text
-from src.api.router import router as websocket_router
+from src.api.routes import router as websocket_router
 from src.core.capacity import (
     fd_reserve,
     fd_soft_limit,
@@ -18,10 +18,10 @@ from src.core.capacity import (
 )
 from src.core.config import settings
 from src.core.metrics import serve_metrics
-from src.database.config import engine
-from src.event.event_dispatcher import event_dispatcher
-from src.event.event_queue import event_queue
-from src.redis.redis_manager import RedisManager
+from src.database.core import engine
+from src.event.dispatcher import event_dispatcher
+from src.event.queue import event_queue
+from src.redis.manager import RedisManager
 from src.websocket.manager import websocket_manager
 
 logger = structlog.get_logger()

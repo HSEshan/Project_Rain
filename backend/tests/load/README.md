@@ -125,7 +125,7 @@ on top of the one above:
 |---|---|---|---|
 | Original, `BATCH_INTERVAL_MS=1` | 617 | 1130 | prod as it was |
 | `BATCH_INTERVAL_MS=5` | 559 | 1018 | `ws_gateway.env`, applied to prod |
-| debug logs level-filtered, events serialised once | 536 | 1003 | `libs/logging.py`, `event_dispatcher.py` |
+| debug logs level-filtered, events serialised once | 536 | 1003 | `libs/logging.py`, `event/dispatcher.py` |
 | `--ws-per-message-deflate false` | 477 | 923 | `Dockerfile.prod` CMD |
 | uvloop | 446 | 875 | `requirements.txt` |
 | `--ws websockets-sansio` | 428 | 854 | not adopted: within noise, and newer |

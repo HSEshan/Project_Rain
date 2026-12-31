@@ -18,7 +18,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from libs.db.changes import ChangeFeed
-from src.api import router
+from src.api import routes as router
 from src.core.config import settings
 from src.websocket import resume
 from src.websocket.manager import websocket_manager

@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.core import setup
 from src.websocket import manager as manager_module
 from test_routing_race import (

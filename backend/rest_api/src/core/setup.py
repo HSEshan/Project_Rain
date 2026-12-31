@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.routes import master_router
 from src.core.config import ENVIRONMENT, settings
-from src.core.utils import shutdown_event, startup_event
+from src.core.lifecycle import shutdown_event, startup_event
 from src.database.core import get_db
 from src.realtime.publisher import realtime_publisher
 

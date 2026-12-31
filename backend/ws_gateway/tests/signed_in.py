@@ -2,7 +2,7 @@
 
 import asyncio
 
-from src.api import router
+from src.api import routes as router
 from src.auth.service import ACCESS_COOKIE_NAME
 from src.core.config import settings
 

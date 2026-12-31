@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.websocket.manager import WebsocketManager
 
 USER = "user-1"

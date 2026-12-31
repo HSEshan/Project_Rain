@@ -4,10 +4,10 @@ import structlog
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from libs.rate_limit import hit
 from libs.sessions import is_revoked
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.auth.service import access_token_from, get_current_user_ws
 from src.core.config import settings
-from src.event.event_queue import event_queue
+from src.event.queue import event_queue
 from src.message.ingest import (
     MESSAGE_RATE,
     build_client_event,
@@ -59,7 +59,7 @@ async def websocket_endpoint(websocket: WebSocket):
             # here: a socket may not outlive the token that opened it. A sign-out
             # closes it sooner (`close_session`); this bounds the rest, and the
             # client already answers 1008 by renewing and reconnecting
-            # (`frontend/src/utils/WebsocketProvider.tsx`).
+            # (`frontend/src/realtime/WebsocketProvider.tsx`).
             try:
                 message = await asyncio.wait_for(
                     websocket.receive(),

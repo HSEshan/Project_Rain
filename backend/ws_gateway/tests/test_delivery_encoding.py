@@ -20,9 +20,9 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from libs.event.schema import Event, EventType, TargetType
-from src.auth.models import CurrentUser
-from src.event import event_dispatcher as dispatcher_module
-from src.event.event_dispatcher import EventDispatcher
+from src.auth.schemas import CurrentUser
+from src.event import dispatcher as dispatcher_module
+from src.event.dispatcher import EventDispatcher
 from test_routing_race import FakeRedis, make_manager
 from test_token_expiry import RecordingSocket
 

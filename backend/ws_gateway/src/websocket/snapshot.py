@@ -30,7 +30,7 @@ from libs.rediskeys import RediKeys
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.bounded import read_in_time
-from src.database.config import AsyncSessionLocal
+from src.database.core import AsyncSessionLocal
 
 READY = "ready"
 

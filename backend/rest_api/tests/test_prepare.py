@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from src import prepare
-from src.core import utils
+from src.core import lifecycle
 
 
 @pytest.fixture
@@ -13,15 +13,15 @@ def startup(monkeypatch):
     calls = Mock()
     for name in ("wait_for_database", "run_migrations", "wait_for_schema", "seed_demo_account"):
         mock = AsyncMock()
-        monkeypatch.setattr(utils, name, mock)
+        monkeypatch.setattr(lifecycle, name, mock)
         calls.attach_mock(mock, name)
-    monkeypatch.setattr(utils.realtime_publisher, "start", AsyncMock())
+    monkeypatch.setattr(lifecycle.realtime_publisher, "start", AsyncMock())
     monkeypatch.setattr("src.media.storage.check_media_writable", Mock())
-    monkeypatch.setattr(utils.settings, "DEMO_ENABLED", True)
+    monkeypatch.setattr(lifecycle.settings, "DEMO_ENABLED", True)
 
     def run(prepares: bool) -> list[str]:
-        monkeypatch.setattr(utils.settings, "PREPARE_ON_START", prepares)
-        asyncio.run(utils.startup_event())
+        monkeypatch.setattr(lifecycle.settings, "PREPARE_ON_START", prepares)
+        asyncio.run(lifecycle.startup_event())
         return [call[0] for call in calls.mock_calls]
 
     return run

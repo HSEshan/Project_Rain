@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from libs.demo import DEMO_EMAIL
 from redis.exceptions import ConnectionError as RedisConnectionError
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.core.config import settings
 from src.websocket import manager as manager_module
 from src.websocket.manager import (

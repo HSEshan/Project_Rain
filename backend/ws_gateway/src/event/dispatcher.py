@@ -11,7 +11,7 @@ from libs.event.schema import (
     TargetType,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.database.config import AsyncSessionLocal
+from src.database.core import AsyncSessionLocal
 from src.message.dispatcher import (
     ATTACHMENT_IDS_KEY,
     MessageEventDispatcher,

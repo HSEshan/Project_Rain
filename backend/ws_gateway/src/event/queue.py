@@ -4,7 +4,7 @@ from collections import defaultdict
 import structlog
 from libs.event.schema import Event
 from src.core.config import settings
-from src.event.event_dispatcher import EventDispatcher
+from src.event.dispatcher import EventDispatcher
 
 logger = structlog.get_logger()
 

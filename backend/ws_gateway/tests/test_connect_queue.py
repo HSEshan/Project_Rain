@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi import status
 from signed_in import open_as
-from src.api import router
+from src.api import routes as router
 from src.websocket.manager import websocket_manager
 from test_routing_race import CHANNELS, FakeBus, FakeRedis
 from test_socket_lifecycle import ScriptedSocket, token

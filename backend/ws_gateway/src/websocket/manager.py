@@ -10,10 +10,10 @@ from fastapi import WebSocket, status
 from libs.event.bus import FanoutBus, channel_topic, user_topic
 from libs.rate_limit import RateLimit, hit
 from libs.sessions import is_revoked, revoked_among
-from src.auth.models import CurrentUser
+from src.auth.schemas import CurrentUser
 from src.core.capacity import FD_LOG_INTERVAL_SECONDS, RateLimitedLog
 from src.core.config import settings
-from src.redis.redis_manager import RedisManager
+from src.redis.manager import RedisManager
 from src.websocket.mapping import UserMapping
 
 logger = structlog.get_logger()

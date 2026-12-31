@@ -18,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import jwt
 from fastapi import FastAPI
-from src.api import router as router_module
-from src.api.router import router
+from src.api import routes as router_module
+from src.api.routes import router
 from src.auth.service import ACCESS_COOKIE_NAME
 from src.core.config import Settings, settings
 from src.websocket.manager import websocket_manager

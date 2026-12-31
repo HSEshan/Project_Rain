@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import jwt
 from signed_in import open_as
-from src.api import router
+from src.api import routes as router
 from src.core.config import settings
 from src.websocket.manager import (
     MAX_SOCKETS_PER_USER,
