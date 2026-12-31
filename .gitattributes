@@ -1,2 +1,3 @@
-contract/openapi.json text eol=lf
-frontend/src/generated/api.ts text eol=lf
+# Written by backend/export_contract.py and `npm run types`: GitHub folds them in a diff
+contract/openapi.json text eol=lf linguist-generated=true
+frontend/src/generated/api.ts text eol=lf linguist-generated=true

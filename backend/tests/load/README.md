@@ -51,7 +51,7 @@ once. CI runs it with 100 users and 50 messages a second against the dev stack
 (`ci.yml`, "Light load"). It guards against loss. The limit on the median only
 catches a stall: a shared runner's speed is not a measurement.
 
-## Results, 2026-11-28 (droplet: 1 vCPU, 2 GB, no swap; insurance-platform stopped)
+## Results, 2026-11-28 (droplet: 1 vCPU, 2 GB, no swap; the other project stopped)
 
 Rooms of 20, client on a home connection (~55 ms round trip). Latency is send
 to delivery for every room member, measured after the ramp. No message was
@@ -91,7 +91,7 @@ to sockets is still half the cost. Nothing was dropped in any run.
 
 1. **Host Nginx `worker_connections 768`** (1 worker on 1 vCPU). A proxied
    websocket holds two connections, so the whole box takes about 380 sockets,
-   shared with insurance-platform. This is today's ceiling.
+   shared with the other project. This is today's ceiling.
 2. **ws_gateway's open-file limit, 1024.** About 970 sockets. Past it the
    accept loop spins on `EMFILE` and latency collapses for everyone, not just
    the refused connections.
@@ -106,7 +106,7 @@ Not measured: voice and video (LiveKit), REST under load, multiple gateways.
 
 ## Tuning, 2026-11-28 (second pass)
 
-Same droplet, insurance-platform stopped, rooms of 20. Two changes of method:
+Same droplet, the other project stopped, rooms of 20. Two changes of method:
 
 - **CPU per delivery is the metric, not latency.** Near saturation one setting
   gave p95 360 ms and then 848 ms on a repeat. `cpusnap.sh` before and after a
@@ -186,7 +186,7 @@ In order of payoff per effort:
 1. **Remove docker-proxy from the path.** Every byte between Nginx and Caddy
    goes through Docker's userland proxy (8% at 150 messages/s).
    `"userland-proxy": false` in `/etc/docker/daemon.json` (sudo; affects
-   insurance-platform too, needs a Docker restart), or Nginx proxying straight
+   the other project too, needs a Docker restart), or Nginx proxying straight
    to the edge container's address.
 2. **Per-socket send queue with one long-lived writer task.** Replaces a Task
    per delivery with a `put_nowait`, and gives a natural place to cut off a
@@ -279,7 +279,7 @@ same vCPU will run out long before chat does.
    `/livekit` and the frontend, which are low volume. Removes Caddy's 10% CPU
    at load and its ~170 KB per socket, the largest single memory item.
 2. **docker-proxy off the path** (`"userland-proxy": false`, kernel NAT
-   instead). Needs sudo and a Docker restart, which restarts insurance-platform.
+   instead). Needs sudo and a Docker restart, which restarts the other project.
 3. **Pipeline Redis in `_register` and `reassert_routes`**, and take reassert
    out of the heartbeat loop. Without this, 10,000 users cannot work at all.
 4. **Own the socket layer**: the `websockets` asyncio server instead of

@@ -63,9 +63,8 @@ def fetch_media(url):
 
 def uploads(w):
     print("== uploads ==")
-    # Found while adding avatars (2026-09-29): this route returned ORM User rows
-    # with no response model, so every friend's email and bcrypt hash went to the
-    # client, the same leak `GET /users/` had. This is the check that it stays shut.
+    # The service returns ORM User rows: only the response model keeps the email
+    # and the password hash on the server.
     status, friends = call("GET", "/friendship/friends/me", token=w.alice["token"], expect=200)
     check(
         "friends list hides emails and password hashes",

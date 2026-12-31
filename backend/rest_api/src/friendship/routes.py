@@ -9,9 +9,8 @@ from src.utils.ids import PathId
 router = APIRouter(prefix="/friendship", tags=["friendship"])
 
 
-# `response_model` is the allowlist. The service returns ORM `User` rows, and
-# without it this route sent every friend's email and bcrypt hash to the client:
-# the same leak `GET /users/` had, found again 2026-09-29 while adding avatars.
+# `response_model` is the allowlist. The service returns ORM `User` rows, which
+# also hold the email and the password hash.
 @router.get(
     "/friends/me",
     response_model=list[UserResponse],
