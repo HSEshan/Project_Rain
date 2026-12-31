@@ -101,6 +101,8 @@ vi.mock("./apiClient", () => ({
 
 const setNoiseFilter = vi.hoisted(() => vi.fn());
 vi.mock("./noise/noiseFilter", () => ({ setNoiseFilter }));
+const filterIncoming = vi.hoisted(() => vi.fn());
+vi.mock("./noise/incomingNoise", () => ({ filterIncoming }));
 
 const { useVoiceStore } = await import("./voiceStore");
 
@@ -340,5 +342,72 @@ describe("noise cancellation", () => {
     expect(useVoiceStore.getState()).toMatchObject({ noiseFilter: "off", noiseFilterBusy: false });
     // Tried again on the next visit: being offline is not a choice
     expect(localStorage.getItem("rain.voice.noiseFilter")).toBe("standard");
+  });
+});
+
+describe("reducing someone else's noise", () => {
+  const pat = { identity: "p", name: "Pat" };
+  const stopFilter = vi.fn();
+
+  function plays(room: FakeRoom, source = "microphone", trackSid = source) {
+    const element = document.createElement("audio");
+    const track = { kind: "audio", attach: () => element, detach: () => [] };
+    room.handlers.get("trackSubscribed")?.(track, { source, trackSid }, pat);
+    return { element, stop: () => room.handlers.get("trackUnsubscribed")?.(track, { source, trackSid }, pat) };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    stopFilter.mockReset();
+    filterIncoming.mockReset().mockResolvedValue(stopFilter);
+    useVoiceStore.setState({ reducedNoise: {} });
+  });
+
+  it("is off until chosen, and leaves the sound of a shared screen alone", async () => {
+    const room = await joinedRoom();
+    const { element } = plays(room);
+    plays(room, "screen_share_audio");
+    await flush();
+    expect(filterIncoming).not.toHaveBeenCalled();
+
+    await useVoiceStore.getState().setReducedNoise("p", true);
+    expect(filterIncoming.mock.calls.map(([filtered]) => filtered)).toEqual([element]);
+    expect(localStorage.getItem("rain.voice.reducedNoise")).toBe('["p"]');
+
+    await useVoiceStore.getState().setReducedNoise("p", false);
+    expect(stopFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters a person who was chosen before as soon as they are heard", async () => {
+    const room = await joinedRoom();
+    useVoiceStore.setState({ reducedNoise: { p: true } });
+    plays(room);
+    await flush();
+    expect(filterIncoming).toHaveBeenCalledTimes(1);
+    await useVoiceStore.getState().leave();
+    expect(stopFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops a filter that was ready only after the person left", async () => {
+    const room = await joinedRoom();
+    const audio = plays(room);
+    let ready: (stop: () => void) => void = () => {};
+    filterIncoming.mockReturnValueOnce(new Promise((resolve) => (ready = resolve)));
+    const choosing = useVoiceStore.getState().setReducedNoise("p", true);
+    await flush();
+    audio.stop();
+    ready(stopFilter);
+    await choosing;
+    expect(stopFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to the plain sound, and says so, when the device cannot keep up", async () => {
+    const room = await joinedRoom();
+    plays(room);
+    await useVoiceStore.getState().setReducedNoise("p", true);
+    filterIncoming.mock.calls[0][1]("slow");
+    expect(stopFilter).toHaveBeenCalledTimes(1);
+    expect(useVoiceStore.getState().reducedNoise.p).toBe(false);
+    expect(useVoiceStore.getState().error).toContain("could not keep up");
   });
 });

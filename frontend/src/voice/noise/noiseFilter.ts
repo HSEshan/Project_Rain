@@ -11,7 +11,9 @@ import workletUrl from "./noise.worklet.ts?worker&url";
 import type { NoiseWorkletMessage, NoiseWorkletOptions } from "./noise.worklet";
 
 /** The only rate the model knows. */
-const SAMPLE_RATE = 48000;
+export const SAMPLE_RATE = 48000;
+
+export type StopReason = "slow" | "failed";
 
 /** Light needs half the processing power of standard and lets a little more through. */
 export type NoiseModel = "light" | "standard";
@@ -39,6 +41,32 @@ async function loadFiles(name: NoiseModel): Promise<NoiseWorkletOptions> {
   return { runtime, model };
 }
 
+/** A node that is ready to filter. `onStopped`: it only passes sound on now. */
+export async function createNoiseNode(
+  context: AudioContext,
+  model: NoiseModel,
+  onStopped: (reason: StopReason) => void
+): Promise<AudioWorkletNode> {
+  const processorOptions = await loadFiles(model);
+  await context.audioWorklet.addModule(workletUrl);
+  const node = new AudioWorkletNode(context, "noise-cancellation", {
+    channelCount: 1,
+    channelCountMode: "explicit",
+    outputChannelCount: [1],
+    processorOptions,
+  });
+  await new Promise<void>((resolve, reject) => {
+    node.onprocessorerror = () => reject(new Error("The noise model crashed"));
+    node.port.onmessage = ({ data }: MessageEvent<NoiseWorkletMessage>) =>
+      data === "ready" ? resolve() : reject(new Error(`The noise model ${data}`));
+  });
+  node.onprocessorerror = () => onStopped("failed");
+  node.port.onmessage = ({ data }: MessageEvent<NoiseWorkletMessage>) => {
+    if (data !== "ready") onStopped(data);
+  };
+  return node;
+}
+
 /** The microphone goes in, `processedTrack` comes out and is what gets sent. */
 class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> {
   name = "noise-cancellation";
@@ -46,31 +74,15 @@ class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProcessorOpti
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
 
-  constructor(readonly model: NoiseModel, private onStopped: (reason: "slow" | "failed") => void) {}
+  constructor(readonly model: NoiseModel, private onStopped: (reason: StopReason) => void) {}
 
   async init({ track }: { track: MediaStreamTrack }) {
-    const processorOptions = await loadFiles(this.model);
     // Not LiveKit's own context, which runs at whatever rate the speakers do
     const context = new AudioContext({ sampleRate: SAMPLE_RATE });
     this.context = context;
     try {
-      await context.audioWorklet.addModule(workletUrl);
-      const node = new AudioWorkletNode(context, "noise-cancellation", {
-        channelCount: 1,
-        channelCountMode: "explicit",
-        outputChannelCount: [1],
-        processorOptions,
-      });
+      const node = await createNoiseNode(context, this.model, this.onStopped);
       this.node = node;
-      await new Promise<void>((resolve, reject) => {
-        node.onprocessorerror = () => reject(new Error("The noise model crashed"));
-        node.port.onmessage = ({ data }: MessageEvent<NoiseWorkletMessage>) =>
-          data === "ready" ? resolve() : reject(new Error(`The noise model ${data}`));
-      });
-      node.onprocessorerror = () => this.onStopped("failed");
-      node.port.onmessage = ({ data }: MessageEvent<NoiseWorkletMessage>) => {
-        if (data !== "ready") this.onStopped(data);
-      };
       const output = context.createMediaStreamDestination();
       context.createMediaStreamSource(new MediaStream([track])).connect(node).connect(output);
       await context.resume();
@@ -117,7 +129,7 @@ export async function setNoiseFilter(
   track: LocalAudioTrack,
   model: NoiseModel | null,
   left: () => boolean,
-  onStopped: (reason: "slow" | "failed") => void
+  onStopped: (reason: StopReason) => void
 ): Promise<void> {
   const current = track.getProcessor() as NoiseFilter | undefined;
   if ((current?.model ?? null) === model) return;

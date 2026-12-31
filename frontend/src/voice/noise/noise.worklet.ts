@@ -15,16 +15,33 @@ import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 declare class AudioWorkletProcessor {
   readonly port: MessagePort;
 }
+/** Seconds of audio this thread has rendered. */
+declare const currentTime: number;
 declare function registerProcessor(name: string, processor: unknown): void;
 
 export type NoiseWorkletOptions = { runtime: ArrayBuffer; model: ArrayBuffer };
 export type NoiseWorkletMessage = "ready" | "slow" | "failed";
 
 const FRAME = 512;
-const FRAME_MS = (FRAME / 48000) * 1000;
-/** Judge the speed over about three seconds; `Date.now` is too coarse for one frame. */
-const SPEED_WINDOW = 280;
+/**
+ * A quiet frame is below -60 dBFS. After two seconds of those the model rests:
+ * most people in a call are silent. Two, so that it is still awake for the next
+ * click after a pause.
+ */
+const QUIET_POWER = 1e-6;
+const AWAKE_FRAMES = Math.round((2 * 48000) / FRAME);
+/**
+ * Everybody filtered here shares this thread, so they share its time. When they
+ * use too much, whoever notices stops, and the rest is judged again. Over three
+ * seconds, because `Date.now` is too coarse for one frame.
+ */
+const SPEED_WINDOW = 3;
 const MAX_LOAD = 0.5;
+let spentMs = 0;
+let countedFrom = 0;
+
+/** The runtime refuses a second start while the first is still going on. */
+let starting: Promise<unknown> = Promise.resolve();
 
 class NoiseProcessor extends AudioWorkletProcessor {
   private session: InferenceSession | null = null;
@@ -34,8 +51,7 @@ class NoiseProcessor extends AudioWorkletProcessor {
   private position = 0;
   private busy = false;
   private closed = false;
-  private frames = 0;
-  private spentMs = 0;
+  private quietFrames = 0;
 
   constructor(options: { processorOptions: NoiseWorkletOptions }) {
     super();
@@ -49,9 +65,11 @@ class NoiseProcessor extends AudioWorkletProcessor {
   private async load({ runtime, model }: NoiseWorkletOptions) {
     env.wasm.numThreads = 1;
     env.wasm.wasmBinary = runtime;
-    const session = await InferenceSession.create(new Uint8Array(model), {
-      executionProviders: ["wasm"],
-    });
+    const created = starting.then(() =>
+      InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] })
+    );
+    starting = created.catch(() => undefined);
+    const session = await created;
     if (this.closed) return void session.release();
     for (const input of session.inputMetadata) {
       if (!input.isTensor) continue;
@@ -92,11 +110,19 @@ class NoiseProcessor extends AudioWorkletProcessor {
     } finally {
       this.busy = false;
     }
-    this.spentMs += Date.now() - started;
-    if (++this.frames < SPEED_WINDOW) return;
-    if (this.spentMs > SPEED_WINDOW * FRAME_MS * MAX_LOAD) this.stop("slow");
-    this.frames = 0;
-    this.spentMs = 0;
+    spentMs += Date.now() - started;
+    const seconds = currentTime - countedFrom;
+    if (seconds < SPEED_WINDOW) return;
+    if (spentMs > seconds * 1000 * MAX_LOAD) this.stop("slow");
+    countedFrom = currentTime;
+    spentMs = 0;
+  }
+
+  private resting(): boolean {
+    let power = 0;
+    for (const sample of this.input) power += sample * sample;
+    this.quietFrames = power / FRAME < QUIET_POWER ? this.quietFrames + 1 : 0;
+    return this.quietFrames > AWAKE_FRAMES;
   }
 
   process([input]: Float32Array[][], [output]: Float32Array[][]) {
@@ -112,7 +138,8 @@ class NoiseProcessor extends AudioWorkletProcessor {
     this.position += heard.length;
     if (this.position === FRAME) {
       this.position = 0;
-      void this.clean(this.session);
+      if (this.resting()) this.output = this.input.slice();
+      else void this.clean(this.session);
     }
     return true;
   }

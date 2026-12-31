@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { FiSliders } from "react-icons/fi";
+import { FiCheck, FiSliders } from "react-icons/fi";
 import { useUserStore } from "../shared/userStore";
 import { useVoiceStore } from "./voiceStore";
 
@@ -39,6 +39,8 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
     noiseFilter,
     noiseFilterBusy,
     chooseNoiseFilter,
+    reducedNoise,
+    setReducedNoise,
   } = useVoiceStore();
   const users = useUserStore((state) => state.users);
   const [open, setOpen] = useState(false);
@@ -144,8 +146,13 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
                     // only sensible default for that.
                     value={userVolumes[userId] ?? 1}
                     onChange={(value) => setUserVolume(userId, value)}
+                    reducedNoise={!!reducedNoise[userId]}
+                    onReduceNoise={(on) => void setReducedNoise(userId, on)}
                   />
                 ))}
+                <p className="text-[11px] text-muted">
+                  Reduce noise only changes what you hear. Experimental.
+                </p>
               </div>
             </div>
           )}
@@ -159,19 +166,40 @@ function VolumeSlider({
   label,
   value,
   onChange,
+  reducedNoise,
+  onReduceNoise,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
+  reducedNoise?: boolean;
+  /** Only a person has noise to reduce; the master volume does not. */
+  onReduceNoise?: (on: boolean) => void;
 }) {
   const percent = Math.round(value * 100);
 
   return (
-    <label className="block">
-      <span className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-        <span className="truncate text-fog">{label}</span>
-        <span className="shrink-0 tabular-nums text-muted">{percent}%</span>
-      </span>
+    <div>
+      <div className="mb-1 flex items-center gap-2 text-[11px]">
+        <span className="min-w-0 flex-1 truncate text-fog">{label}</span>
+        {onReduceNoise && (
+          <button
+            type="button"
+            aria-pressed={reducedNoise}
+            aria-label={`Reduce noise from ${label}`}
+            onClick={() => onReduceNoise(!reducedNoise)}
+            className={`flex shrink-0 items-center gap-1 rounded-control border px-1.5 py-1 font-medium transition-colors ${
+              reducedNoise
+                ? "border-white bg-white text-canvas"
+                : "border-line-strong text-fog hover:text-white"
+            }`}
+          >
+            {reducedNoise && <FiCheck size={11} aria-hidden />}
+            Reduce noise
+          </button>
+        )}
+        <span className="w-8 shrink-0 text-right tabular-nums text-muted">{percent}%</span>
+      </div>
       <input
         type="range"
         min={0}
@@ -185,6 +213,6 @@ function VolumeSlider({
         aria-label={`${label} volume`}
         className="slider"
       />
-    </label>
+    </div>
   );
 }

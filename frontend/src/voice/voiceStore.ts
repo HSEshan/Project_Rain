@@ -15,7 +15,8 @@ import { onSnapshot } from "../shared/snapshot";
 import { onChannels } from "../shared/channelQueries";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import { getVoiceParticipants, joinVoiceChannel, livekitUrl } from "./apiClient";
-import { setNoiseFilter, type NoiseModel } from "./noise/noiseFilter";
+import { filterIncoming } from "./noise/incomingNoise";
+import { setNoiseFilter, type NoiseModel, type StopReason } from "./noise/noiseFilter";
 
 /**
  * One voice session at a time, plus the roster of every voice channel we know
@@ -87,6 +88,8 @@ type VoiceStore = {
   noiseFilter: "off" | NoiseModel;
   /** It is being changed, which the first time is a download. */
   noiseFilterBusy: boolean;
+  /** Whose microphones are filtered on their way in. Only what you hear. */
+  reducedNoise: Record<string, boolean>;
   /** Not in React state: mutating a Room does not re-render anything. */
   room: Room | null;
 
@@ -99,6 +102,7 @@ type VoiceStore = {
   toggleCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
   chooseNoiseFilter: (noiseFilter: "off" | NoiseModel) => Promise<void>;
+  setReducedNoise: (userId: string, on: boolean) => Promise<void>;
   setOutputVolume: (volume: number) => void;
   setUserVolume: (userId: string, volume: number) => void;
   reset: () => void;
@@ -154,10 +158,15 @@ function loadLivekit(): Promise<LiveKit> {
  * the user id because that is what a volume setting is attached to. One
  * participant can publish more than one audio track, so this is many-to-one.
  */
-const audioElements = new Map<
-  string,
-  { element: HTMLAudioElement; userId: string }
->();
+interface RemoteAudio {
+  element: HTMLAudioElement;
+  userId: string;
+  /** Not the sound of a shared screen, which may well be music. */
+  isMicrophone: boolean;
+  /** Set while its noise is filtered. */
+  stopFilter?: () => void;
+}
+const audioElements = new Map<string, RemoteAudio>();
 
 /**
  * Volume preferences live in `localStorage`, not on the server.
@@ -171,6 +180,7 @@ const audioElements = new Map<
 const OUTPUT_VOLUME_KEY = "rain.voice.outputVolume";
 const USER_VOLUMES_KEY = "rain.voice.userVolumes";
 const NOISE_FILTER_KEY = "rain.voice.noiseFilter";
+const REDUCED_NOISE_KEY = "rain.voice.reducedNoise";
 
 const clampVolume = (volume: number) => Math.min(1, Math.max(0, volume));
 
@@ -199,6 +209,15 @@ function readStoredUserVolumes(): Record<string, number> {
         .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
         .map(([userId, value]) => [userId, clampVolume(value as number)])
     );
+  } catch {
+    return {};
+  }
+}
+
+function readStoredReducedNoise(): Record<string, boolean> {
+  try {
+    const users: unknown = JSON.parse(localStorage.getItem(REDUCED_NOISE_KEY) ?? "[]");
+    return Array.isArray(users) ? Object.fromEntries(users.map((id) => [String(id), true])) : {};
   } catch {
     return {};
   }
@@ -321,9 +340,11 @@ function attachTrack(
   audioElements.set(publication.trackSid, {
     element,
     userId: participant.identity,
+    isMicrophone: publication.source === livekitModule.Track.Source.Microphone,
   });
   applyVolumes();
   useVoiceStore.setState({ audible: audibleUserIds() });
+  void syncReducedNoise();
 }
 
 function detachTrack(
@@ -338,7 +359,9 @@ function detachTrack(
   }
   track.detach().forEach((element) => element.remove());
   // LiveKit has often detached it already, and then returns nothing above.
-  audioElements.get(publication.trackSid)?.element.remove();
+  const audio = audioElements.get(publication.trackSid);
+  audio?.stopFilter?.();
+  audio?.element.remove();
   audioElements.delete(publication.trackSid);
   useVoiceStore.setState({ audible: audibleUserIds() });
 }
@@ -360,7 +383,7 @@ function syncNoiseFilter(room: Room): Promise<void> {
     // back here
     if (!track || track.isMuted) return;
     const wanted = useVoiceStore.getState().noiseFilter;
-    const giveUp = (reason: "slow" | "failed") => {
+    const giveUp = (reason: StopReason) => {
       // Not if something else was chosen meanwhile
       if (left() || useVoiceStore.getState().noiseFilter !== wanted) return;
       const next = reason === "slow" && wanted === "standard" ? "light" : "off";
@@ -390,9 +413,53 @@ function syncNoiseFilter(room: Room): Promise<void> {
   return noiseFilterWork;
 }
 
+let reducedNoiseWork: Promise<void> = Promise.resolve();
+
+/** Make everybody's sound match `reducedNoise`, in turn, like the microphone. */
+function syncReducedNoise(): Promise<void> {
+  reducedNoiseWork = reducedNoiseWork.then(async () => {
+    for (const [sid, audio] of [...audioElements]) {
+      const { userId } = audio;
+      const wanted = audio.isMicrophone && !!useVoiceStore.getState().reducedNoise[userId];
+      if (wanted === !!audio.stopFilter) continue;
+      if (!wanted) {
+        audio.stopFilter?.();
+        audio.stopFilter = undefined;
+        continue;
+      }
+      const giveUp = (reason: StopReason) => {
+        audio.stopFilter?.();
+        audio.stopFilter = undefined;
+        if (audioElements.get(sid) !== audio) return;
+        // Not kept for next time: with fewer people it may well work
+        useVoiceStore.setState(({ reducedNoise, remoteNames }) => ({
+          reducedNoise: { ...reducedNoise, [userId]: false },
+          error:
+            reason === "slow"
+              ? `Reduce noise was turned off for ${remoteNames[userId] ?? "someone"}: this device could not keep up.`
+              : "Reduce noise is not available right now.",
+        }));
+      };
+      try {
+        const stopFilter = await filterIncoming(audio.element, giveUp);
+        // They left, or hung up, while it was getting ready
+        if (audioElements.get(sid) === audio) audio.stopFilter = stopFilter;
+        else stopFilter();
+      } catch (error) {
+        console.warn("Could not reduce noise", error);
+        giveUp("failed");
+      }
+    }
+  });
+  return reducedNoiseWork;
+}
+
 function detachAll() {
   outputMuted = false;
-  audioElements.forEach(({ element }) => element.remove());
+  audioElements.forEach(({ element, stopFilter }) => {
+    stopFilter?.();
+    element.remove();
+  });
   audioElements.clear();
 }
 
@@ -480,6 +547,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   userVolumes: readStoredUserVolumes(),
   noiseFilter: readStoredNoiseFilter(),
   noiseFilterBusy: false,
+  reducedNoise: readStoredReducedNoise(),
   room: null,
   remoteNames: {},
 
@@ -930,6 +998,16 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     if (room) await syncNoiseFilter(room);
   },
 
+  setReducedNoise: async (userId, on) => {
+    const reducedNoise = { ...get().reducedNoise, [userId]: on };
+    set({ reducedNoise, error: null });
+    persist(
+      REDUCED_NOISE_KEY,
+      JSON.stringify(Object.keys(reducedNoise).filter((id) => reducedNoise[id]))
+    );
+    await syncReducedNoise();
+  },
+
   setOutputVolume: (volume) => {
     const next = clampVolume(volume);
     set({ outputVolume: next });
@@ -967,7 +1045,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       screens: {},
       room: null,
       remoteNames: {},
-      // `outputVolume`, `userVolumes` and `noiseFilter` deliberately survive.
+      // `outputVolume`, `userVolumes`, `noiseFilter` and `reducedNoise` deliberately survive.
       // They are a property of this device in this room, not of the account that
       // happened to be signed in, so signing out should not reset them.
     });
