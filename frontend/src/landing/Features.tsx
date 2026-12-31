@@ -1,72 +1,34 @@
+import { FiMessageCircle, FiPhone, FiUsers } from "react-icons/fi";
 
-/**
- * What a signed-in person can do, grouped the way the app is. Plain text on
- * purpose: this used to be six identical cards with an icon tile each, and it
- * had fallen three months behind the product. Update it when a feature ships;
- * the demo account is where a reader checks it.
- */
-const GROUPS = [
+/** What ships today, a line each. Update it when a feature does. */
+const FEATURES = [
   {
-    title: "Conversations",
-    items: [
-      "Friends, direct messages and group DMs of up to ten",
-      "Unread counts that follow you across tabs and devices",
-      "Edit and delete, image attachments, paste a screenshot to send it",
-    ],
+    icon: FiMessageCircle,
+    title: "Chat",
+    body: "Direct messages and groups, with images, edits and unread counts that follow you.",
   },
   {
-    title: "Guilds",
-    items: [
-      "Text and voice channels, invites by name or by link",
-      "Owner, admin, moderator and member, each allowed one clear set of things",
-      "Bans, ownership transfer, and a member list that updates live",
-    ],
+    icon: FiUsers,
+    title: "Servers",
+    body: "Text and voice channels, invite links, and roles for the people who run them.",
   },
   {
+    icon: FiPhone,
     title: "Calls",
-    items: [
-      "Voice and camera video in guild channels, DMs and groups",
-      "Incoming calls ring on every page, with a speaking indicator",
-      "Per-person volume that stays on your device",
-    ],
-  },
-  {
-    title: "Underneath",
-    items: [
-      "Every change reaches other screens live, with no refresh",
-      "A second tab never disconnects the first; a reconnect resyncs",
-      "Sessions renew quietly, and stolen refresh tokens are detected",
-    ],
+    body: "Voice, video and screen sharing, with noise cancellation when you need it.",
   },
 ];
 
 export default function Features() {
   return (
-    <section id="features" className="relative mx-auto max-w-6xl px-5 py-24 sm:px-8">
-      <div className="max-w-2xl">
-        <h2 className="text-balance text-3xl font-medium text-white sm:text-[40px] sm:leading-tight">
-          What it does today
-        </h2>
-        <p className="mt-4 text-pretty text-fog">
-          All of it is in the demo account. Most of the work sits behind the
-          message list, in what reaches everyone else's screen when something
-          changes.
-        </p>
-      </div>
-
-      <div className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2">
-        {GROUPS.map((group) => (
-          <div key={group.title}>
-            <h3 className="border-t border-line pt-4 text-[17px] font-semibold text-white">
-              {group.title}
-            </h3>
-            <ul className="mt-3 space-y-2">
-              {group.items.map((item) => (
-                <li key={item} className="text-pretty text-[15px] leading-relaxed text-fog">
-                  {item}
-                </li>
-              ))}
-            </ul>
+    <section id="features" className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+      <h2 className="sr-only">Features</h2>
+      <div className="grid gap-x-12 gap-y-10 sm:grid-cols-3">
+        {FEATURES.map(({ icon: Icon, title, body }) => (
+          <div key={title}>
+            <Icon size={20} className="text-mist" aria-hidden />
+            <h3 className="mt-4 text-[17px] font-semibold text-white">{title}</h3>
+            <p className="mt-2 text-pretty text-[15px] leading-relaxed text-fog">{body}</p>
           </div>
         ))}
       </div>

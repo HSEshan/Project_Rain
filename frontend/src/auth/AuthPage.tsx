@@ -7,8 +7,8 @@ import SignupForm from "./SignupForm";
 
 const SELLING_POINTS = [
   "Direct and group messages, live without a refresh",
-  "Guilds with text and voice channels, roles and invite links",
-  "Voice and video calls on a self-hosted SFU",
+  "Servers with text and voice channels, roles and invite links",
+  "Voice, video and screen sharing",
 ];
 
 export default function AuthPage() {
@@ -26,7 +26,7 @@ export default function AuthPage() {
 
         <div className="max-w-md">
           <h1 className="text-balance text-4xl font-semibold leading-tight text-white">
-            Real-time chat and voice, built to scale.
+            Chat and calls, in real time.
           </h1>
           <ul className="mt-8 space-y-3.5">
             {SELLING_POINTS.map((point) => (
@@ -40,9 +40,8 @@ export default function AuthPage() {
           </ul>
         </div>
 
-        <p className="font-mono text-xs text-muted">
-          8 services · WebRTC/UDP media · self-hosted
-        </p>
+        {/* Keeps the text in the middle */}
+        <span />
       </aside>
 
       <main className="flex flex-1 flex-col px-5 py-8 sm:px-8">

@@ -81,15 +81,15 @@ DEMO = DemoDefinition(
     companions=[
         DemoUser(
             "demo_ada",
-            bio="Wrote the welcome messages. Ask me about the event pipeline.",
+            bio="Runs the server. Always up for a movie.",
         ),
         DemoUser(
             "demo_grace",
-            bio="Usually in a voice channel. Testing things in two tabs at once.",
+            bio="Usually in a voice channel.",
         ),
         DemoUser(
             "demo_linus",
-            bio="Here to break it before someone else does.",
+            bio="Early starts, short movies.",
         ),
     ],
     pending_requester=DemoUser(
@@ -108,21 +108,17 @@ DEMO = DemoDefinition(
         "welcome": [
             DemoMessage(
                 "demo_ada",
-                "Welcome to the demo server. Everything here is real: the "
-                "messages go over a websocket, get written to Postgres, and "
-                "come back through Redis.",
+                "Welcome! Have a look around, everything here works like the real thing.",
                 2890,
             ),
             DemoMessage(
                 "demo_ada",
-                "Try the voice channels in the sidebar. Those do not use this "
-                "pipeline at all, the audio goes straight to the SFU.",
+                "The voice channels in the sidebar are real calls. Hop in with a friend.",
                 2884,
             ),
             DemoMessage(
                 "demo_grace",
-                "Open this page in a second tab and send something. It arrives "
-                "in both, which is the multi-socket handling doing its job.",
+                "Open Rain in a second tab and send something. It shows up in both.",
                 1450,
             ),
             DemoMessage(
@@ -133,14 +129,12 @@ DEMO = DemoDefinition(
             ),
         ],
         "general": [
-            DemoMessage("demo_grace", "Anyone around?", 320),
-            DemoMessage("demo_linus", "Here. What is up?", 316),
-            DemoMessage(
-                "demo_grace",
-                "Just checking the guild fan-out still works after the last deploy. Looks fine.",
-                315,
-            ),
-            DemoMessage("demo_ada", "It does. I watched the gateway logs.", 44),
+            DemoMessage("demo_grace", "Anyone up for a movie on Friday?", 320),
+            DemoMessage("demo_linus", "I am in. Something short, I have an early start.", 316),
+            DemoMessage("demo_grace", "Under two hours, promise.", 315),
+            DemoMessage("demo_linus", "Heard that one before.", 314),
+            DemoMessage("demo_ada", "Lounge at 8? I will share my screen.", 44),
+            DemoMessage("demo_grace", "Perfect. I am bringing popcorn.", 41),
         ],
         "engineering": [
             DemoMessage(
@@ -165,18 +159,12 @@ DEMO = DemoDefinition(
     },
     dm_messages={
         "demo_ada": [
-            DemoMessage("demo_ada", "Hey, glad you made it in.", 1400),
+            DemoMessage("demo_ada", "Hey, glad you made it in!", 1400),
+            DemoMessage("demo_ada", "Movie night is on Friday, if you want to join.", 1398),
+            DemoMessage("demo", "Sounds good. Where?", 1390),
             DemoMessage(
                 "demo_ada",
-                "This is a direct message. Same protocol as a guild channel, "
-                "the only difference is the channel type.",
-                1398,
-            ),
-            DemoMessage("demo", "Makes sense. Having a look around now.", 1390),
-            DemoMessage(
-                "demo_ada",
-                "Take your time. The guild in the sidebar has the voice "
-                "channels if you want to hear the SFU working.",
+                "The Lounge, on the server. Just click it and you are in the call.",
                 55,
             ),
         ],

@@ -1,9 +1,8 @@
-import Architecture from "./Architecture";
 import Features from "./Features";
 import Hero from "./Hero";
+import HowItWorks from "./HowItWorks";
 import LandingFooter from "./LandingFooter";
 import LandingNav from "./LandingNav";
-import VoiceShowcase from "./VoiceShowcase";
 
 export default function LandingPage() {
   return (
@@ -12,8 +11,7 @@ export default function LandingPage() {
       <main>
         <Hero />
         <Features />
-        <Architecture />
-        <VoiceShowcase />
+        <HowItWorks />
         <LandingFooter />
       </main>
     </div>

@@ -7,8 +7,7 @@ import Logo from "./Logo";
 
 const LINKS = [
   { href: "#features", label: "Features" },
-  { href: "#architecture", label: "Architecture" },
-  { href: "#voice", label: "Voice" },
+  { href: "#how-it-works", label: "How it works" },
 ];
 
 export default function LandingNav() {

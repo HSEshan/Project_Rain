@@ -66,7 +66,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: "guild-channels",
     title: "Text and voice channels",
     body:
-      "Text channels behave like the direct messages. Click a voice channel and you join a real call on the self-hosted SFU, with anyone already in it listed underneath.",
+      "Text channels behave like the direct messages. Click a voice channel and you join a real call, with anyone already in it listed underneath.",
     placement: "right",
     route: "/guild/:guild",
     needsPanel: true,
