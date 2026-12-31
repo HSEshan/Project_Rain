@@ -8,6 +8,8 @@ import Logo from "./Logo";
 const LINKS = [
   { href: "#features", label: "Features" },
   { href: "#how-it-works", label: "How it works" },
+  // Served beside the app, not by its router: an ordinary link
+  { href: "/blog/", label: "Blog" },
 ];
 
 export default function LandingNav() {
