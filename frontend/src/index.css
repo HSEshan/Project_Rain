@@ -18,6 +18,8 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    /* A phone can otherwise be dragged sideways to a closed drawer */
+    overflow-x: hidden;
     scroll-behavior: smooth;
   }
 
@@ -79,6 +81,12 @@
 @layer utilities {
   .text-balance { text-wrap: balance; }
   .text-pretty { text-wrap: pretty; }
+}
+
+/* iPhones zoom in on a smaller text box when it is tapped, and stay zoomed: the
+   page then slides sideways. `!important` because every box sets its own size. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: 16px !important; }
 }
 
 /* Respect the OS setting. Everything still renders, it just stops moving. */
