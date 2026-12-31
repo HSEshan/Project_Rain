@@ -90,6 +90,20 @@ class Topics(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(self.manager.refresh_user_channels("ann"), self.connect("bob"))
         self.assertEqual(self.bus.topics, {"u:ann", "u:bob", "ch:c1", "ch:c2"})
 
+    async def test_bus_loss_during_channel_subscription_requires_catch_up(self):
+        async def ready(*topics):
+            if "ch:c1" in topics:
+                # The bus restored the old topics, but a join was missed.
+                self.redis.of["ann"].append("new")
+                self.bus.epoch += 1
+                self.manager.catch_up()
+                await self.manager._catching_up
+
+        self.bus.ready = ready
+        socket = await self.connect("ann")
+        await asyncio.sleep(0)
+        self.assertEqual(socket.closed_with, 1012)
+
     async def test_only_sockets_that_missed_events_reconnect(self):
         before = await self.connect("ann")
         self.bus.epoch += 1
@@ -100,6 +114,39 @@ class Topics(unittest.IsolatedAsyncioTestCase):
             await self.manager._catching_up
         self.assertEqual(before.closed_with, 1012)
         self.assertIsNone(after.closed_with)
+
+    async def test_join_during_connect_reaches_the_new_socket(self):
+        read = self.redis.get_user_channel_ids
+        refresh = None
+
+        async def join_after_read(user_id):
+            nonlocal refresh
+            old = await read(user_id)
+            if "new" in old:
+                return old
+            self.redis.of[user_id].append("new")
+            # Redis only delivers channels_changed to a subscribed gateway.
+            if "u:ann" in self.bus.topics:
+                refresh = asyncio.create_task(self.manager.refresh_user_channels(user_id))
+            return old
+
+        with mock.patch.object(self.redis, "get_user_channel_ids", join_after_read):
+            await self.connect("ann")
+        if refresh:
+            await refresh
+        self.assertIn("ch:new", self.bus.topics)
+
+    async def test_disconnect_during_batch_invalidation_releases_stamp(self):
+        ann = await self.connect("ann")
+        await self.connect("bob")
+
+        async def invalidate(*users):
+            if len(users) == 2:
+                await self.manager.remove_client("ann", ann)
+
+        self.redis.delete_user_channels = invalidate
+        await self.manager.refresh_users(["ann", "bob"])
+        self.assertNotIn("ann", self.manager._stamps)
 
     async def test_a_change_for_many_people_is_one_read(self):
         await self.connect("ann")

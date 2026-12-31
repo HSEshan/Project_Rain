@@ -246,7 +246,9 @@ class VoiceService(BaseService):
         # exists is itself privileged
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
 
-        result = await self.db.execute(select(Channel).where(Channel.id == channel_id))
+        result = await self.db.execute(
+            select(Channel).where(Channel.id == channel_id, Channel.deleted_at.is_(None))
+        )
         channel = result.scalar_one_or_none()
         if not channel:
             raise NotFoundException("Channel not found")
