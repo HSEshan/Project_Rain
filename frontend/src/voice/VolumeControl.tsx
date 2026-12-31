@@ -100,11 +100,11 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
             className="flex w-full items-center justify-between gap-3 text-left"
           >
             <span>
-              <span className="block text-sm text-mist">Noise cancellation</span>
+              <span className="block text-sm text-mist">Noise cancellation (experimental)</span>
               <span className="block text-[11px] text-muted">
                 {noiseFilterBusy
                   ? "Getting ready…"
-                  : "Takes typing, clicks and background noise out of your voice"}
+                  : "Takes typing, clicks and background noise out of your voice. Uses extra processing power: turn it off if your device slows down or your voice breaks up."}
               </span>
             </span>
             <span
