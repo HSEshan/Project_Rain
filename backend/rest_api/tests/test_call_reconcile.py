@@ -1,8 +1,16 @@
 """A lost webhook must not leave the call list wrong for good."""
 
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock
+
 import pytest
 from fastapi import HTTPException
+from libs.db import Channel, ChannelType, generate_id
+from sqlalchemy import event, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.utils import CurrentUser
+from src.demo.data import DEMO_USERNAME
+from src.guild.service import GuildService
 from src.voice import reconcile
 from src.voice import service as voice_service
 from src.voice.service import VoiceService
@@ -35,6 +43,8 @@ class Roster:
 
 @pytest.fixture()
 def compare(monkeypatch):
+    monkeypatch.setattr(reconcile, "remove_from_rooms", AsyncMock())
+
     def with_state(w, listed, actual, meanwhile=None):
         roster = Roster(listed)
         monkeypatch.setattr(reconcile, "voice_roster", roster)
@@ -144,5 +154,131 @@ def test_an_unreadable_roster_is_not_an_empty_call(compare):
             with pytest.raises(HTTPException) as refused:
                 await w.call(VoiceService, "participants", me, room)
             assert refused.value.status_code == 503
+
+    run(scenario())
+
+
+def test_failed_kick_is_retried_then_absence_announced_once(compare, side_effects):
+    async def scenario():
+        async with world() as w:
+            ann, bob = await w.user("ann"), await w.user("bob")
+            guild = await w.guild(ann)
+            await w.member(guild, bob)
+            room = await guild_voice_channel(w, guild)
+            await w.call(GuildService, "remove_guild_member", ann, guild, bob.id)
+            assert side_effects.removed_from_rooms == [([room], bob.id)]
+            # The initial best-effort request left both connections active.
+            listed = {room: {ann.id: ("PA_1", 1), bob.id: ("PA_2", 2)}}
+            actual = {room: dict(listed[room])}
+            _, check = compare(w, listed, actual)
+            await check
+            reconcile.remove_from_rooms.assert_awaited_once_with([room], bob.id)
+            assert not voice_events(side_effects)
+            del actual[room][bob.id]
+            await reconcile.reconcile_rosters(w.sessions)
+            await reconcile.reconcile_rosters(w.sessions)
+            assert listed == actual
+            assert [e.text for e in voice_events(side_effects)] == ["bob left voice"]
+
+    run(scenario())
+
+
+def test_all_calls_checked_once_after_livekit(compare, side_effects):
+    async def scenario():
+        async with world() as w:
+            voice, (demo,) = await call_with(w, DEMO_USERNAME)
+            bob, cam = await w.user("bob"), await w.user("cam")
+            dm = await w.channel(ChannelType.DM, demo, bob)
+            group = await w.channel(ChannelType.GROUP_DM, demo, bob, cam)
+            same = {room: {demo.id: ("PA_1", 1)} for room in (voice, dm, group)}
+            order = []
+            event.listen(
+                w.engine.sync_engine, "before_cursor_execute", lambda *_: order.append("sql")
+            )
+            _, check = compare(w, same, same, lambda _: order.append("livekit"))
+            await check
+            assert order == ["livekit"] * 3 + ["sql"]
+            reconcile.remove_from_rooms.assert_not_awaited()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("failure", [OSError(), [], [("bad", "row", False)]])
+def test_unreliable_memberships_remove_nobody(compare, side_effects, monkeypatch, failure):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            read = AsyncMock(
+                side_effect=failure if isinstance(failure, Exception) else None,
+                return_value=failure,
+            )
+            monkeypatch.setattr(AsyncSession, "execute", read)
+            same = {room: {ann.id: ("PA_1", 1), generate_id(): ("PA_2", 2)}}
+            _, check = compare(w, same, same)
+            await check
+            read.assert_awaited_once()
+            reconcile.remove_from_rooms.assert_not_awaited()
+
+    run(scenario())
+
+
+def test_someone_added_again_meanwhile_is_left_alone(compare, side_effects, monkeypatch):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            same = {room: {ann.id: ("PA_1", 1)}}
+            _, check = compare(w, same, same)
+            # The first answer is from before they were added again
+            real, answers = reconcile._non_members, [{(room, ann.id)}]
+
+            async def read(*args):
+                return answers.pop() if answers else await real(*args)
+
+            monkeypatch.setattr(reconcile, "_non_members", read)
+            await check
+            reconcile.remove_from_rooms.assert_not_awaited()
+
+    run(scenario())
+
+
+def test_who_left_is_taken_off_even_if_memberships_cannot_be_read(
+    compare, side_effects, monkeypatch
+):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            bob, cam = await w.user("bob"), await w.user("cam")
+            listed = {room: {ann.id: ("PA_1", 1), bob.id: ("PA_2", 2)}}
+            actual = {room: {ann.id: ("PA_1", 1), cam.id: ("PA_3", 3)}}
+            _, check = compare(w, listed, actual)
+            monkeypatch.setattr(reconcile, "_non_members", AsyncMock(side_effect=OSError()))
+            await check
+            # Bob left. Cam may not be a member, so stays off until that is known
+            assert listed == {room: {ann.id: ("PA_1", 1)}}
+            assert [e.text for e in voice_events(side_effects)] == ["bob left voice"]
+            reconcile.remove_from_rooms.assert_not_awaited()
+
+    run(scenario())
+
+
+def test_deleted_channel_and_missing_member_retry_independently(compare, side_effects):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            async with w.session() as db:
+                await db.execute(
+                    update(Channel).where(Channel.id == room).values(deleted_at=datetime.now(UTC))
+                )
+                await db.commit()
+            other = generate_id()
+            actual = {room: {ann.id: ("PA_1", 1), other: ("PA_2", 2), "agent": ("PA_3", 3)}}
+            _, check = compare(w, {}, actual)
+            reconcile.remove_from_rooms.side_effect = [TimeoutError(), None]
+            await check
+            assert {c.args[1] for c in reconcile.remove_from_rooms.await_args_list} == {
+                ann.id,
+                other,
+            }
+            assert not voice_events(side_effects)
 
     run(scenario())

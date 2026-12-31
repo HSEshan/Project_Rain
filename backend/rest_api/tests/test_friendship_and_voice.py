@@ -12,6 +12,7 @@ import pytest
 from libs.db import ChannelMember, ChannelType, FriendRequest, Friendship
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
+from src.channel.repository import ChannelRepository
 from src.core.config import settings
 from src.friendship.repository import FriendshipRepository
 from src.friendship.service import FriendshipService
@@ -193,6 +194,27 @@ async def guild_voice_channel(w, guild_id):
     return next(
         str(c.id) for c in await w.guild_channels(guild_id) if c.type == ChannelType.GUILD_VOICE
     )
+
+
+def test_voice_roster_hidden_if_channel_deleted_after_membership_check(monkeypatch, voice):
+    check = ChannelRepository.check_channel_member
+
+    async def delete_after_check(db, user_id, channel_id):
+        member = await check(db, user_id, channel_id)
+        # Simulate a deletion becoming visible before the next SELECT.
+        await ChannelRepository.delete_channels(db, [channel_id])
+        return member
+
+    monkeypatch.setattr(ChannelRepository, "check_channel_member", delete_after_check)
+
+    async def scenario():
+        async with world() as w:
+            owner = await w.user("owner")
+            room = await guild_voice_channel(w, await w.guild(owner))
+            with pytest.raises(NotFoundException):
+                await w.call(VoiceService, "participants", owner, room)
+
+    run(scenario())
 
 
 def test_a_member_joining_voice_is_rostered_and_announced(side_effects, livekit):

@@ -348,16 +348,23 @@ class WebsocketManager:
         self._sessions[websocket] = current_user.session_id
         self._stamp(current_user.id)
 
+        # A membership change after the read must reach this gateway, even
+        # while it is still subscribing to the channels in the old list.
+        personal = user_topic(current_user.id)
+        self._join_topics([personal])
+        await self._topics_ready([personal])
+        # A loss from here on can invalidate this read before the channel
+        # subscriptions are confirmed. Include this socket in catch_up.
+        self._epochs[websocket] = self.bus.epoch
         channel_ids = await self.redis_manager.get_user_channel_ids(current_user.id)
 
         for channel_id in channel_ids:
             self.user_mapping.add_mapping(current_user.id, channel_id)
-        topics = [user_topic(current_user.id), *map(channel_topic, channel_ids)]
+        topics = list(map(channel_topic, channel_ids))
         self._join_topics(topics)
         # The caller reads the snapshot next. Whatever is sent after that read
         # has to find this gateway subscribed, or it is lost without a trace.
-        await self._topics_ready(topics)
-        self._epochs[websocket] = self.bus.epoch
+        await self._topics_ready([personal, *topics])
 
         # The id only: the whole user carried the email into log retention
         logger.info(
@@ -387,11 +394,11 @@ class WebsocketManager:
             for user_id in user_ids:
                 await self.refresh_user_channels(user_id)
             return
-        await self.redis_manager.delete_user_channels(*user_ids)
         stamps = {}
         for user_id in user_ids:
             self._stamp(user_id)
             stamps[user_id] = self._stamps[user_id]
+        await self.redis_manager.delete_user_channels(*user_ids)
         channels = await self.redis_manager.query_channels_for_users(user_ids)
         for user_id in user_ids:
             try:

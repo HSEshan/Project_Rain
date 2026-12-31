@@ -131,6 +131,14 @@ class VoiceService(BaseService):
             await remove_from_rooms([room], user_id)
             return
 
+        await self.apply_verified_change(
+            room, user_id, joined=joined, sid=sid, joined_at_ms=joined_at_ms
+        )
+
+    async def apply_verified_change(
+        self, room: str, user_id: str, *, joined: bool, sid: str | None, joined_at_ms: int
+    ) -> None:
+        """Joins have passed either the webhook check or the reconcile batch check."""
         if not await voice_roster.apply_change(
             room, user_id, joined=joined, sid=sid, joined_at_ms=joined_at_ms
         ):
@@ -246,7 +254,9 @@ class VoiceService(BaseService):
         # exists is itself privileged
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
 
-        result = await self.db.execute(select(Channel).where(Channel.id == channel_id))
+        result = await self.db.execute(
+            select(Channel).where(Channel.id == channel_id, Channel.deleted_at.is_(None))
+        )
         channel = result.scalar_one_or_none()
         if not channel:
             raise NotFoundException("Channel not found")

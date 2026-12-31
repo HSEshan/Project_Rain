@@ -5,6 +5,7 @@ import { setNoiseFilter } from "./noiseFilter";
 function fakeTrack() {
   let processor: unknown;
   return {
+    isMuted: false,
     getProcessor: () => processor,
     getSourceTrackSettings: () => ({ deviceId: "headset" }),
     restartTrack: vi.fn(async () => undefined),
@@ -32,6 +33,15 @@ it("does not touch the microphone when the model cannot be downloaded", async ()
   const track = fakeTrack();
   await expect(setNoiseFilter(asTrack(track), "standard", inCall, vi.fn())).rejects.toThrow("502");
   expect(track.restartTrack).not.toHaveBeenCalled();
+});
+
+it("defers microphone restart if muted while loading the model", async () => {
+  const track = fakeTrack();
+  const loading = setNoiseFilter(asTrack(track), "light", inCall, vi.fn());
+  track.isMuted = true;
+  await loading;
+  expect(track.restartTrack).not.toHaveBeenCalled();
+  expect(track.setProcessor).not.toHaveBeenCalled();
 });
 
 it("never runs together with the browser's own filter", async () => {
