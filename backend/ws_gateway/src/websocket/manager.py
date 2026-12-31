@@ -348,16 +348,23 @@ class WebsocketManager:
         self._sessions[websocket] = current_user.session_id
         self._stamp(current_user.id)
 
+        # Before reading the channels: a kick after the read is then heard here,
+        # and its refresh waits for this user's lock. The epoch from before the
+        # read too, so a bus lost from here on counts as events missed.
+        own_topic = user_topic(current_user.id)
+        self._join_topics([own_topic])
+        await self._topics_ready([own_topic])
+        self._epochs[websocket] = self.bus.epoch
+
         channel_ids = await self.redis_manager.get_user_channel_ids(current_user.id)
 
         for channel_id in channel_ids:
             self.user_mapping.add_mapping(current_user.id, channel_id)
-        topics = [user_topic(current_user.id), *map(channel_topic, channel_ids)]
+        topics = [own_topic, *map(channel_topic, channel_ids)]
         self._join_topics(topics)
         # The caller reads the snapshot next. Whatever is sent after that read
         # has to find this gateway subscribed, or it is lost without a trace.
         await self._topics_ready(topics)
-        self._epochs[websocket] = self.bus.epoch
 
         # The id only: the whole user carried the email into log retention
         logger.info(

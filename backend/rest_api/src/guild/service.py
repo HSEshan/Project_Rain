@@ -106,6 +106,11 @@ class GuildService(BaseService):
     ) -> GuildInvite:
         async with self.db.begin():
             await GuildRepository.lock_member_guild(self.db, guild_id)
+            # Before anything about who is invited: those answers would tell a
+            # stranger that the guild exists
+            await GuildRepository.require_permission(
+                self.db, guild_id, user.id, GuildPermission.INVITE
+            )
             # Inside the block, not before it: `AsyncSession` autobegins, so an
             # earlier query makes `begin()` raise
             if username:
@@ -113,9 +118,6 @@ class GuildService(BaseService):
             if str(user_to_invite) == str(user.id):
                 raise AlreadyExistsException("You are already a member of this guild")
 
-            await GuildRepository.require_permission(
-                self.db, guild_id, user.id, GuildPermission.INVITE
-            )
             invited = await UserRepository.get_user_by_id(self.db, user_to_invite)
             refuse_demo_contact(user.email, invited.email)
             guild = await self.get_guild_by_id(guild_id)

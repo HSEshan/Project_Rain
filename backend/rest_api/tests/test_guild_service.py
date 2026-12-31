@@ -9,6 +9,7 @@ every channel, a banned one cannot come back, a declined invite is gone).
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from fastapi import HTTPException
 from libs.db import (
     ChannelMember,
     Guild,
@@ -17,6 +18,7 @@ from libs.db import (
     GuildInviteLink,
     GuildMember,
     GuildMemberRole,
+    generate_id,
 )
 from libs.permissions import Standing, assignable_roles, permissions_of
 from sqlalchemy import select, update
@@ -81,6 +83,22 @@ def test_a_stranger_cannot_invite_and_is_told_404_not_403(side_effects):
             target = await w.user("target")
             with pytest.raises(NotFoundException):
                 await w.call(GuildService, "create_guild_invite", p["out"], guild_id, target.id)
+
+    run(scenario())
+
+
+def test_inviting_does_not_tell_a_stranger_which_guilds_exist(side_effects):
+    async def scenario():
+        async with world() as w:
+            guild_id, p = await a_guild(w)
+            out = p["out"]
+            for invited in ({"username": "nobody"}, {"user_to_invite": out.id}):
+                answers = []
+                for guild in (guild_id, generate_id()):
+                    with pytest.raises(HTTPException) as refused:
+                        await w.call(GuildService, "create_guild_invite", out, guild, **invited)
+                    answers.append((refused.value.status_code, refused.value.detail))
+                assert answers[0] == answers[1]
 
     run(scenario())
 

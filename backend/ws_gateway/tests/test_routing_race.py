@@ -219,6 +219,27 @@ class Reload(unittest.IsolatedAsyncioTestCase):
         manager = make_manager(redis)
         self.assertEqual(set(await self.kicked_while_connecting(manager, redis)), {CHANNELS[0]})
 
+    async def test_a_kick_between_reading_and_subscribing_is_not_missed(self):
+        """Redis keeps nothing, so the event reaches only a gateway that already
+        holds the user's topic when it is sent."""
+        redis = FakeRedis(CHANNELS)
+        manager = make_manager(redis)
+        read = redis.get_user_channel_ids
+        refreshes = []
+
+        async def kicked_after_read(user_id):
+            channel_ids = await read(user_id)
+            if redis.channels == CHANNELS:
+                redis.channels = CHANNELS[:1]
+                if f"u:{USER}" in manager.bus.topics:
+                    refreshes.append(asyncio.create_task(manager.refresh_user_channels(USER)))
+            return channel_ids
+
+        redis.get_user_channel_ids = kicked_after_read
+        await manager.add_client(user(), FakeSocket())
+        await asyncio.gather(*refreshes)
+        self.assertEqual(manager.user_mapping.get_user_channel_ids(USER), {CHANNELS[0]})
+
     async def test_the_race_is_real_without_the_lock(self):
         """Without this, the tests above could pass for a reason other than the lock."""
         redis = FakeRedis(CHANNELS)
