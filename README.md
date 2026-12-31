@@ -21,26 +21,16 @@ channels, video calls and screen sharing. It is live, and it runs on one small s
 ## Architecture
 
 ```mermaid
-flowchart LR
-    B[Browser]
-    C[Caddy]
-    R[rest_api]
-    G[ws_gateway]
-    W[worker]
-    L[LiveKit]
-    P[(Postgres)]
-    Q[(Redis)]
-
-    B -- "HTTP, websocket" --> C
-    B <-- "audio and video, UDP" --> L
-    C -- "/api" --> R
-    C -- "/ws" --> G
-    C -- "/livekit, signalling" --> L
-    R -- "change + event" --> P
+flowchart TB
+    B[Browser] <-- "/api, /ws" --> C[Caddy]
+    B <-- "audio, video" --> L[LiveKit]
+    C <--> R[rest_api]
+    C <--> G[ws_gateway]
+    R -- "change + event" --> P[(Postgres)]
     G -- "message + event" --> P
-    P -- "saved events" --> W
-    W -- publish --> Q
-    Q -- subscribe --> G
+    P -- "saved events" --> W[worker]
+    W -- "publish" --> Q[(Redis)]
+    Q -- "subscribe" --> G
 ```
 
 A message goes from the browser to a gateway, which saves it together with its event. The worker publishes the event,
@@ -66,7 +56,7 @@ The `worker` runs `rest_api`'s code in its own container: it publishes the saved
 | 800 people arriving at once | 2 gateways become 6 in about 25 s, nobody dropped | Local Kubernetes cluster |
 | A gateway killed while 400 people chat | 0 of 5,854 messages lost | Local Kubernetes cluster |
 | 250 simulated people chatting for 57 hours | 3.3 million deliveries, none missing, 2 arrived twice; half within 72 ms, 95% within 101 ms | Live server, over the internet |
-| The nightly reboot with 194 of them online | everyone back within 92 s | Live server |
+| The nightly reboot with 194 simulated people online | everyone back within 92 s | Live server |
 | A release during a real voice call | the call went on without a gap | Live server |
 
 The live server has 1 vCPU and 2 GB of memory, shared with another project. Some of what the measurements led to:
