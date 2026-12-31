@@ -4,7 +4,8 @@ import { useUserStore } from "../shared/userStore";
 import { useVoiceStore } from "./voiceStore";
 
 /**
- * Output volume, master and per person, in one popover.
+ * The sound of a call in one popover: output volume, master and per person,
+ * and noise cancellation for your own microphone.
  *
  * One panel rather than a slider per participant tile, for two reasons. A DM
  * call has no tiles at all — it is a strip above the composer — and putting the
@@ -12,15 +13,11 @@ import { useVoiceStore } from "./voiceStore";
  * is adjustable in a guild channel and not in a call. And a slider that lives
  * inside a hover state is a slider people discover by accident.
  *
- * Everything here is local. Volume is a fact about your speakers and the room
+ * Volume is a fact about your speakers and the room
  * you are sitting in, so nothing is sent to the server and nobody else is told:
  * turning someone down is not muting them, and they should not find out.
  *
- * **It renders nothing when there is nobody to hear.** A volume control sitting
- * among your own mute and deafen buttons while you are alone in a channel reads
- * as a setting that applies to *you*, which is not what it does and is not a
- * thing that would make sense; and there is nothing for it to turn up or down
- * either. It appears when someone is audible and goes away when they leave.
+ * The sliders only show when there is somebody to hear.
  *
  * The icon is a slider rather than a speaker on purpose: deafen already owns
  * the speaker glyph, and two buttons side by side showing the same picture is
@@ -33,6 +30,9 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
     userVolumes,
     setOutputVolume,
     setUserVolume,
+    noiseFilter,
+    noiseFilterBusy,
+    toggleNoiseFilter,
   } = useVoiceStore();
   const users = useUserStore((state) => state.users);
   const [open, setOpen] = useState(false);
@@ -62,17 +62,13 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
   const size = compact ? "h-9 w-9" : "h-11 w-11 sm:h-12 sm:w-12";
   const icon = compact ? 15 : 17;
 
-  // Nothing audible, nothing to adjust. Hooks run first so this stays a valid
-  // early return.
-  if (audible.length === 0) return null;
-
   return (
     <div ref={container} className="relative">
       <button
         ref={trigger}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
-        title="Volume"
-        aria-label="Volume"
+        title="Sound settings"
+        aria-label="Sound settings"
         aria-expanded={open}
         className={`flex ${size} items-center justify-center rounded-full transition-colors ${
           open
@@ -92,26 +88,59 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
           // a phone.
           className="absolute border bottom-full right-0 z-30 mb-3 max-h-[50dvh] w-64 overflow-y-auto overscroll-contain rounded-card border-line bg-raised p-3.5 shadow-lift animate-scale-in"
           role="dialog"
-          aria-label="Volume"
+          aria-label="Sound settings"
         >
-          <VolumeSlider
-            label="Output"
-            value={outputVolume}
-            onChange={setOutputVolume}
-          />
-
-          <div className="mt-3 space-y-3 border-t border-line pt-3">
-            {audible.map((userId) => (
-              <VolumeSlider
-                key={userId}
-                label={users[userId]?.username ?? "…"}
-                // Nobody has turned this person up or down yet, and full is the
-                // only sensible default for that.
-                value={userVolumes[userId] ?? 1}
-                onChange={(value) => setUserVolume(userId, value)}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={noiseFilter}
+            aria-busy={noiseFilterBusy}
+            disabled={noiseFilterBusy}
+            onClick={() => void toggleNoiseFilter()}
+            className="flex w-full items-center justify-between gap-3 text-left"
+          >
+            <span>
+              <span className="block text-sm text-mist">Noise cancellation</span>
+              <span className="block text-[11px] text-muted">
+                {noiseFilterBusy
+                  ? "Getting ready…"
+                  : "Takes typing, clicks and background noise out of your voice"}
+              </span>
+            </span>
+            <span
+              aria-hidden
+              className={`flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                noiseFilter ? "justify-end border-white bg-white" : "border-line-strong bg-line"
+              }`}
+            >
+              <span
+                className={`h-3.5 w-3.5 rounded-full ${noiseFilter ? "bg-canvas" : "bg-fog"}`}
               />
-            ))}
-          </div>
+            </span>
+          </button>
+
+          {audible.length > 0 && (
+            <div className="mt-3 border-t border-line pt-3">
+              <VolumeSlider
+                label="Output"
+                value={outputVolume}
+                onChange={setOutputVolume}
+              />
+
+              <div className="mt-3 space-y-3 border-t border-line pt-3">
+                {audible.map((userId) => (
+                  <VolumeSlider
+                    key={userId}
+                    label={users[userId]?.username ?? "…"}
+                    // Nobody has turned this person up or down yet, and full is the
+                    // only sensible default for that.
+                    value={userVolumes[userId] ?? 1}
+                    onChange={(value) => setUserVolume(userId, value)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

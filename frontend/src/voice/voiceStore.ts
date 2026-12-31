@@ -1,4 +1,5 @@
 import type {
+  LocalAudioTrack,
   Participant,
   RemoteParticipant,
   RemoteTrack,
@@ -14,6 +15,7 @@ import { onSnapshot } from "../shared/snapshot";
 import { onChannels } from "../shared/channelQueries";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import { getVoiceParticipants, joinVoiceChannel, livekitUrl } from "./apiClient";
+import { setNoiseFilter } from "./noise/noiseFilter";
 
 /**
  * One voice session at a time, plus the roster of every voice channel we know
@@ -81,6 +83,10 @@ type VoiceStore = {
   screens: Record<string, VideoTrack>;
   /** LiveKit can see participants before the server roster catches up. */
   remoteNames: Record<string, string>;
+  /** Noise cancellation for your own microphone, as you want it. */
+  noiseFilter: boolean;
+  /** It is being switched on or off, which the first time is a download. */
+  noiseFilterBusy: boolean;
   /** Not in React state: mutating a Room does not re-render anything. */
   room: Room | null;
 
@@ -92,6 +98,7 @@ type VoiceStore = {
   toggleDeafen: () => Promise<void>;
   toggleCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
+  toggleNoiseFilter: () => Promise<void>;
   setOutputVolume: (volume: number) => void;
   setUserVolume: (userId: string, volume: number) => void;
   reset: () => void;
@@ -163,6 +170,7 @@ const audioElements = new Map<
  */
 const OUTPUT_VOLUME_KEY = "rain.voice.outputVolume";
 const USER_VOLUMES_KEY = "rain.voice.userVolumes";
+const NOISE_FILTER_KEY = "rain.voice.noiseFilter";
 
 const clampVolume = (volume: number) => Math.min(1, Math.max(0, volume));
 
@@ -193,6 +201,14 @@ function readStoredUserVolumes(): Record<string, number> {
     );
   } catch {
     return {};
+  }
+}
+
+function readStoredNoiseFilter(): boolean {
+  try {
+    return localStorage.getItem(NOISE_FILTER_KEY) === "on";
+  } catch {
+    return false;
   }
 }
 
@@ -325,6 +341,48 @@ function detachTrack(
   useVoiceStore.setState({ audible: audibleUserIds() });
 }
 
+let noiseFilterWork: Promise<void> = Promise.resolve();
+
+/**
+ * Make the microphone match `noiseFilter`. One change at a time, each reading
+ * the wish when its turn comes, so quick clicks end where the last one pointed.
+ */
+function syncNoiseFilter(room: Room): Promise<void> {
+  const left = () => room.state === "disconnected";
+  const giveUp = (reason: "slow" | "failed") => {
+    if (left()) return;
+    // Slow is a fact about this device. A failure may be gone next time
+    if (reason === "slow") persist(NOISE_FILTER_KEY, "off");
+    useVoiceStore.setState({
+      noiseFilter: false,
+      error:
+        reason === "slow"
+          ? "Noise cancellation was turned off: this device could not keep up."
+          : "Noise cancellation is not available right now.",
+    });
+    void syncNoiseFilter(room);
+  };
+  noiseFilterWork = noiseFilterWork.then(async () => {
+    if (!livekitModule || left()) return;
+    const track = room.localParticipant.getTrackPublication(
+      livekitModule.Track.Source.Microphone
+    )?.track as LocalAudioTrack | undefined;
+    // Swapping a muted microphone would open it for a moment. Unmuting comes
+    // back here
+    if (!track || track.isMuted) return;
+    useVoiceStore.setState({ noiseFilterBusy: true });
+    try {
+      await setNoiseFilter(track, useVoiceStore.getState().noiseFilter, left, giveUp);
+    } catch (error) {
+      console.warn("Could not change noise cancellation", error);
+      if (useVoiceStore.getState().noiseFilter) giveUp("failed");
+    } finally {
+      useVoiceStore.setState({ noiseFilterBusy: false });
+    }
+  });
+  return noiseFilterWork;
+}
+
 function detachAll() {
   outputMuted = false;
   audioElements.forEach(({ element }) => element.remove());
@@ -413,6 +471,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
   screens: {},
   outputVolume: readStoredOutputVolume(),
   userVolumes: readStoredUserVolumes(),
+  noiseFilter: readStoredNoiseFilter(),
+  noiseFilterBusy: false,
   room: null,
   remoteNames: {},
 
@@ -524,10 +584,21 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
           setVideo(participant.identity, null);
         })
         .on(RoomEvent.TrackUnmuted, (publication, participant) => {
+          if (
+            participant === room.localParticipant &&
+            publication.source === livekitModule?.Track.Source.Microphone
+          ) {
+            void syncNoiseFilter(room);
+          }
           if (!ours() || !isCamera(publication) || !publication.track) {
             return;
           }
           setVideo(participant.identity, publication.track as VideoTrack);
+        })
+        // Every new microphone, also one that was only allowed after joining
+        .on(RoomEvent.LocalTrackPublished, (publication) => {
+          if (!ours() || publication.source !== livekitModule?.Track.Source.Microphone) return;
+          if (get().noiseFilter) void syncNoiseFilter(room);
         })
         // Sharing ends without us when the browser's own "Stop sharing" is
         // used, or the shared window closes: LiveKit unpublishes the track, and
@@ -845,6 +916,13 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     }));
   },
 
+  toggleNoiseFilter: async () => {
+    const { room, noiseFilter } = get();
+    set({ noiseFilter: !noiseFilter, error: null });
+    persist(NOISE_FILTER_KEY, noiseFilter ? "off" : "on");
+    if (room) await syncNoiseFilter(room);
+  },
+
   setOutputVolume: (volume) => {
     const next = clampVolume(volume);
     set({ outputVolume: next });
@@ -882,8 +960,8 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       screens: {},
       room: null,
       remoteNames: {},
-      // `outputVolume` and `userVolumes` deliberately survive. They are a
-      // property of these speakers in this room, not of the account that
+      // `outputVolume`, `userVolumes` and `noiseFilter` deliberately survive.
+      // They are a property of this device in this room, not of the account that
       // happened to be signed in, so signing out should not reset them.
     });
   },

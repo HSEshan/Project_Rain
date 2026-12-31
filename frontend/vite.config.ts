@@ -14,6 +14,8 @@ export default defineConfig(({ command }) => ({
     command === "build"
       ? { pure: ["console.log", "console.info", "console.debug"] }
       : {},
+  // The noise cancellation worklet is a module
+  worker: { format: "es" },
   server: {
     host: "0.0.0.0",
     port: 5173,

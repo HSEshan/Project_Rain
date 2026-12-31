@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+RUN npm run build && gzip -9 -k dist/assets/*.wasm
 
 # 2) serve with nginx
 FROM nginx:1.30-alpine
