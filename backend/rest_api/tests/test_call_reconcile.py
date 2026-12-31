@@ -222,6 +222,45 @@ def test_unreliable_memberships_remove_nobody(compare, side_effects, monkeypatch
     run(scenario())
 
 
+def test_someone_added_again_meanwhile_is_left_alone(compare, side_effects, monkeypatch):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            same = {room: {ann.id: ("PA_1", 1)}}
+            _, check = compare(w, same, same)
+            # The first answer is from before they were added again
+            real, answers = reconcile._non_members, [{(room, ann.id)}]
+
+            async def read(*args):
+                return answers.pop() if answers else await real(*args)
+
+            monkeypatch.setattr(reconcile, "_non_members", read)
+            await check
+            reconcile.remove_from_rooms.assert_not_awaited()
+
+    run(scenario())
+
+
+def test_who_left_is_taken_off_even_if_memberships_cannot_be_read(
+    compare, side_effects, monkeypatch
+):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            bob, cam = await w.user("bob"), await w.user("cam")
+            listed = {room: {ann.id: ("PA_1", 1), bob.id: ("PA_2", 2)}}
+            actual = {room: {ann.id: ("PA_1", 1), cam.id: ("PA_3", 3)}}
+            _, check = compare(w, listed, actual)
+            monkeypatch.setattr(reconcile, "_non_members", AsyncMock(side_effect=OSError()))
+            await check
+            # Bob left. Cam may not be a member, so stays off until that is known
+            assert listed == {room: {ann.id: ("PA_1", 1)}}
+            assert [e.text for e in voice_events(side_effects)] == ["bob left voice"]
+            reconcile.remove_from_rooms.assert_not_awaited()
+
+    run(scenario())
+
+
 def test_deleted_channel_and_missing_member_retry_independently(compare, side_effects):
     async def scenario():
         async with world() as w:

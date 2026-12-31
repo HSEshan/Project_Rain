@@ -84,11 +84,15 @@ async def reconcile_rosters(sessionmaker: async_sessionmaker[AsyncSession]) -> i
     try:
         denied = await _non_members(sessionmaker, participants) if participants else set()
     except Exception:
-        logger.exception("Could not verify call memberships, skipping reconcile")
-        return 0
+        # Nobody is removed or added unchecked. Who left can still be taken off
+        logger.exception("Could not verify call memberships")
+        denied = None
 
-    for room, uid in denied:
+    for room, uid in denied or ():
         try:
+            # Again: the removals before this one take time, and they may be back
+            if not await _non_members(sessionmaker, [(room, uid)]):
+                continue
             # Best effort. Only a leave webhook or a later absence confirms it.
             await remove_from_rooms([room], uid)
         except Exception:
@@ -105,7 +109,10 @@ async def reconcile_rosters(sessionmaker: async_sessionmaker[AsyncSession]) -> i
         ] + [
             (user_id, True, *connection)
             for user_id, connection in present.items()
-            if user_id not in members and _rain_id(user_id) and (room, user_id) not in denied
+            if denied is not None
+            and user_id not in members
+            and _rain_id(user_id)
+            and (room, user_id) not in denied
         ]
         for user_id, joined, sid, joined_at_ms in changes:
             async with sessionmaker() as db:
