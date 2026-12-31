@@ -5,8 +5,8 @@ import { resetAllStores } from "../shared/resetStores";
 import { useUserStore } from "../shared/userStore";
 import { notify } from "../test/notify";
 import { Queries } from "../test/queries";
-import { eventBus } from "../utils/EventBus";
-import { EventType, TargetType } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventType, TargetType } from "../realtime/eventType";
 import {
   requestAnswered,
   useFriends,

@@ -5,14 +5,14 @@ import {
   type ReadState,
 } from "./channelApiClient";
 import { useMessageStore } from "./messageStore";
-import { eventBus } from "../utils/EventBus";
+import { eventBus } from "../realtime/EventBus";
 import { onResync } from "./resync";
 import { onSnapshot } from "./snapshot";
 import {
   EventAction,
   EventType,
   type EventPayload,
-} from "../utils/eventType";
+} from "../realtime/eventType";
 
 /**
  * Which conversations have something you have not seen.

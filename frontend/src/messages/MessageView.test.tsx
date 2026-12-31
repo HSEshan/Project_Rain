@@ -13,7 +13,7 @@ import { GuildMemberRole } from "../guild/types";
 import { adminView, guildFixture, memberView, seedGuilds, seedMembers } from "../test/guild";
 
 const socket = { send: vi.fn(), readyState: WebSocket.OPEN as number };
-vi.mock("../utils/WebsocketProvider", () => ({
+vi.mock("../realtime/WebsocketProvider", () => ({
   useWebSocket: () => ({ getWs: () => socket }),
 }));
 vi.mock("../auth/AuthContext", () => ({

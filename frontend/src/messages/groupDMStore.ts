@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import type { ChannelMember } from "../shared/types";
 import { getChannelMembers } from "../shared/channelApiClient";
-import { eventBus } from "../utils/EventBus";
+import { eventBus } from "../realtime/EventBus";
 import { onResync } from "../shared/resync";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 
 /**
  * Rosters for group DMs, keyed by channel.

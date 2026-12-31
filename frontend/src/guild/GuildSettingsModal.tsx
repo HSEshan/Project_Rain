@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
 import { FiHash, FiTrash2, FiVolume2 } from "react-icons/fi";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 import Modal from "../shared/Modal";
 import { Button } from "../shared/Button";
 import { Input, Textarea } from "../shared/Input";

@@ -5,7 +5,7 @@ import { AUDIT_PAGE, type AuditEntry } from "./apiClient";
 import { auditText } from "./auditText";
 
 const get = vi.hoisted(() => vi.fn());
-vi.mock("../utils/apiClientBase", () => ({ default: { get } }));
+vi.mock("../shared/apiClientBase", () => ({ default: { get } }));
 
 const entry = (id: number, over: Partial<AuditEntry> = {}): AuditEntry => ({
   id,

@@ -5,13 +5,13 @@ import {
   getMessagePage,
   type ChangeFeed,
 } from "./messageApiClient";
-import { eventBus } from "../utils/EventBus";
+import { eventBus } from "../realtime/EventBus";
 import type { ResumeFeeds } from "./resume";
 import {
   EventAction,
   EventType,
   type EventPayload,
-} from "../utils/eventType";
+} from "../realtime/eventType";
 
 // Live messages have no edit or deletion timestamp until history is loaded.
 type Timestamps = "edited_at" | "deleted_at";

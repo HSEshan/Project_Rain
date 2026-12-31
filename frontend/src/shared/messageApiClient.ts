@@ -1,5 +1,5 @@
 import type { components } from "../generated/api";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "./apiClientBase";
 import type { Message } from "./types";
 
 /** Messages per page of history. The server caps it at 100. */

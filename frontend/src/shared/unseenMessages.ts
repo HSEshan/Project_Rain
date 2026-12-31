@@ -1,5 +1,5 @@
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 import { useMessageStore } from "./messageStore";
 
 /**

@@ -1,5 +1,5 @@
 import type { components } from "../generated/api";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 
 /** url_path is a path on this origin that Caddy proxies to LiveKit, such as "/livekit". */
 export type VoiceJoinResponse = components["schemas"]["VoiceJoinResponse"];

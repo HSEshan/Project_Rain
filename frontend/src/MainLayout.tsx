@@ -1,9 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet } from "react-router-dom";
 import { queryClient } from "./shared/queryClient";
-import { WebSocketProvider } from "./utils/WebsocketProvider";
+import { WebSocketProvider } from "./realtime/WebsocketProvider";
 import { Sidebar } from "./sidebar/Sidebar";
-import AppInitializer from "./utils/AppInitializer";
+import AppInitializer from "./AppInitializer";
 import AddFriendModal from "./friends/AddFriendModal";
 import GuildCreateModal from "./guild/GuildCreateModal";
 import GuildChannelCreateModal from "./guild/GuildChannelCreateModal";

@@ -9,11 +9,11 @@ import type {
   VideoTrack,
 } from "livekit-client";
 import { create } from "zustand";
-import { eventBus } from "../utils/EventBus";
+import { eventBus } from "../realtime/EventBus";
 import { onResync } from "../shared/resync";
 import { onSnapshot } from "../shared/snapshot";
 import { onChannels } from "../shared/channelQueries";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 import { getVoiceParticipants, joinVoiceChannel, livekitUrl } from "./apiClient";
 import { filterIncoming } from "./noise/incomingNoise";
 import { setNoiseFilter, type NoiseModel, type StopReason } from "./noise/noiseFilter";

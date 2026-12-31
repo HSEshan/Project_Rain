@@ -4,8 +4,8 @@ import { queryClient, readAgain, setFromSnapshot } from "./queryClient";
 import { onResync } from "./resync";
 import { onSnapshot } from "./snapshot";
 import { ChannelType, DIRECT_CHANNEL_TYPES, type Channel } from "./types";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 
 /**
  * Every channel you are in and the other people in each DM and group. One

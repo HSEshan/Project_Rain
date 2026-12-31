@@ -8,7 +8,7 @@ vi.mock("./apiClient", () => ({
   getUserGuilds: async () => [],
   getMyGuildInvites: async () => [],
 }));
-vi.mock("../utils/WebsocketProvider", () => ({ useWebSocket: () => ({ isConnected: true }) }));
+vi.mock("../realtime/WebsocketProvider", () => ({ useWebSocket: () => ({ isConnected: true }) }));
 
 it("names the create button, whose text is hidden on a phone", () => {
   render(<MemoryRouter><GuildsHome /></MemoryRouter>, { wrapper: Queries });

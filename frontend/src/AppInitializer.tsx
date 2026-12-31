@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { useLoadChannels, useParticipants } from "../shared/channelQueries";
-import { useGuildInvites, useGuilds } from "../guild/queries";
-import { useUserStore } from "../shared/userStore";
+import { useLoadChannels, useParticipants } from "./shared/channelQueries";
+import { useGuildInvites, useGuilds } from "./guild/queries";
+import { useUserStore } from "./shared/userStore";
 import {
   useFriends,
   useIncomingRequests,
   useOutgoingRequests,
-} from "../friends/queries";
-import { useAuth } from "../auth/AuthContext";
-import { distrustCache } from "../shared/queryClient";
-import { useReadStore } from "../shared/readStore";
-import { waitForSnapshot } from "../shared/snapshot";
+} from "./friends/queries";
+import { useAuth } from "./auth/AuthContext";
+import { distrustCache } from "./shared/queryClient";
+import { useReadStore } from "./shared/readStore";
+import { waitForSnapshot } from "./shared/snapshot";
 
 export default function AppInitializer() {
   // First, so it runs before any list below or on the page is subscribed to

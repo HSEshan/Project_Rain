@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { readSession } from "../auth/sessionStore";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 import { useVoiceStore } from "./voiceStore";
 
 /**

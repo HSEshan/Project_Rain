@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "./types";
 import type { ChangeFeed, MessagePage } from "./messageApiClient";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, TargetType } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, TargetType } from "../realtime/eventType";
 import type { ResumeFeeds } from "./resume";
 
 // The store talks to the server through these two functions; every test

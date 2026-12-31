@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FiImage, FiSend, FiX } from "react-icons/fi";
 import type { Attachment } from "../shared/types";
-import { useWebSocket } from "../utils/WebsocketProvider";
+import { useWebSocket } from "../realtime/WebsocketProvider";
 import { useMessageStore, type StoredMessage } from "../shared/messageStore";
 import { useReadStore } from "../shared/readStore";
 import { useChannel } from "../shared/channelQueries";
 import { useGuild, useGuildMembers } from "../guild/queries";
 import { can } from "../guild/permissions";
 import { GuildPermission } from "../guild/types";
-import { eventBus } from "../utils/EventBus";
+import { eventBus } from "../realtime/EventBus";
 import {
   EventAction,
   EventType,
   TargetType,
   type EventPayload,
-} from "../utils/eventType";
+} from "../realtime/eventType";
 import { useAuth } from "../auth/AuthContext";
 import { useUserStore } from "../shared/userStore";
 import { Button } from "../shared/Button";

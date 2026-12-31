@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { REFRESH_SKEW_SECONDS, refreshSession, sessionIsOver } from "./refresh";
-import { useWebSocket } from "../utils/WebsocketProvider";
+import { useWebSocket } from "../realtime/WebsocketProvider";
 import { resetAllStores } from "../shared/resetStores";
 import { markSessionExpired, onSessionExpired } from "../shared/session";
 

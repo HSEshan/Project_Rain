@@ -1,4 +1,4 @@
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 import type { Attachment } from "../shared/types";
 import type { UserProfile } from "../profile/apiClient";
 import type { Guild } from "../guild/types";

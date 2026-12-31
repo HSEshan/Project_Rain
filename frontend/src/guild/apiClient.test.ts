@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 import { errorText } from "../shared/errors";
 import { postCreateGuild } from "./apiClient";
 

@@ -18,8 +18,8 @@ each with its components, its state and its API calls. Two folders are shared:
 
 | Folder | What is in it |
 |---|---|
-| `shared/` | State more than one feature reads: messages, unread counts, users, the session |
-| `utils/` | The websocket, the event bus and the HTTP client |
+| `shared/` | What more than one feature uses: buttons and dialogs, messages, unread counts, users, the session, the HTTP client |
+| `realtime/` | The websocket, and the bus that hands its events to the features |
 
 `src/generated/` comes from the backend's own types. Never edit it by hand.
 

@@ -1,5 +1,5 @@
 import type { components } from "../generated/api";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 
 export { FriendState } from "../generated/api";
 

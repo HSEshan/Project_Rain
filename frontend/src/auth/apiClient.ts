@@ -1,6 +1,6 @@
 import type { components } from "../generated/api";
 import { type AxiosResponse } from "axios";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 import type { SessionAnswer } from "./sessionStore";
 
 /**

@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "./types";
 import type { MessagePage } from "./messageApiClient";
 import type { ReadState } from "./channelApiClient";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, TargetType } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, TargetType } from "../realtime/eventType";
 
 const getReadStates = vi.fn<() => Promise<ReadState[]>>();
 const markChannelRead = vi.fn<(channelId: string, seq?: number) => Promise<void>>();

@@ -1,8 +1,8 @@
 import type { components } from "../generated/api";
 import { create } from "zustand";
 import { getUsers } from "./userApiClient";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 
 export type User = components["schemas"]["libs__db__people_guilds__UserResponse"];
 

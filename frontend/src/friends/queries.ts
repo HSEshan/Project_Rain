@@ -9,8 +9,8 @@ import { queryClient, readAgain, setFromSnapshot } from "../shared/queryClient";
 import { onResync } from "../shared/resync";
 import { fromSnapshot, onSnapshot } from "../shared/snapshot";
 import { useUserStore } from "../shared/userStore";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 
 export type FriendRequest = components["schemas"]["FriendRequestResponse"];
 

@@ -1,6 +1,6 @@
 import axios from "axios";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 import { postLogin, postLogout } from "./apiClient";
 import { refreshSession } from "./refresh";
 import * as store from "./sessionStore";

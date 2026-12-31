@@ -1,4 +1,4 @@
-import apiClient from "../utils/apiClientBase";
+import apiClient from "./apiClientBase";
 import { chunked } from "./bulk";
 import type { components } from "../generated/api";
 import type { User } from "./userStore";

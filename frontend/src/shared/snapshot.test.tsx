@@ -1,6 +1,6 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import AppInitializer from "../utils/AppInitializer";
+import AppInitializer from "../AppInitializer";
 import { Queries } from "../test/queries";
 import { useVoiceStore } from "../voice/voiceStore";
 import { channelLists, seedChannels } from "../test/channels";
@@ -12,7 +12,7 @@ import { applySnapshot, snapshotUnavailable, type Snapshot } from "./snapshot";
 import { ChannelType } from "./types";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock("../utils/apiClientBase", () => ({ default: api }));
+vi.mock("./apiClientBase", () => ({ default: api }));
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
 }));

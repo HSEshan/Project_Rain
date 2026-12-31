@@ -1,4 +1,4 @@
-import { useWebSocket } from "../utils/WebsocketProvider";
+import { useWebSocket } from "../realtime/WebsocketProvider";
 
 /**
  * Realtime socket state. The only always-visible signal that events are

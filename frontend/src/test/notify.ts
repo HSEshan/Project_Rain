@@ -1,5 +1,5 @@
-import { eventBus } from "../utils/EventBus";
-import { EventType, TargetType } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventType, TargetType } from "../realtime/eventType";
 
 export function notify(metadata: Record<string, unknown>) {
   eventBus.emit({

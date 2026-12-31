@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FiArrowLeft, FiCheck } from "react-icons/fi";
-import Logo from "../landing_page/Logo";
+import Logo from "../landing/Logo";
 import LoginForm from "./LoginForm";
 import SignupForm from "./SignupForm";
 

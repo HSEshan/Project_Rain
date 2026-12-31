@@ -1,5 +1,5 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
-import { emitSessionExpired } from "../shared/session";
+import { emitSessionExpired } from "./session";
 import { refreshSession, sessionIsOver } from "../auth/refresh";
 import { readSession, restartTab, tabIsStale } from "../auth/sessionStore";
 

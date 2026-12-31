@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { getUserProfile, type UserProfile } from "./apiClient";
 import { errorText } from "../shared/errors";
-import { eventBus } from "../utils/EventBus";
-import { EventAction, EventType, type EventPayload } from "../utils/eventType";
+import { eventBus } from "../realtime/EventBus";
+import { EventAction, EventType, type EventPayload } from "../realtime/eventType";
 
 /**
  * Which profile card is open, and what is in it.

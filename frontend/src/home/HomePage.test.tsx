@@ -6,17 +6,17 @@ import { queryClient } from "../shared/queryClient";
 import { seedChannels } from "../test/channels";
 import { seedGuilds } from "../test/guild";
 import { Queries } from "../test/queries";
-import AppInitializer from "../utils/AppInitializer";
+import AppInitializer from "../AppInitializer";
 import { snapshotUnavailable } from "../shared/snapshot";
 import HomePage from "./HomePage";
 
-vi.mock("../utils/WebsocketProvider", () => ({ useWebSocket: () => ({ isConnected: true }) }));
+vi.mock("../realtime/WebsocketProvider", () => ({ useWebSocket: () => ({ isConnected: true }) }));
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me", username: "me" }) }),
 }));
 
 const api = vi.hoisted(() => ({ get: vi.fn<(url: string) => Promise<unknown>>(async () => { throw new Error("offline"); }) }));
-vi.mock("../utils/apiClientBase", () => ({ default: api }));
+vi.mock("../shared/apiClientBase", () => ({ default: api }));
 
 it("says all caught up only once the conversations are known", async () => {
   render(<MemoryRouter><AppInitializer /><HomePage /></MemoryRouter>, { wrapper: Queries });

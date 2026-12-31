@@ -1,5 +1,5 @@
 import type { components, paths } from "../generated/api";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "./apiClientBase";
 import { chunked } from "./bulk";
 import type { Channel, ChannelMember } from "./types";
 

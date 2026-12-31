@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import AuthPage from "./auth/AuthPage";
 import RequireAuth from "./auth/RequireAuth";
 import { AuthProvider } from "./auth/AuthContext";
-import LandingPage from "./landing_page/LandingPage";
+import LandingPage from "./landing/LandingPage";
 import InvitePage from "./guild/InvitePage";
 
 // One dynamic import shared by every signed-in route, so they resolve to a

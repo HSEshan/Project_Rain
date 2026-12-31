@@ -1,7 +1,7 @@
 import type { components } from "../generated/api";
 import { signedOut } from "../auth/apiClient";
 import type { SessionAnswer } from "../auth/sessionStore";
-import apiClient from "../utils/apiClientBase";
+import apiClient from "../shared/apiClientBase";
 
 type Status = components["schemas"]["DemoStatus"];
 export type DemoStatus =

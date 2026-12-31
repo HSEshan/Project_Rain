@@ -11,7 +11,7 @@ vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
 }));
 const post = vi.hoisted(() => vi.fn());
-vi.mock("../utils/apiClientBase", () => ({ default: { post } }));
+vi.mock("../shared/apiClientBase", () => ({ default: { post } }));
 const guild = guildFixture({ owner_id: "me", ...ownerView });
 const list = vi.fn();
 const lift = vi.fn();
