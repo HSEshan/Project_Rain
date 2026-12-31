@@ -142,6 +142,8 @@ export async function setNoiseFilter(
   };
   // Before touching the microphone, so a failed download changes nothing
   if (model) await loadFiles(model);
+  // Unmuting will sync the chosen model again.
+  if (left() || track.isMuted) return;
   // LiveKit gives up halfway when the device refuses its last step, and goes on
   // sending the filter's dead track. The restart sends the microphone again
   if (current) await track.stopProcessor().catch(() => undefined);

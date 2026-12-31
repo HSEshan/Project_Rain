@@ -51,6 +51,30 @@ it("plays the plain sound whenever the filter's context is not running", async (
   expect(element.srcObject).toBe(plain);
 });
 
+it("releases the worklet and context if the stream loses its audio track", async () => {
+  const loading = filterIncoming(playing().element, vi.fn());
+  vi.spyOn(contexts[0], "createMediaStreamSource").mockImplementation(() => {
+    throw new DOMException("No audio tracks", "InvalidStateError");
+  });
+  node.port.postMessage.mockClear();
+  await expect(loading).rejects.toThrow("No audio tracks");
+  expect(contexts[0].close).toHaveBeenCalledOnce();
+  expect(node.port.postMessage).toHaveBeenCalledWith("close");
+});
+
+it("leaves a recycled audio element alone when loading finishes after detach", async () => {
+  const { element } = playing();
+  vi.mocked(element.play).mockClear();
+  const loading = filterIncoming(element, vi.fn());
+  const replacement = {} as MediaStream;
+  element.srcObject = replacement;
+  const stop = await loading;
+  stop();
+  expect(element.srcObject).toBe(replacement);
+  expect(element.play).not.toHaveBeenCalled();
+  expect(contexts[0].close).toHaveBeenCalledOnce();
+});
+
 it("shares one context, and closes it after the last person", async () => {
   const stopFirst = await filterIncoming(playing().element, vi.fn());
   const stopSecond = await filterIncoming(playing().element, vi.fn());

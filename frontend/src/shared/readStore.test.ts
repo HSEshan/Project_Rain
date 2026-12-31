@@ -223,6 +223,20 @@ function deleted(n: number, changeSeq: number, actor = OTHER) {
 }
 
 describe("a deleted message", () => {
+  it("keeps a deleted live message out of the badge when reopening", async () => {
+    getMessagePage.mockResolvedValueOnce({ messages: [msg(1)], next_cursor: null, head: 1 });
+    await useMessageStore.getState().fetchChannelMessages(CHANNEL);
+    await serverSays({ last_read_seq: 1, last_message_seq: 1 });
+    arrives(2);
+    arrives(3);
+    deleted(3, 4);
+    expect(unread()).toBe(1);
+    arrives(3);
+    expect(unread()).toBe(1);
+    useReadStore.getState().markRead(CHANNEL, 2);
+    expect(unread()).toBe(0);
+  });
+
   it("stops counting as unread", async () => {
     // The badge once stayed at 1 for a message that no longer existed
     getMessagePage.mockResolvedValueOnce({
