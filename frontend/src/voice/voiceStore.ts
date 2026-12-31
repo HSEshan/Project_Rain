@@ -15,7 +15,7 @@ import { onSnapshot } from "../shared/snapshot";
 import { onChannels } from "../shared/channelQueries";
 import { EventAction, EventType, type EventPayload } from "../utils/eventType";
 import { getVoiceParticipants, joinVoiceChannel, livekitUrl } from "./apiClient";
-import { setNoiseFilter } from "./noise/noiseFilter";
+import { setNoiseFilter, type NoiseModel } from "./noise/noiseFilter";
 
 /**
  * One voice session at a time, plus the roster of every voice channel we know
@@ -84,8 +84,8 @@ type VoiceStore = {
   /** LiveKit can see participants before the server roster catches up. */
   remoteNames: Record<string, string>;
   /** Noise cancellation for your own microphone, as you want it. */
-  noiseFilter: boolean;
-  /** It is being switched on or off, which the first time is a download. */
+  noiseFilter: "off" | NoiseModel;
+  /** It is being changed, which the first time is a download. */
   noiseFilterBusy: boolean;
   /** Not in React state: mutating a Room does not re-render anything. */
   room: Room | null;
@@ -98,7 +98,7 @@ type VoiceStore = {
   toggleDeafen: () => Promise<void>;
   toggleCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
-  toggleNoiseFilter: () => Promise<void>;
+  chooseNoiseFilter: (noiseFilter: "off" | NoiseModel) => Promise<void>;
   setOutputVolume: (volume: number) => void;
   setUserVolume: (userId: string, volume: number) => void;
   reset: () => void;
@@ -204,11 +204,13 @@ function readStoredUserVolumes(): Record<string, number> {
   }
 }
 
-function readStoredNoiseFilter(): boolean {
+function readStoredNoiseFilter(): "off" | NoiseModel {
   try {
-    return localStorage.getItem(NOISE_FILTER_KEY) === "on";
+    const stored = localStorage.getItem(NOISE_FILTER_KEY);
+    // "on" is from when there was one model
+    return stored === "on" || stored === "standard" ? "standard" : stored === "light" ? "light" : "off";
   } catch {
-    return false;
+    return "off";
   }
 }
 
@@ -349,19 +351,6 @@ let noiseFilterWork: Promise<void> = Promise.resolve();
  */
 function syncNoiseFilter(room: Room): Promise<void> {
   const left = () => room.state === "disconnected";
-  const giveUp = (reason: "slow" | "failed") => {
-    if (left()) return;
-    // Slow is a fact about this device. A failure may be gone next time
-    if (reason === "slow") persist(NOISE_FILTER_KEY, "off");
-    useVoiceStore.setState({
-      noiseFilter: false,
-      error:
-        reason === "slow"
-          ? "Noise cancellation was turned off: this device could not keep up."
-          : "Noise cancellation is not available right now.",
-    });
-    void syncNoiseFilter(room);
-  };
   noiseFilterWork = noiseFilterWork.then(async () => {
     if (!livekitModule || left()) return;
     const track = room.localParticipant.getTrackPublication(
@@ -370,12 +359,30 @@ function syncNoiseFilter(room: Room): Promise<void> {
     // Swapping a muted microphone would open it for a moment. Unmuting comes
     // back here
     if (!track || track.isMuted) return;
+    const wanted = useVoiceStore.getState().noiseFilter;
+    const giveUp = (reason: "slow" | "failed") => {
+      // Not if something else was chosen meanwhile
+      if (left() || useVoiceStore.getState().noiseFilter !== wanted) return;
+      const next = reason === "slow" && wanted === "standard" ? "light" : "off";
+      // Slow is a fact about this device. A failure may be gone next time
+      if (reason === "slow") persist(NOISE_FILTER_KEY, next);
+      useVoiceStore.setState({
+        noiseFilter: next,
+        error:
+          reason === "failed"
+            ? "Noise cancellation is not available right now."
+            : next === "light"
+              ? "Noise cancellation was switched to Light: this device could not keep up."
+              : "Noise cancellation was turned off: this device could not keep up.",
+      });
+      void syncNoiseFilter(room);
+    };
     useVoiceStore.setState({ noiseFilterBusy: true });
     try {
-      await setNoiseFilter(track, useVoiceStore.getState().noiseFilter, left, giveUp);
+      await setNoiseFilter(track, wanted === "off" ? null : wanted, left, giveUp);
     } catch (error) {
       console.warn("Could not change noise cancellation", error);
-      if (useVoiceStore.getState().noiseFilter) giveUp("failed");
+      if (wanted !== "off") giveUp("failed");
     } finally {
       useVoiceStore.setState({ noiseFilterBusy: false });
     }
@@ -598,7 +605,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         // Every new microphone, also one that was only allowed after joining
         .on(RoomEvent.LocalTrackPublished, (publication) => {
           if (!ours() || publication.source !== livekitModule?.Track.Source.Microphone) return;
-          if (get().noiseFilter) void syncNoiseFilter(room);
+          if (get().noiseFilter !== "off") void syncNoiseFilter(room);
         })
         // Sharing ends without us when the browser's own "Stop sharing" is
         // used, or the shared window closes: LiveKit unpublishes the track, and
@@ -916,10 +923,10 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     }));
   },
 
-  toggleNoiseFilter: async () => {
-    const { room, noiseFilter } = get();
-    set({ noiseFilter: !noiseFilter, error: null });
-    persist(NOISE_FILTER_KEY, noiseFilter ? "off" : "on");
+  chooseNoiseFilter: async (noiseFilter) => {
+    const { room } = get();
+    set({ noiseFilter, error: null });
+    persist(NOISE_FILTER_KEY, noiseFilter);
     if (room) await syncNoiseFilter(room);
   },
 

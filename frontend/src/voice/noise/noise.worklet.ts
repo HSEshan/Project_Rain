@@ -2,11 +2,12 @@ import "./workletGlobals";
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 
 /**
- * Noise cancellation on the audio thread: FastEnhancer-B, 48 kHz.
+ * Noise cancellation on the audio thread: FastEnhancer at 48 kHz, size T for
+ * "light" and B for "standard".
  *
  * On this thread rather than in a worker, so a busy page cannot make the voice
- * stutter. The model takes 512 samples at a time (10.7 ms), needs about 1 ms
- * for them on a desktop, and its answer is played while the next 512 come in.
+ * stutter. Both take 512 samples at a time (10.7 ms), need about 1 ms for
+ * them on a desktop, and its answer is played while the next 512 come in.
  *
  * Until the model is ready, and after any failure, the microphone passes
  * through untouched: a noisy voice is better than none.

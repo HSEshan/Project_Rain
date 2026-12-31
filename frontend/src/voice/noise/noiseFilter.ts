@@ -5,31 +5,38 @@ import type {
   TrackProcessor,
 } from "livekit-client";
 import runtimeUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
-import modelUrl from "./fastenhancer_b_48khz.onnx?url";
+import standardUrl from "./fastenhancer_b_48khz.onnx?url";
+import lightUrl from "./fastenhancer_t_48khz.onnx?url";
 import workletUrl from "./noise.worklet.ts?worker&url";
 import type { NoiseWorkletMessage, NoiseWorkletOptions } from "./noise.worklet";
 
 /** The only rate the model knows. */
 const SAMPLE_RATE = 48000;
 
-let files: Promise<NoiseWorkletOptions> | null = null;
+/** Light needs half the processing power of standard and lets a little more through. */
+export type NoiseModel = "light" | "standard";
+const MODEL_URLS: Record<NoiseModel, string> = { light: lightUrl, standard: standardUrl };
 
-async function download(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${response.status} for ${url}`);
-  return response.arrayBuffer();
+const downloads = new Map<string, Promise<ArrayBuffer>>();
+
+/** Kept by this page as well as by the browser, except a failed one. */
+function download(url: string): Promise<ArrayBuffer> {
+  let file = downloads.get(url);
+  if (!file) {
+    file = fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`${response.status} for ${url}`);
+      return response.arrayBuffer();
+    });
+    file.catch(() => downloads.delete(url));
+    downloads.set(url, file);
+  }
+  return file;
 }
 
-/** About 4 MB, once: the browser keeps them, and so does this page. */
-function loadFiles(): Promise<NoiseWorkletOptions> {
-  files ??= Promise.all([download(runtimeUrl), download(modelUrl)]).then(
-    ([runtime, model]) => ({ runtime, model }),
-    (error: unknown) => {
-      files = null;
-      throw error;
-    }
-  );
-  return files;
+/** About 4 MB the first time, nearly all of it the runtime both models share. */
+async function loadFiles(name: NoiseModel): Promise<NoiseWorkletOptions> {
+  const [runtime, model] = await Promise.all([download(runtimeUrl), download(MODEL_URLS[name])]);
+  return { runtime, model };
 }
 
 /** The microphone goes in, `processedTrack` comes out and is what gets sent. */
@@ -39,10 +46,10 @@ class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProcessorOpti
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
 
-  constructor(private onStopped: (reason: "slow" | "failed") => void) {}
+  constructor(readonly model: NoiseModel, private onStopped: (reason: "slow" | "failed") => void) {}
 
   async init({ track }: { track: MediaStreamTrack }) {
-    const processorOptions = await loadFiles();
+    const processorOptions = await loadFiles(this.model);
     // Not LiveKit's own context, which runs at whatever rate the speakers do
     const context = new AudioContext({ sampleRate: SAMPLE_RATE });
     this.context = context;
@@ -101,18 +108,19 @@ const captureOptions = (browserFilter: boolean) => ({
 });
 
 /**
- * Turn the filter on or off for a microphone that is being sent.
+ * Put a filter on a microphone that is being sent, or take it off (null).
  *
  * `left` is asked after every wait. Restarting a track opens the microphone, so
  * for a call that ended meanwhile it would switch it on with nobody in a call.
  */
 export async function setNoiseFilter(
   track: LocalAudioTrack,
-  on: boolean,
+  model: NoiseModel | null,
   left: () => boolean,
   onStopped: (reason: "slow" | "failed") => void
 ): Promise<void> {
-  if (Boolean(track.getProcessor()) === on) return;
+  const current = track.getProcessor() as NoiseFilter | undefined;
+  if ((current?.model ?? null) === model) return;
   const restart = async (browserFilter: boolean) => {
     if (left()) return;
     // LiveKit drops the other options when no device is named
@@ -120,19 +128,16 @@ export async function setNoiseFilter(
     await track.restartTrack({ deviceId, ...captureOptions(browserFilter) });
     if (left()) track.stop();
   };
-  if (!on) {
-    // LiveKit gives up halfway when the device refuses its last step, and goes
-    // on sending the filter's dead track. The restart sends the microphone again
-    await track.stopProcessor().catch(() => undefined);
-    await restart(true);
-    return;
-  }
   // Before touching the microphone, so a failed download changes nothing
-  await loadFiles();
+  if (model) await loadFiles(model);
+  // LiveKit gives up halfway when the device refuses its last step, and goes on
+  // sending the filter's dead track. The restart sends the microphone again
+  if (current) await track.stopProcessor().catch(() => undefined);
+  if (!model) return restart(true);
   try {
     await restart(false);
     if (left()) return;
-    await track.setProcessor(new NoiseFilter(onStopped));
+    await track.setProcessor(new NoiseFilter(model, onStopped));
   } catch (error) {
     await restart(true);
     throw error;

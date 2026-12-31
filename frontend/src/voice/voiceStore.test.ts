@@ -278,7 +278,7 @@ describe("noise cancellation", () => {
   beforeEach(() => {
     localStorage.clear();
     setNoiseFilter.mockReset().mockResolvedValue(undefined);
-    useVoiceStore.setState({ noiseFilter: false });
+    useVoiceStore.setState({ noiseFilter: "off" });
   });
 
   it("filters a new microphone only for someone who wants it", async () => {
@@ -288,9 +288,9 @@ describe("noise cancellation", () => {
     await flush();
     expect(setNoiseFilter).not.toHaveBeenCalled();
 
-    await useVoiceStore.getState().toggleNoiseFilter();
+    await useVoiceStore.getState().chooseNoiseFilter("standard");
     expect(setNoiseFilter).toHaveBeenCalledTimes(1);
-    expect(setNoiseFilter.mock.calls[0].slice(0, 2)).toEqual([track, true]);
+    expect(setNoiseFilter.mock.calls[0].slice(0, 2)).toEqual([track, "standard"]);
 
     room.handlers.get("localTrackPublished")?.(microphone);
     await flush();
@@ -300,7 +300,7 @@ describe("noise cancellation", () => {
   it("leaves a muted microphone alone until it is unmuted", async () => {
     const room = await joinedRoom();
     const track = withMicrophone(room, true);
-    await useVoiceStore.getState().toggleNoiseFilter();
+    await useVoiceStore.getState().chooseNoiseFilter("standard");
     expect(setNoiseFilter).not.toHaveBeenCalled();
 
     track.isMuted = false;
@@ -309,26 +309,36 @@ describe("noise cancellation", () => {
     expect(setNoiseFilter).toHaveBeenCalledTimes(1);
   });
 
-  it("turns itself off, and says so, on a device that cannot keep up", async () => {
+  it("tries the light model, then none, on a device that cannot keep up", async () => {
     const room = await joinedRoom();
     withMicrophone(room);
-    await useVoiceStore.getState().toggleNoiseFilter();
-    setNoiseFilter.mock.calls[0][3]("slow");
+    await useVoiceStore.getState().chooseNoiseFilter("standard");
+    const standardGaveUp = setNoiseFilter.mock.calls[0][3];
+    standardGaveUp("slow");
     await flush();
-    expect(useVoiceStore.getState().noiseFilter).toBe(false);
-    expect(useVoiceStore.getState().error).toContain("could not keep up");
+    expect(useVoiceStore.getState().noiseFilter).toBe("light");
+    expect(useVoiceStore.getState().error).toContain("switched to Light");
+    expect(setNoiseFilter.mock.lastCall?.[1]).toBe("light");
+    // A late word from the model that is gone changes nothing
+    standardGaveUp("slow");
+    expect(useVoiceStore.getState().noiseFilter).toBe("light");
+
+    setNoiseFilter.mock.lastCall?.[3]("slow");
+    await flush();
+    expect(useVoiceStore.getState().noiseFilter).toBe("off");
+    expect(useVoiceStore.getState().error).toContain("turned off");
     expect(localStorage.getItem("rain.voice.noiseFilter")).toBe("off");
-    expect(setNoiseFilter.mock.lastCall?.[1]).toBe(false);
+    expect(setNoiseFilter.mock.lastCall?.[1]).toBe(null);
   });
 
   it("goes back to the plain microphone when the model does not load", async () => {
     const room = await joinedRoom();
     withMicrophone(room);
     setNoiseFilter.mockRejectedValueOnce(new Error("offline"));
-    await useVoiceStore.getState().toggleNoiseFilter();
+    await useVoiceStore.getState().chooseNoiseFilter("standard");
     await flush();
-    expect(useVoiceStore.getState()).toMatchObject({ noiseFilter: false, noiseFilterBusy: false });
+    expect(useVoiceStore.getState()).toMatchObject({ noiseFilter: "off", noiseFilterBusy: false });
     // Tried again on the next visit: being offline is not a choice
-    expect(localStorage.getItem("rain.voice.noiseFilter")).toBe("on");
+    expect(localStorage.getItem("rain.voice.noiseFilter")).toBe("standard");
   });
 });

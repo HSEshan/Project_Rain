@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FiSliders } from "react-icons/fi";
 import { useUserStore } from "../shared/userStore";
 import { useVoiceStore } from "./voiceStore";
+
+const NOISE_CHOICES = [
+  { value: "off", label: "Off", note: "Removes typing and background noise from your voice." },
+  { value: "light", label: "Light", note: "For older devices. Lets a few more clicks through." },
+  { value: "standard", label: "Standard", note: "Filters best. Uses twice the power of Light." },
+] as const;
 
 /**
  * The sound of a call in one popover: output volume, master and per person,
@@ -32,10 +38,11 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
     setUserVolume,
     noiseFilter,
     noiseFilterBusy,
-    toggleNoiseFilter,
+    chooseNoiseFilter,
   } = useVoiceStore();
   const users = useUserStore((state) => state.users);
   const [open, setOpen] = useState(false);
+  const noiseChoiceName = useId();
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -90,34 +97,35 @@ export default function VolumeControl({ compact = false }: { compact?: boolean }
           role="dialog"
           aria-label="Sound settings"
         >
-          <button
-            type="button"
-            role="switch"
-            aria-checked={noiseFilter}
-            aria-busy={noiseFilterBusy}
-            disabled={noiseFilterBusy}
-            onClick={() => void toggleNoiseFilter()}
-            className="flex w-full items-center justify-between gap-3 text-left"
-          >
-            <span>
-              <span className="block text-sm text-mist">Noise cancellation (experimental)</span>
-              <span className="block text-[11px] text-muted">
-                {noiseFilterBusy
-                  ? "Getting ready…"
-                  : "Takes typing, clicks and background noise out of your voice. Uses extra processing power: turn it off if your device slows down or your voice breaks up."}
-              </span>
-            </span>
-            <span
-              aria-hidden
-              className={`flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
-                noiseFilter ? "justify-end border-white bg-white" : "border-line-strong bg-line"
-              }`}
-            >
-              <span
-                className={`h-3.5 w-3.5 rounded-full ${noiseFilter ? "bg-canvas" : "bg-fog"}`}
-              />
-            </span>
-          </button>
+          <fieldset aria-busy={noiseFilterBusy}>
+            <legend className="text-sm text-mist">
+              Noise cancellation <span className="text-[11px] text-muted">Experimental</span>
+            </legend>
+            <div className="mt-2 flex rounded-control border border-line bg-surface p-0.5">
+              {NOISE_CHOICES.map(({ value, label }) => (
+                <label
+                  key={value}
+                  className={`flex-1 cursor-pointer rounded-control py-1.5 text-center text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white ${
+                    noiseFilter === value ? "bg-white text-canvas" : "text-fog hover:text-white"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name={noiseChoiceName}
+                    checked={noiseFilter === value}
+                    onChange={() => void chooseNoiseFilter(value)}
+                    className="sr-only"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted" aria-live="polite">
+              {noiseFilterBusy
+                ? "Getting ready…"
+                : NOISE_CHOICES.find(({ value }) => value === noiseFilter)?.note}
+            </p>
+          </fieldset>
 
           {audible.length > 0 && (
             <div className="mt-3 border-t border-line pt-3">
