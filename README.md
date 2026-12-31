@@ -1,49 +1,86 @@
-# Project Rain
+# Rain
 
-**Live demo:** https://voice.eshanhs.dev
+A self-hosted chat platform in the shape of Discord: direct and group messages, servers with roles, text and voice
+channels, video calls and screen sharing. It is live, and it runs on one small server.
 
-A self-hosted chat platform in the shape of Discord: direct messages, group
-DMs, friends, profile cards, guilds with text and voice channels, calls inside a
-DM, and a realtime event pipeline built to survive more than one gateway
-instance.
+**Try it: [voice.eshanhs.dev](https://voice.eshanhs.dev)**. "Try the demo" needs no account.
 
-Voice runs on a self-hosted LiveKit SFU and has been tested between two people
-in different states for a two-hour session. A call in a DM uses the same rooms:
-the room id is the channel id, so the membership that lets you into a guild
-voice channel is the same membership that lets you call a friend.
+![A server's text channel, with its channels on the left and its members on the right](frontend/public/landing/app-desktop.webp)
+
+## What is interesting about it
+
+- **No message is lost when something breaks.** A change and the event announcing it are saved in one transaction
+  (an outbox), every message is numbered, and a browser that was away asks for what came after its last number.
+- **It scales sideways.** Any number of websocket gateways can run. Each subscribes in Redis only to the people and
+  channels it holds.
+- **Voice is a real SFU.** Calls go through a self-hosted [LiveKit](https://livekit.io), with optional noise reduction
+  that runs in the browser, for your own microphone or for one noisy person.
+- **It is measured.** Load tests, 200 to 250 simulated people chatting on the live site for days, and gateways killed
+  on purpose. The results are below.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    B[Browser]
+    C[Caddy]
+    R[rest_api]
+    G[ws_gateway]
+    W[worker]
+    L[LiveKit]
+    P[(Postgres)]
+    Q[(Redis)]
+
+    B -- "HTTP, websocket" --> C
+    B <-- "audio and video, UDP" --> L
+    C -- "/api" --> R
+    C -- "/ws" --> G
+    C -- "/livekit, signalling" --> L
+    R -- "change + event" --> P
+    G -- "message + event" --> P
+    P -- "saved events" --> W
+    W -- publish --> Q
+    Q -- subscribe --> G
 ```
-Browser
-  HTTP  /api/*          -> Caddy -> rest_api:8000   -> Postgres
-  WS    /ws (cookie)    -> Caddy -> ws_gateway:8000 -> Postgres (message persist)
-worker           sends each saved event -> Redis publish/subscribe
-                 -> every ws_gateway holding a recipient -> websocket frames
 
-  WS    /livekit         -> Caddy -> livekit:7880   (voice signalling)
-  UDP   :7882            -> livekit                 (voice media, direct)
-```
+A message goes from the browser to a gateway, which saves it together with its event. The worker publishes the event,
+and every gateway holding a recipient passes it on. Audio and video never touch that path.
 
-Voice audio deliberately bypasses everything above it: the browser talks WebRTC
-to the SFU, and only presence ("X joined voice") travels the event pipeline.
+| Folder | What it is |
+|---|---|
+| `frontend/` | React 19, TypeScript, Vite, Zustand, TanStack Query and Tailwind ([README](frontend/README.md)) |
+| `backend/rest_api/` | FastAPI: accounts, friends, servers, history, uploads, voice tokens. Owns the database schema |
+| `backend/ws_gateway/` | FastAPI websockets: receives messages, saves them and delivers every event |
+| `backend/libs/` | Shared by both: database models, event format, permissions, rate limits |
+| `backend/tests/` | End-to-end checks against a running stack, and the [load tests](backend/tests/load/README.md) |
+| `k8s/` | The same images on Kubernetes, with autoscaling ([README](k8s/README.md)) |
+| `aws/` | A proof of concept on AWS with Terraform ([README](aws/README.md)) |
 
-| Service | Role |
-|---------|------|
-| `backend/rest_api` | FastAPI CRUD: auth, users, guilds, channels, friends, message history. Owns the database schema. |
-| `backend/ws_gateway` | Websocket ingress, message persistence, and delivery: subscribes in Redis to its own users and channels. |
-| `worker` | `rest_api` code in its own container. Sends the events other services save with their changes (a transactional outbox) and runs the housekeeping. |
-| `backend/libs` | Shared package: event schema and bus, the Redis key helpers, structlog setup, and the SQLAlchemy models (`libs.db`). |
-| `livekit` | Self-hosted SFU carrying voice channel audio. |
-| `frontend` | React 19 + Vite 7 + TypeScript + Zustand + Tailwind. |
+The `worker` runs `rest_api`'s code in its own container: it publishes the saved events and does the housekeeping.
 
-`rest_api` and `ws_gateway` import their ORM models from `libs.db` - one
-definition, one engine configuration.
+## Measured
 
-## Running it
+| What | Result | Where |
+|---|---|---|
+| 2,000 people, 10,000 deliveries a second | half arrive within 26 ms, 95% within 48 ms, none lost or doubled | Local Kubernetes cluster, 6 gateways |
+| 800 people arriving at once | 2 gateways become 6 in about 25 s, nobody dropped | Local Kubernetes cluster |
+| A gateway killed while 400 people chat | 0 of 5,854 messages lost | Local Kubernetes cluster |
+| 250 simulated people chatting for 57 hours | 3.3 million deliveries, none missing, 2 arrived twice; half within 72 ms, 95% within 101 ms | Live server, over the internet |
+| The nightly reboot with 194 of them online | everyone back within 92 s | Live server |
+| A release during a real voice call | the call went on without a gap | Live server |
 
-Docker Compose is the supported path. There is no standalone
-`uvicorn` / `npm run dev` setup: the frontend talks to `/api` and `/ws` on the
+The live server has 1 vCPU and 2 GB of memory, shared with another project. Some of what the measurements led to:
+
+| Change | Before | After |
+|---|---|---|
+| Unread counts read from an index | 68 ms per connect, growing with history | 0.9 ms |
+| Every list sent in the first websocket message | 150 people returning wait 7.0 s | 0.23 s |
+| More open database connections in the API | 38 requests a second in a burst | 52 |
+| Only the newest messages drawn | page blocked for 1.2 s | 0.11 s |
+
+## Run it
+
+You need Docker and Python 3. The frontend talks to `/api` and `/ws` on the
 same origin, and Caddy is what provides that origin.
 
 ```bash
@@ -70,6 +107,26 @@ docker compose up --build
 
 The app is on <http://localhost:8080>. Eight containers should come up:
 postgres, redis, rest_api, worker, ws_gateway, livekit, frontend, edge.
+
+## Tests
+
+```bash
+python backend/tests/e2e/smoke.py
+```
+
+The end-to-end check against the running stack: accounts, friends, messages, servers, realtime delivery, uploads, and
+voice up to LiveKit accepting a connection. It needs only Python and the `docker` CLI, and writes rows to the dev
+database.
+
+```bash
+docker compose run --rm --no-deps rest_api sh -c "pip install -q aiosqlite; python -m pytest tests -q"
+docker compose run --rm --no-deps -w /app ws_gateway python -m unittest discover -s tests
+python -m unittest discover -s backend/tests/unit
+cd frontend && npm ci && npm run lint && npm test && npm run build
+```
+
+Unit tests for each part. Without `aiosqlite` the first one skips its service tests.
+[CI](.github/workflows/ci.yml) runs all of it on every push, then builds the images.
 
 ## Voice
 
@@ -116,48 +173,6 @@ must be imported in `libs/libs/db/models/__init__.py` or it will be invisible.
 A database created before Alembic existed (by the old `create_all` path) is
 detected at startup, stamped with the initial revision, and then upgraded
 normally - no manual step.
-
-## Tests
-
-```bash
-python backend/tests/e2e/smoke.py
-```
-
-End to end against a running stack, stdlib only (no host virtualenv needed -
-it shells out to the `docker` CLI). Covers register → friend request → DM →
-guild → invite → member removal, the websocket round trip, multiple sockets per
-user, realtime delivery of REST mutations, and voice - including having LiveKit
-itself validate a minted token and accept a signalling connection. It writes
-real rows to the dev database.
-
-```bash
-docker compose run --rm --no-deps rest_api python -m pytest tests -q
-```
-
-Unit tests for `rest_api`. These do not need a database.
-
-```bash
-docker compose run --rm --no-deps -w /app ws_gateway python -m unittest discover -s tests
-```
-
-Unit tests for the gateway. Stdlib `unittest`, with fakes for Redis and Postgres.
-
-```bash
-python -m unittest discover -s backend/tests/unit
-```
-
-Tests for the `check_config.py` ops script. Stdlib only, so this one needs
-nothing installed at all.
-
-```bash
-python -m unittest discover -s backend/libs/tests
-```
-
-The event bus, addressing, rate limits and sessions. Needs `libs` importable
-(`pip install ./backend/libs`), or run it in a service image.
-
-CI runs all of the above plus the frontend lint and build on every push and pull
-request: `.github/workflows/ci.yml`.
 
 ## Configuration
 
@@ -225,20 +240,11 @@ nobody has restored is a hope.
 
 ## Deployment
 
-`docker-compose-prod.yml` builds the images on the target host and runs Caddy as
-an internal router on `127.0.0.1:8081` (`Caddyfile.example`), with host Nginx
-terminating TLS in front of it (`nginx.conf.example`). Generate the production
-env files with `python generate_env_files.py --prod`.
+CI builds an image of every service for each commit on `main`, and `docker-compose-prod.yml` runs them on the server.
+Caddy is an internal router on `127.0.0.1:8081` (`Caddyfile.example`), behind an Nginx on the host that handles TLS
+(`nginx.conf.example`). `python generate_env_files.py --prod` writes the production settings.
 
-LiveKit media needs **7882/udp** (and 7881/tcp as a fallback) open on both the
-host firewall and the provider's security group - no reverse proxy can carry it,
-and a closed port fails as "voice connects, then nobody can hear anyone".
+LiveKit needs **7882/udp** open (and 7881/tcp as a fallback) on the host firewall and at the provider. No reverse proxy
+can carry it, and a closed port shows as "voice connects, then nobody can hear anyone".
 
-Uploaded images live in the `media_data` volume (served by Caddy at `/media`).
-Back it up alongside the database.
-
-### AWS
-
-`aws/` stands the same stack up on AWS (EC2, S3, CloudFront, CloudWatch,
-optionally RDS) with Terraform, and tears it down again. It is a proof of
-concept alongside the VPS, not a replacement. Start with `aws/README.md`.
+Uploaded images live in the `media_data` volume, served by Caddy at `/media`. Back it up alongside the database.
