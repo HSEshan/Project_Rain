@@ -82,7 +82,8 @@ async def store_image(
     write = asyncio.create_task(get_storage().put(key, image.data, image.content_type))
     try:
         await asyncio.shield(write)
-    except asyncio.CancelledError:
+    except (asyncio.CancelledError, Exception):
+        # Storage may have saved the object before the response was lost.
 
         async def cleanup():
             await asyncio.gather(write, return_exceptions=True)

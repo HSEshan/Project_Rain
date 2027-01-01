@@ -154,44 +154,27 @@ class UserService(BaseService):
 
         # Friendship rows are stored with the ids sorted, so a single ordered
         # pair would miss half of them.
-        friendship = await self.db.execute(
-            select(Friendship.user_1_id).where(
-                or_(
-                    and_(
-                        Friendship.user_1_id == viewer_id,
-                        Friendship.user_2_id == user_id,
-                    ),
-                    and_(
-                        Friendship.user_1_id == user_id,
-                        Friendship.user_2_id == viewer_id,
-                    ),
-                )
+        friendship = select(Friendship.user_1_id).where(
+            or_(
+                and_(Friendship.user_1_id == viewer_id, Friendship.user_2_id == user_id),
+                and_(Friendship.user_1_id == user_id, Friendship.user_2_id == viewer_id),
             )
         )
-        if friendship.scalar_one_or_none():
+        request = select(FriendRequest.from_user_id).where(
+            or_(
+                and_(FriendRequest.from_user_id == viewer_id, FriendRequest.to_user_id == user_id),
+                and_(FriendRequest.from_user_id == user_id, FriendRequest.to_user_id == viewer_id),
+            )
+        )
+        # Acceptance swaps the request for a friendship. Read both in one snapshot.
+        result = await self.db.execute(select(friendship.exists(), request.scalar_subquery()))
+        friends, pending = result.one()
+        if friends:
             return FriendState.FRIENDS
-
-        request = await self.db.execute(
-            select(FriendRequest).where(
-                or_(
-                    and_(
-                        FriendRequest.from_user_id == viewer_id,
-                        FriendRequest.to_user_id == user_id,
-                    ),
-                    and_(
-                        FriendRequest.from_user_id == user_id,
-                        FriendRequest.to_user_id == viewer_id,
-                    ),
-                )
-            )
-        )
-        pending = request.scalars().first()
         if not pending:
             return FriendState.NONE
         return (
-            FriendState.REQUEST_SENT
-            if str(pending.from_user_id) == viewer_id
-            else FriendState.REQUEST_RECEIVED
+            FriendState.REQUEST_SENT if str(pending) == viewer_id else FriendState.REQUEST_RECEIVED
         )
 
     async def _shared_dm_channel_id(self, viewer_id: str, user_id: str) -> str | None:

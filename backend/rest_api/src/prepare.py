@@ -38,10 +38,11 @@ async def wait_for_database(engine: AsyncEngine) -> None:
 
 async def wait_for_schema(engine: AsyncEngine, seconds: int = 60) -> None:
     """Until the job has migrated. Raises if it never does."""
-    for _ in range(seconds):
+    for elapsed in range(seconds + 1):
+        if elapsed:
+            await asyncio.sleep(1)
         if await at_head(engine):
             return
-        await asyncio.sleep(1)
     raise RuntimeError("The database is not at this version's schema: did the prepare job run?")
 
 

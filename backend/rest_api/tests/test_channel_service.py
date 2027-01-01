@@ -284,6 +284,13 @@ def test_the_owner_leaving_hands_the_room_to_the_longest_standing_member(side_ef
         async with world() as w:
             a, b, c = [await w.user(n) for n in "abc"]
             group = await w.channel(ChannelType.GROUP_DM, a, b, c)
+            # Separate inserts can share a clock tick. Give b a clear head start.
+            async with w.sessions.begin() as db:
+                await db.execute(
+                    update(ChannelMember)
+                    .where(ChannelMember.channel_id == group, ChannelMember.user_id == b.id)
+                    .values(joined_at=datetime(2000, 1, 1, tzinfo=UTC))
+                )
             await w.call(ChannelService, "leave_group_dm", a, group)
             assert await owner_of(w, group) == b.id
             assert await members_of(w, group) == {b.id, c.id}

@@ -138,3 +138,19 @@ def test_a_damaged_file_is_refused_whatever_the_decoder_raises(monkeypatch, erro
     monkeypatch.setattr("src.media.images.Image.open", Mock(side_effect=error("bad")))
     with pytest.raises(UnsupportedMediaTypeException):
         process_image(b"x", ImageKind.AVATAR)
+
+
+def test_failed_put_removes_object_if_storage_already_saved_it(tmp_path, monkeypatch):
+    store = storage.LocalStorage(str(tmp_path))
+    monkeypatch.setattr(service, "get_storage", lambda: store)
+    monkeypatch.setattr(storage, "get_storage", lambda: store)
+    put = store.put
+
+    async def lose_response(key, data, content_type):
+        await put(key, data, content_type)
+        raise TimeoutError("lost response")
+
+    monkeypatch.setattr(store, "put", lose_response)
+    with pytest.raises(TimeoutError, match="lost response"):
+        asyncio.run(service.store_image(UploadFile(io.BytesIO(photo())), ImageKind.AVATAR, "a"))
+    assert not list(tmp_path.rglob("*.webp"))

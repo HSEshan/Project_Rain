@@ -46,3 +46,11 @@ def test_a_replica_starts_once_the_job_is_done(monkeypatch):
     monkeypatch.setattr(prepare, "at_head", AsyncMock(side_effect=[False, False, True]))
     monkeypatch.setattr(prepare.asyncio, "sleep", AsyncMock())
     asyncio.run(prepare.wait_for_schema(None))
+
+
+def test_schema_ready_during_last_second_allows_startup(monkeypatch):
+    monkeypatch.setattr(prepare, "at_head", AsyncMock(side_effect=[False, True]))
+    sleep = AsyncMock()
+    monkeypatch.setattr(prepare.asyncio, "sleep", sleep)
+    asyncio.run(prepare.wait_for_schema(None, seconds=1))
+    sleep.assert_awaited_once_with(1)
