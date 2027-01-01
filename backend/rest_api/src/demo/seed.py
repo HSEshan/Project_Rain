@@ -353,6 +353,15 @@ async def reset_demo_state(db: AsyncSession, stale_media: list[str] | None = Non
         if companion.friend and companion.username in users
     ]
 
+    # Guilds before their channels, the order everything else locks them in.
+    # Otherwise an edit in one of them and this reset wait for each other.
+    await db.execute(
+        select(Guild.id)
+        .where(or_(Guild.id == demo_guild.id, Guild.owner_id.in_(seed_user_ids)))
+        .order_by(Guild.id)
+        .with_for_update()
+    )
+
     # --- images a visitor uploaded ---------------------------------------
     # The seed defines no avatars and no icon, so anything set is a visitor's.
     for user in users.values():
