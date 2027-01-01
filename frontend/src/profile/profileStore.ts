@@ -37,6 +37,8 @@ interface ProfileStore {
 }
 
 let latestRead = 0;
+// A removal (null) is distinct from no event during this read.
+let pendingAvatar: string | null | undefined;
 
 export const useProfileStore = create<ProfileStore>((set, get) => ({
   userId: null,
@@ -46,6 +48,7 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
 
   openProfile: async (userId) => {
     const read = ++latestRead;
+    pendingAvatar = undefined;
     // Clear the previous card's contents: showing the last person you looked
     // at under the new person's name for a moment is worse than a spinner.
     set({ userId, profile: null, loading: true, error: "" });
@@ -53,7 +56,10 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       const profile = await getUserProfile(userId);
       // Another card may have been opened while this request was in flight.
       if (read !== latestRead || get().userId !== userId) return;
-      set({ profile, loading: false });
+      set({
+        profile: pendingAvatar === undefined ? profile : { ...profile, avatar_url: pendingAvatar },
+        loading: false,
+      });
     } catch (error) {
       if (read !== latestRead || get().userId !== userId) return;
       set({ loading: false, error: errorText(error, "Could not load this profile.") });
@@ -83,7 +89,11 @@ eventBus.on(EventType.NOTIFICATION, (event: EventPayload) => {
     | { action?: string; user_id?: string; avatar_url?: string | null }
     | undefined;
   if (metadata?.action !== EventAction.USER_UPDATED) return;
-  const { profile } = useProfileStore.getState();
+  const { profile, loading, userId } = useProfileStore.getState();
+  if (loading && userId === metadata.user_id) {
+    pendingAvatar = metadata.avatar_url ?? null;
+    return;
+  }
   if (!profile || profile.id !== metadata.user_id) return;
   useProfileStore.setState({
     profile: { ...profile, avatar_url: metadata.avatar_url ?? null },

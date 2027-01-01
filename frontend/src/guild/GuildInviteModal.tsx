@@ -21,15 +21,15 @@ export default function GuildInviteModal() {
 function InviteForm({ guildId }: { guildId: string }) {
   const { setInviteModalGuildId } = useGuildDialogs();
   const guild = useGuild(guildId);
-  const { data: members = [] } = useGuildMembers(guildId);
-  const { data: friends = [] } = useFriends();
+  const members = useGuildMembers(guildId);
+  const friends = useFriends();
   const [username, setUsername] = useState("");
   const [result, setResult] = useState<Result>(null);
   const [pending, setPending] = useState<string | null>(null);
 
-  const memberIds = new Set(members.map((m) => m.user_id));
+  const memberIds = new Set(members.data?.map((m) => m.user_id));
   // Someone already in the guild cannot be invited again, so do not offer it
-  const invitable = friends.filter((friend) => !memberIds.has(friend.id));
+  const invitable = friends.data?.filter((friend) => !memberIds.has(friend.id));
 
   const invite = async (
     target: { username: string } | { user_id: string },
@@ -96,9 +96,26 @@ function InviteForm({ guildId }: { guildId: string }) {
           <h4 className="mb-2 text-xs font-medium text-fog">
             From your friends
           </h4>
-          {invitable.length === 0 ? (
+          {friends.isLoadingError || members.isLoadingError ? (
+            <div role="alert" className="flex items-center gap-3 text-sm text-danger">
+              Could not load your friends.
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (friends.isLoadingError) void friends.refetch();
+                  if (members.isLoadingError) void members.refetch();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : !members.data || !invitable ? (
+            <p role="status" className="text-sm text-muted">
+              Loading friends...
+            </p>
+          ) : invitable.length === 0 ? (
             <p className="rounded-control border border-line bg-surface px-4 py-5 text-center text-sm text-muted">
-              {friends.length === 0
+              {friends.data?.length === 0
                 ? "You have no friends to invite yet."
                 : "All of your friends are already in this guild."}
             </p>

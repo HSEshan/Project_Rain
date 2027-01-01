@@ -4,6 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import ProfileCard from "./ProfileCard";
 import { useProfileStore } from "./profileStore";
 import { FriendState } from "./apiClient";
+import { resetAllStores } from "../shared/resetStores";
+import { notify } from "../test/notify";
 
 const load = vi.fn();
 const send = vi.fn();
@@ -22,6 +24,21 @@ const { openProfile, close } = useProfileStore.getState();
 afterEach(() => {
   cleanup();
   close();
+});
+
+it("clears the previous account's open profile on session reset", async () => {
+  load.mockResolvedValueOnce(other);
+  await openProfile(other.id);
+  resetAllStores();
+  expect(useProfileStore.getState()).toMatchObject({ userId: null, profile: null });
+});
+
+it("keeps an avatar update received while the card loads", async () => {
+  load.mockResolvedValueOnce(other);
+  const pending = openProfile(other.id);
+  notify({ action: "user_updated", user_id: other.id, avatar_url: "/media/new" });
+  await pending;
+  expect(useProfileStore.getState().profile?.avatar_url).toBe("/media/new");
 });
 
 it("ignores a stale read after closing and reopening the same person", async () => {

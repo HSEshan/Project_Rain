@@ -20,6 +20,8 @@ export interface UserStore {
   clearUsers: () => void;
 }
 
+let generation = 0;
+
 export const useUserStore = create<UserStore>((set, get) => ({
   users: {},
 
@@ -49,13 +51,18 @@ export const useUserStore = create<UserStore>((set, get) => ({
     if (missingIds.length === 0) return;
 
     try {
-      get().mergeUsers(await getUsers(missingIds));
+      const started = generation;
+      const users = await getUsers(missingIds);
+      if (started === generation) get().mergeUsers(users);
     } catch (error) {
       console.error("Failed to fetch users:", error);
     }
   },
 
-  clearUsers: () => set({ users: {} }),
+  clearUsers: () => {
+    generation++;
+    set({ users: {} });
+  },
 }));
 
 /**

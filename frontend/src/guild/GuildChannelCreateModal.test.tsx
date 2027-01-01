@@ -8,6 +8,17 @@ import { channelLists, seedChannels } from "../test/channels";
 const create = vi.fn();
 vi.mock("./apiClient", () => ({ postCreateGuildChannel: () => create() }));
 
+it("starts with Text after cancelling a voice channel in another guild", () => {
+  const open = useGuildDialogs.getState().setChannelModalGuildId;
+  open("a");
+  const view = render(<MemoryRouter><GuildChannelCreateModal /></MemoryRouter>);
+  fireEvent.click(screen.getByText("Voice"));
+  fireEvent.click(screen.getByText("Cancel"));
+  act(() => open("b"));
+  expect(screen.getByRole("button", { name: /Text/ }).getAttribute("aria-pressed")).toBe("true");
+  view.unmount();
+});
+
 it("records a late creation without closing the next channel form", async () => {
   let finish!: () => void;
   const data = { id: "new", guild_id: "a" };

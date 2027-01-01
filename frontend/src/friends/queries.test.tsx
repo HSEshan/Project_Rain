@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { emitResync } from "../shared/resync";
 import { resetAllStores } from "../shared/resetStores";
 import { useUserStore } from "../shared/userStore";
+import { getUsers } from "../shared/userApiClient";
 import { notify } from "../test/notify";
 import { Queries } from "../test/queries";
 import { eventBus } from "../realtime/EventBus";
@@ -21,6 +22,14 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./apiClient", () => api);
 vi.mock("../shared/userApiClient", () => ({ getUsers: vi.fn() }));
+
+it("ignores a user lookup from the previous account after reset", async () => {
+  vi.mocked(getUsers).mockResolvedValueOnce([{ ...sam, avatar_url: null }]);
+  const pending = useUserStore.getState().fetchUsers([sam.id]);
+  resetAllStores();
+  await pending;
+  expect(useUserStore.getState().users).toEqual({});
+});
 
 const sam = { id: "1", username: "Sam" };
 const request = { id: "r", from_user_id: "2", to_user_id: "me", created_at: "today" };

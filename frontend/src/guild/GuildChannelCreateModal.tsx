@@ -35,6 +35,7 @@ export default function GuildChannelCreateModal() {
 
   const handleClose = () => {
     setChannelModalGuildId(null);
+    setType(ChannelType.GUILD_TEXT);
     setError("");
     setIsLoading(false);
   };

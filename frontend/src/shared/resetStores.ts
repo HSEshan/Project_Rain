@@ -4,6 +4,7 @@ import { useReadStore } from "./readStore";
 import { useUserStore } from "./userStore";
 import { useUiStore } from "./uiStore";
 import { useGuildDialogs } from "../guild/guildDialogs";
+import { useProfileStore } from "../profile/profileStore";
 import { queryClient } from "./queryClient";
 import { useVoiceStore } from "../voice/voiceStore";
 import { useIncomingCallStore } from "../voice/incomingCall";
@@ -20,6 +21,7 @@ export function resetAllStores() {
   useReadStore.getState().reset();
   useUserStore.getState().clearUsers();
   useGuildDialogs.getState().reset();
+  useProfileStore.getState().close();
   queryClient.clear();
   useGroupDMStore.getState().reset();
   // A dialog left open would be waiting for the next account

@@ -94,6 +94,15 @@ it.each([false, true])("handles the list showing a committed POST before its res
   expect(screen.queryAllByDisplayValue(/invite\/new$/)).toHaveLength(revoke ? 0 : 1);
 });
 
+it("does not offer a friend before membership is known", async () => {
+  queryClient.clear();
+  queryClient.setQueryData(["friends", "list"], [{ id: "1", username: "Sam" }]);
+  list.mockResolvedValue([]);
+  showForm();
+  expect(screen.queryByText("Sam")).toBeNull();
+  expect(await screen.findByText("Sam")).toBeTruthy();
+});
+
 it("clears copy feedback timers when the dialog closes", async () => {
   list.mockResolvedValue([row]);
   vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn() } });
