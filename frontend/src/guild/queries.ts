@@ -112,8 +112,11 @@ async function membershipChanged(guildId: string): Promise<void> {
   void readAgain(guildKeys.invites);
   // Marked before the wait: a newer read can cut this one short, and then the
   // list below is the old one
+  const queryKey = guildKeys.members(guildId);
+  // An older response would clear the stale flag while we wait for guilds.
+  void queryClient.cancelQueries({ queryKey });
   void queryClient.invalidateQueries({
-    queryKey: guildKeys.members(guildId),
+    queryKey,
     refetchType: "none",
   });
   await readGuildsAgain();

@@ -268,14 +268,17 @@ def test_the_message_lock_includes_the_membership_check():
 
         async def execute(self, statement):
             self.statements.append(statement)
-            return FakeResult("channel" if len(self.statements) == 1 else None)
+            return FakeResult("channel" if len(self.statements) == 2 else None)
 
     db = FakeDb()
     service = MessageService(db=db)
     user = CurrentUser(id="00000000-0000-4000-8000-000000000001", name="u", email="u@example.test")
     with pytest.raises(NotFoundException, match="Message not found"):
         run(service._visible_message(user, "00000000-0000-4000-8000-000000000002"))
-    parent, child = db.statements
+    guild, parent, child = db.statements
+    sql = str(guild.compile(dialect=postgresql.dialect()))
+    assert "channel_members" in sql
+    assert sql.endswith("FOR SHARE OF guilds")
     first = str(parent.compile(dialect=postgresql.dialect()))
     assert "channel_members" in first
     assert first.endswith("FOR NO KEY UPDATE OF channels")

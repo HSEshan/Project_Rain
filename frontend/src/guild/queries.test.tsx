@@ -233,3 +233,25 @@ it("does not render one guild again when another changes", async () => {
   await settle();
   expect(rendered).toHaveBeenLastCalledWith("Chess");
 });
+
+it("does not let an old member read clear invalidation during a membership change", async () => {
+  const old = late([member]);
+  const guilds = late([]);
+  seedGuilds([guild]);
+  const list = renderHook(() => useGuilds(), { wrapper: Queries });
+  api.getGuildMembers.mockReturnValueOnce(old.answer).mockResolvedValue([peer]);
+  api.getUserGuilds.mockReturnValueOnce(guilds.answer);
+  const view = renderHook(() => useGuildMembers("g"), { wrapper: Queries });
+  expect(api.getGuildMembers).toHaveBeenCalledOnce();
+  view.unmount();
+  act(() => notify({ channels_changed: true, guild_id: "g" }));
+  await waitFor(() => expect(api.getUserGuilds).toHaveBeenCalledOnce());
+  old.finish();
+  await settle();
+  guilds.finish();
+  await waitFor(() => expect(list.result.current.data).toEqual([]));
+  // Rejoining can restore the guild from a snapshot without a member list.
+  act(() => { seedGuilds([guild]); });
+  const next = renderHook(() => useGuildMembers("g"), { wrapper: Queries });
+  await waitFor(() => expect(next.result.current.data).toEqual([peer]));
+});

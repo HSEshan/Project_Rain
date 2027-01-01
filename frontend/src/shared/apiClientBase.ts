@@ -5,12 +5,23 @@ import { readSession, restartTab, tabIsStale } from "../auth/sessionStore";
 
 const apiUrl = "/api";
 
+let account = new AbortController();
+
 const apiClient = axios.create({
+  signal: account.signal,
   baseURL: apiUrl,
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+// Axios checks the signal again when an answer arrives, before callers can
+// copy the previous account's data into the newly cleared stores.
+export function cancelAccountRequests() {
+  account.abort();
+  account = new AbortController();
+  apiClient.defaults.signal = account.signal;
+}
 
 // The browser sends the access cookie by itself, whoever it belongs to by now
 apiClient.interceptors.request.use((config) =>

@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import structlog
 from fastapi import Depends
-from libs.db import Attachment, Channel, ChannelMember, Message, allocate_seqs, outbox
+from libs.db import Attachment, Channel, ChannelMember, Guild, Message, allocate_seqs, outbox
 from libs.db.changes import (
     AttachmentResponse,
     ChangeFeed,
@@ -123,12 +123,21 @@ class MessageService(BaseService):
                 select(ChannelMember.channel_id).where(ChannelMember.user_id == user.id)
             ),
         )
+        # Guild leave, kicks and role changes take the guild lock alone.
+        # Share it before locking the channel, in the same order as guild deletion.
+        guild = await self.db.execute(
+            select(Guild.id)
+            .join(Channel, Channel.guild_id == Guild.id)
+            .join(Message, Message.channel_id == Channel.id)
+            .where(*visible, Guild.deleted_at.is_(None))
+            .with_for_update(of=Guild, read=True)
+        )
         # Teardown locks the channel before deleting its messages. Recheck
         # visibility after waiting, under a fresh READ COMMITTED snapshot.
         parent = await self.db.execute(
             select(Channel.id)
             .join(Message, Message.channel_id == Channel.id)
-            .where(*visible)
+            .where(*visible, Channel.guild_id == guild.scalar_one_or_none())
             .with_for_update(of=Channel, key_share=True)
         )
         channel_id = parent.scalar_one_or_none()

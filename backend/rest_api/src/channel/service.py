@@ -265,7 +265,7 @@ class ChannelService(BaseService):
         new_member_id = str(member_add.user_id)
 
         async with self.db.begin():
-            channel = await self._require_group_dm(user, channel_id, lock=True)
+            channel = await self._require_group_dm(user, channel_id)
             await self._require_friend(user.id, new_member_id)
 
             existing = await ChannelRepository.get_channel_member_ids(self.db, channel_id)
@@ -305,7 +305,7 @@ class ChannelService(BaseService):
         would end with people ejecting each other.
         """
         async with self.db.begin():
-            channel = await self._require_group_dm(user, channel_id, lock=True)
+            channel = await self._require_group_dm(user, channel_id)
             await ChannelRepository.remove_user_from_channel(self.db, channel_id, str(user.id))
             remaining = await ChannelRepository.get_channel_member_ids(self.db, channel_id)
             emptied = not remaining
@@ -375,16 +375,11 @@ class ChannelService(BaseService):
             ],
         )
 
-    async def _require_group_dm(
-        self, user: CurrentUser, channel_id: str, *, lock: bool = False
-    ) -> Channel:
-        if lock:
-            channel = await ChannelRepository.lock_channel(
-                self.db, channel_id, "You are not a member of this channel"
-            )
+    async def _require_group_dm(self, user: CurrentUser, channel_id: str) -> Channel:
+        channel = await ChannelRepository.lock_channel(
+            self.db, channel_id, "You are not a member of this channel"
+        )
         await ChannelRepository.check_channel_member(self.db, user.id, channel_id)
-        if not lock:
-            channel = await self._get_channel(channel_id)
         # A group DM never belongs to a guild. Checked as well as the type so
         # that a guild channel which somehow carries the type (one created
         # before GuildChannelCreate refused it) cannot be managed through these

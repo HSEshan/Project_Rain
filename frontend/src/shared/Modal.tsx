@@ -10,6 +10,9 @@ interface ModalProps {
   className?: string;
 }
 
+const dialogs: { node: HTMLElement; opener: Element | null }[] = [];
+let previousOverflow = "";
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="file"]), select:not([disabled]), textarea:not([disabled])';
 
@@ -37,15 +40,27 @@ export default function Modal({
   useEffect(() => {
     const node = dialog.current;
     if (!isOpen || !node) return;
+    if (!dialogs.length) {
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    const entry = { node, opener: opener.current };
+    dialogs.push(entry);
     if (!node.contains(document.activeElement)) node.focus({ preventScroll: true });
     return () => {
+      dialogs.splice(dialogs.indexOf(entry), 1);
+      if (!dialogs.length) document.body.style.overflow = previousOverflow;
+      // A dialog opened from this one may outlive it.
+      for (const other of dialogs) {
+        if (node.contains(other.opener)) other.opener = entry.opener;
+      }
       // Still on the page: StrictMode's rehearsal, not a close
       if (node.isConnected) return;
       const active = document.activeElement;
       if (active && active !== document.body) return;
-      if (opener.current instanceof HTMLElement) {
-        opener.current.focus({ preventScroll: true });
-      }
+      const top = dialogs.at(-1)?.node;
+      const target = top && !top.contains(entry.opener) ? top : entry.opener;
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     };
   }, [isOpen]);
 
@@ -67,11 +82,8 @@ export default function Modal({
       }
     };
     document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
     };
   }, [isOpen, onClose]);
 

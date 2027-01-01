@@ -1,3 +1,4 @@
+import { cancelAccountRequests } from "./apiClientBase";
 import { useMessageStore } from "./messageStore";
 import { forgetUnseen } from "./unseenMessages";
 import { useReadStore } from "./readStore";
@@ -16,6 +17,7 @@ import { useTourStore } from "../tour/tourStore";
  * account that signs in on this tab never sees the previous one's data.
  */
 export function resetAllStores() {
+  cancelAccountRequests();
   useMessageStore.getState().clearAllMessages();
   forgetUnseen();
   useReadStore.getState().reset();

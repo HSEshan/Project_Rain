@@ -14,17 +14,20 @@ from libs.db import (
     Guild,
     GuildInviteLink,
     GuildMember,
+    GuildMemberRole,
     Message,
 )
 from sqlalchemy import make_url, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from src.channel.schemas import GroupDMMemberAdd, GuildChannelCreate
+from src.channel.schemas import GroupDMMemberAdd, GroupDMUpdate, GuildChannelCreate
 from src.channel.service import ChannelService
 from src.guild.audit import AuditLogService
 from src.guild.invite_links import MAX_LINKS_PER_GUILD, InviteLinkService
 from src.guild.repository import GuildRepository
 from src.guild.schemas import GuildUpdate, InviteLinkCreate
 from src.guild.service import GuildService
+from src.message.schemas import MessageEdit
+from src.message.service import MessageService
 from src.utils.exceptions import (
     AlreadyExistsException,
     BadRequestException,
@@ -62,12 +65,28 @@ async def scratch():
         await admin.dispose()
 
 
-async def race(w, first, second, error=None):
+async def race(w, first, second, error=None, *, pause_write=False):
     """Pause the first request after its parent lock until the other really waits."""
     async with w.engine.connect() as connection:
         pid = await connection.scalar(text("SELECT pg_backend_pid()"))
         await connection.commit()
         ready = asyncio.Event()
+        checked = asyncio.Event()
+        committed = asyncio.Event()
+
+        class Follower(AsyncSession):
+            # If authorization did not wait, commit the revocation before the write.
+            async def execute(self, statement, *args, **kwargs):
+                if statement.is_update:
+                    checked.set()
+                    await committed.wait()
+                return await super().execute(statement, *args, **kwargs)
+
+            async def flush(self, *args, **kwargs):
+                if any(isinstance(row, GuildMember) for row in self.new):
+                    checked.set()
+                    await committed.wait()
+                return await super().flush(*args, **kwargs)
 
         class Leader(AsyncSession):
             async def execute(self, statement, *args, **kwargs):
@@ -76,6 +95,8 @@ async def race(w, first, second, error=None):
                     ready.set()
                     probe = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
                     while not (await super().execute(probe, {"pid": pid})).scalar_one():
+                        if checked.is_set():
+                            break
                         if follower.done():
                             await follower
                             pytest.fail("second request did not wait for the parent")
@@ -84,7 +105,8 @@ async def race(w, first, second, error=None):
 
         async def follow():
             await ready.wait()
-            async with AsyncSession(connection, expire_on_commit=False, autoflush=False) as db:
+            session = Follower if pause_write else AsyncSession
+            async with session(connection, expire_on_commit=False, autoflush=False) as db:
                 if error is None:
                     return await second(db)
                 with pytest.raises(error):
@@ -94,6 +116,7 @@ async def race(w, first, second, error=None):
         try:
             async with Leader(w.engine, expire_on_commit=False, autoflush=False) as db:
                 result = await asyncio.wait_for(first(db), timeout=15)
+            committed.set()
             await asyncio.wait_for(follower, timeout=15)
             return result
         finally:
@@ -256,5 +279,93 @@ def test_two_renames_at_once_record_one_consistent_history(side_effects):
                 {"from": "First", "to": "Second"},
                 {"from": "Second", "to": "Third"},
             ]
+
+    run(scenario())
+
+
+def test_rename_after_departure(side_effects):
+    async def scenario():
+        async with scratch() as w:
+            a, b = await w.user("alice"), await w.user("bob")
+            group = await w.channel(ChannelType.GROUP_DM, a, b)
+            await race(
+                w,
+                lambda db: ChannelService(db).leave_group_dm(b, group),
+                lambda db: ChannelService(db).update_group_dm(b, group, GroupDMUpdate(name="late")),
+                NotFoundException,
+            )
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("action", ["edit", "delete", "kick", "moderate", "promote"])
+def test_message_after_departure_or_demotion(action, side_effects):
+    async def scenario():
+        async with scratch() as w:
+            owner, actor, author = [await w.user(name) for name in ("alice", "bob", "carol")]
+            gid = await w.guild(owner)
+            await w.member(gid, actor, GuildMemberRole.MODERATOR)
+            await w.member(gid, author)
+            channel = next(
+                c for c in await w.guild_channels(gid) if c.type == ChannelType.GUILD_TEXT
+            )
+            moderate = action in ("moderate", "promote")
+            async with w.session() as db, db.begin():
+                message = Message(
+                    content="hi",
+                    sender_id=author.id if moderate else actor.id,
+                    channel_id=channel.id,
+                    seq=1,
+                    change_seq=1,
+                )
+                db.add(message)
+                await db.flush()
+                mid = str(message.id)
+
+            async def revoke(db):
+                if action == "kick":
+                    await GuildService(db).remove_guild_member(owner, gid, actor.id)
+                elif action == "promote":
+                    await GuildService(db).update_member_role(
+                        owner, gid, author.id, GuildMemberRole.MODERATOR
+                    )
+                elif moderate:
+                    await GuildService(db).update_member_role(
+                        owner, gid, actor.id, GuildMemberRole.MEMBER
+                    )
+                else:
+                    await GuildService(db).leave_guild(actor, gid)
+
+            async def write(db):
+                if action == "edit":
+                    await MessageService(db).edit_message(actor, mid, MessageEdit(content="late"))
+                else:
+                    await MessageService(db).delete_message(actor, mid)
+
+            await race(
+                w,
+                revoke,
+                write,
+                ForbiddenException if moderate else NotFoundException,
+                pause_write=True,
+            )
+
+    run(scenario())
+
+
+def test_accept_after_decline(side_effects):
+    async def scenario():
+        async with scratch() as w:
+            a, b = await w.user("alice"), await w.user("bob")
+            gid = await w.guild(a)
+            invite = await w.call(GuildService, "create_guild_invite", a, gid, b.id)
+            iid = str(invite.invite_id)
+            await race(
+                w,
+                lambda db: GuildService(db).decline_guild_invite(b, iid),
+                lambda db: GuildService(db).accept_guild_invite(b, iid),
+                NotFoundException,
+                pause_write=True,
+            )
 
     run(scenario())

@@ -62,3 +62,43 @@ it("only the dialog on top answers Escape", () => {
   expect(over).toHaveBeenCalledOnce();
   expect(under).not.toHaveBeenCalled();
 });
+
+it("keeps scroll locked and remembers the page opener when the lower dialog closes first", () => {
+  const under = vi.fn();
+  const over = vi.fn();
+  const page = (first: boolean, second: boolean) => (
+    <>
+      <button>Launch</button>
+      <Modal isOpen={first} onClose={under} title="Under"><button>Next</button></Modal>
+      <Modal isOpen={second} onClose={over} title="Over">Details</Modal>
+    </>
+  );
+  const { rerender } = render(page(false, false));
+  const launch = screen.getByText("Launch");
+  launch.focus();
+  rerender(page(true, false));
+  screen.getByText("Next").focus();
+  rerender(page(true, true));
+  rerender(page(false, true));
+  expect.soft(document.body.style.overflow).toBe("hidden");
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+  rerender(page(false, false));
+  expect.soft(document.body.style.overflow).toBe("");
+  document.body.style.overflow = "";
+  expect(document.activeElement).toBe(launch);
+});
+
+it("returns focus inside the remaining dialog when both opened together", () => {
+  const page = (first: boolean, second: boolean) => (
+    <>
+      <button>Launch</button>
+      <Modal isOpen={first} onClose={vi.fn()} title="Under">First</Modal>
+      <Modal isOpen={second} onClose={vi.fn()} title="Over">Second</Modal>
+    </>
+  );
+  const { rerender } = render(page(false, false));
+  screen.getByText("Launch").focus();
+  rerender(page(true, true));
+  rerender(page(true, false));
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+});

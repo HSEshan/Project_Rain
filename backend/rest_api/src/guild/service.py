@@ -189,7 +189,7 @@ class GuildService(BaseService):
             await GuildRepository.lock_guild(self.db, guild_id)
 
             invite = await self.db.execute(
-                select(GuildInvite).where(GuildInvite.invite_id == invite_id)
+                select(GuildInvite).where(GuildInvite.invite_id == invite_id).with_for_update()
             )
             result = invite.scalar_one_or_none()
             if not result:
@@ -237,7 +237,7 @@ class GuildService(BaseService):
         """
         async with self.db.begin():
             invite = await self.db.execute(
-                select(GuildInvite).where(GuildInvite.invite_id == invite_id)
+                select(GuildInvite).where(GuildInvite.invite_id == invite_id).with_for_update()
             )
             result = invite.scalar_one_or_none()
             if not result:

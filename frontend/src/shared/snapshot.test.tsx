@@ -12,7 +12,7 @@ import { applySnapshot, snapshotUnavailable, type Snapshot } from "./snapshot";
 import { ChannelType } from "./types";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock("./apiClientBase", () => ({ default: api }));
+vi.mock("./apiClientBase", () => ({ default: api, cancelAccountRequests: vi.fn() }));
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ getCurrentUser: () => ({ id: "me" }) }),
 }));
