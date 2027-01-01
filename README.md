@@ -213,6 +213,15 @@ landing page would send a refresh request and be answered 401.
 The refresh cookie is `Secure` in every environment but `development`, which is
 served over plain http. `POST /auth/logout` revokes the family server-side.
 
+## Working with AI agents
+
+Much of this was built with coding agents, and the instructions they work from are in the repository.
+
+- [How that works](docs/working-with-agents.md): how a change is made, and the mistakes that became rules
+- [`AGENTS.md`](AGENTS.md): what an agent reads first
+- [Architecture](docs/architecture.md): how the system works, and why each part was chosen
+- [`.claude/`](.claude): a guide for each area of the code, step-by-step skills, a review agent and its permissions
+
 ## Backups
 
 ```bash

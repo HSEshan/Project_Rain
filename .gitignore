@@ -85,11 +85,15 @@ Caddyfile
 livekit.yaml
 
 # Others
-AGENTS.md
 tasks.md
 timeline.md
 deploy.md
-/.claude
+# The shared guides are in the repo, everything else of Claude's stays local
+/.claude/*
+!/.claude/settings.json
+!/.claude/agents/
+!/.claude/rules/
+!/.claude/skills/
 devnotes.md
 design.md
 
