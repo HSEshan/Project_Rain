@@ -65,7 +65,7 @@ async def scratch():
         await admin.dispose()
 
 
-async def race(w, first, second, error=None, *, pause_write=False):
+async def race(w, first, second, error=None, *, pause_write=False, pause_after=1):
     """Pause the first request after its parent lock until the other really waits."""
     async with w.engine.connect() as connection:
         pid = await connection.scalar(text("SELECT pg_backend_pid()"))
@@ -89,9 +89,12 @@ async def race(w, first, second, error=None, *, pause_write=False):
                 return await super().flush(*args, **kwargs)
 
         class Leader(AsyncSession):
+            statements = 0
+
             async def execute(self, statement, *args, **kwargs):
                 result = await super().execute(statement, *args, **kwargs)
-                if not ready.is_set():
+                self.statements += 1
+                if self.statements == pause_after:
                     ready.set()
                     probe = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
                     while not (await super().execute(probe, {"pid": pid})).scalar_one():

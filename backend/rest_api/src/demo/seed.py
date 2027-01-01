@@ -156,7 +156,38 @@ async def ensure_demo_data(db: AsyncSession) -> User:
     return user
 
 
-async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
+def _reset_channels(demo_id: str, cast: list[str], guild_ids: list[str]):
+    joined = select(ChannelMember.channel_id).where(ChannelMember.user_id == demo_id)
+    # Leaving a group transfers ownership. Include cast-only groups even
+    # after the visitor leaves, without touching other people's groups.
+    outsiders = select(ChannelMember.channel_id).where(ChannelMember.user_id.notin_(cast))
+    return or_(
+        Channel.guild_id.in_(guild_ids),
+        Channel.type.in_(DIRECT_CHANNEL_TYPES) & Channel.id.in_(joined),
+        (Channel.type == ChannelType.GROUP_DM)
+        & Channel.owner_id.in_(cast)
+        & Channel.id.notin_(outsiders),
+    )
+
+
+async def _lock_reset_rows(db: AsyncSession, demo_id: str) -> None:
+    # Repair can already write members and channels. Lock every owned guild
+    # first, then both retained and discarded channels in one ordered scan.
+    cast = [user.id for user in (await _seed_users(db)).values()]
+    guilds = await db.scalars(
+        select(Guild.id).where(Guild.owner_id.in_(cast)).order_by(Guild.id).with_for_update()
+    )
+    await db.execute(
+        select(Channel.id)
+        .where(_reset_channels(demo_id, cast, list(guilds)))
+        .order_by(Channel.id)
+        .with_for_update()
+    )
+
+
+async def _ensure_demo_data(
+    db: AsyncSession, *, resetting: bool = False
+) -> tuple[User, Guild, set[str]]:
     """Create every account, the guild, its channels and the friendships.
 
     Safe to call on a database that already has all of it; each piece is looked
@@ -169,6 +200,8 @@ async def _ensure_demo_data(db: AsyncSession) -> tuple[User, Guild, set[str]]:
         select(User.id).where(User.email == DEMO_EMAIL).with_for_update(key_share=True)
     )
     demo_user = await _ensure_user(db, DEMO_USERNAME, DEMO_EMAIL, DEMO_BIO)
+    if resetting:
+        await _lock_reset_rows(db, demo_user.id)
 
     companions: dict[str, User] = {}
     for definition in DEMO.companions:
@@ -340,7 +373,7 @@ async def reset_demo_state(db: AsyncSession, stale_media: list[str] | None = Non
     signed in at the same moment will see a stale view until their next fetch,
     which is inherent to sharing one account and is the tradeoff taken here.
     """
-    demo_user, demo_guild, keep_ids = await _ensure_demo_data(db)
+    demo_user, demo_guild, keep_ids = await _ensure_demo_data(db, resetting=True)
     users = await _seed_users(db)
     seed_user_ids = [user.id for user in users.values()]
     # The cast the seed makes friends with the demo account. Narrower than
@@ -352,15 +385,6 @@ async def reset_demo_state(db: AsyncSession, stale_media: list[str] | None = Non
         for companion in DEMO.companions
         if companion.friend and companion.username in users
     ]
-
-    # Guilds before their channels, the order everything else locks them in.
-    # Otherwise an edit in one of them and this reset wait for each other.
-    await db.execute(
-        select(Guild.id)
-        .where(or_(Guild.id == demo_guild.id, Guild.owner_id.in_(seed_user_ids)))
-        .order_by(Guild.id)
-        .with_for_update()
-    )
 
     # --- images a visitor uploaded ---------------------------------------
     # The seed defines no avatars and no icon, so anything set is a visitor's.
@@ -448,22 +472,10 @@ async def reset_demo_state(db: AsyncSession, stale_media: list[str] | None = Non
 
     # --- channels the visitor added to the demo guild ---------------------
     # Keep the exact channels selected above, including just one DM per friend.
-    demo_channel_ids = select(ChannelMember.channel_id).where(ChannelMember.user_id == demo_user.id)
-    # Leaving a group transfers ownership. Clean up cast-only groups even
-    # after the visitor leaves, without touching other people's groups.
-    outside_channels = select(ChannelMember.channel_id).where(
-        ChannelMember.user_id.notin_(seed_user_ids)
-    )
     stray_channels = await db.scalars(
         select(Channel.id).where(
             Channel.id.notin_(keep_ids),
-            or_(
-                Channel.guild_id == demo_guild.id,
-                Channel.type.in_(DIRECT_CHANNEL_TYPES) & Channel.id.in_(demo_channel_ids),
-                (Channel.type == ChannelType.GROUP_DM)
-                & Channel.owner_id.in_(seed_user_ids)
-                & Channel.id.notin_(outside_channels),
-            ),
+            _reset_channels(demo_user.id, seed_user_ids, [demo_guild.id]),
         )
     )
     await ChannelRepository.erase_channels(db, list(stray_channels))
@@ -501,18 +513,8 @@ async def _seed_messages(
     users: dict[str, User],
     keep_ids: set[str],
 ) -> None:
-    """Wipe every message the demo account can see, then write the scripted ones."""
-    visible_channel_ids = (
-        (
-            await db.execute(
-                select(ChannelMember.channel_id).where(ChannelMember.user_id == demo_user.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    if visible_channel_ids:
-        await db.execute(delete(Message).where(Message.channel_id.in_(list(visible_channel_ids))))
+    """Replace history only in the channels retained by this reset."""
+    await db.execute(delete(Message).where(Message.channel_id.in_(keep_ids)))
 
     def build(channel_id: str, scripted) -> list[Message]:
         rows = []

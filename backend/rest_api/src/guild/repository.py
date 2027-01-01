@@ -178,6 +178,8 @@ class GuildRepository:
         channels = await db.execute(
             select(Channel)
             .where(Channel.guild_id == guild_id, Channel.deleted_at.is_(None))
+            # Joining takes foreign-key locks in this order, matching gateway recovery.
+            .order_by(Channel.id)
             .execution_options(populate_existing=True)
         )
         return channels.scalars().all()
