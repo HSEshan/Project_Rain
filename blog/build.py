@@ -31,6 +31,10 @@ SITE = "https://voice.eshanhs.dev"
 # Marks a folder as built by this script, so it never empties another one
 MARKER = ".built-by-rain-blog"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+# What a post may publish besides its page. Anything else in its folder is refused,
+# so that notes and originals never go out by accident
+MEDIA = {".avif", ".gif", ".jpg", ".jpeg", ".png", ".svg", ".webp", ".mp4", ".webm"}
+FILE = re.compile(r"[a-z0-9][a-z0-9._-]*")
 KEYS = {"title", "date", "summary", "image", "draft"}
 
 
@@ -77,7 +81,8 @@ def read_post(folder: Path) -> Post:
     if settings.get("draft", "false") not in ("true", "false"):
         raise ContentError(f"{where}: draft is true or false")
     image = settings.get("image")
-    if image and not (folder / image).is_file():
+    # By name, not is_file(): Windows finds Picture.PNG as picture.png, the server does not
+    if image and image not in {path.name for path in folder.iterdir()}:
         raise ContentError(f"{where}: there is no {image}")
     return Post(
         slug=folder.name,
@@ -89,6 +94,21 @@ def read_post(folder: Path) -> Post:
         image=image,
         draft=settings.get("draft") == "true",
     )
+
+
+def media(folder: Path) -> list[Path]:
+    """The pictures and videos next to a post."""
+    found = []
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() == ".md" or path.name.startswith("."):
+            continue
+        where = f"{folder.name}/{path.name}"
+        if path.is_symlink() or not path.is_file() or path.suffix not in MEDIA:
+            raise ContentError(f"{where}: only pictures and videos may lie next to a post")
+        if not FILE.fullmatch(path.name):
+            raise ContentError(f"{where}: use small letters, digits, dots and dashes")
+        found.append(path)
+    return found
 
 
 def read_posts(content: Path, drafts: bool = False) -> list[Post]:
@@ -157,6 +177,8 @@ def feed(posts: list[Post]) -> str:
 
 def build(content: Path, out: Path, drafts: bool = False) -> list[Post]:
     posts = read_posts(content, drafts)
+    # Before the old pages go, so a wrong file leaves them alone
+    files = {post.slug: media(post.folder) for post in posts}
     if out.exists():
         if any(out.iterdir()) and not (out / MARKER).exists():
             raise ContentError(f"{out} holds something else. Choose an empty folder")
@@ -175,8 +197,9 @@ def build(content: Path, out: Path, drafts: bool = False) -> list[Post]:
     write("index.html", list_page(posts, style))
     write("feed.xml", feed(posts))
     for post in posts:
-        # Its pictures sit next to it. Notes and source files stay behind
-        shutil.copytree(post.folder, out / post.slug, ignore=shutil.ignore_patterns("*.md", ".*"))
+        (out / post.slug).mkdir()
+        for path in files[post.slug]:
+            shutil.copy(path, out / post.slug)
         write(f"{post.slug}/index.html", post_page(post, style))
     return posts
 

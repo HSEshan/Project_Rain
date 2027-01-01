@@ -21,6 +21,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The job that stores images asks for more
+permissions:
+  contents: read
+
 jobs:
   checks:
     name: Backend unit tests and config

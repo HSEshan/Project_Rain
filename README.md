@@ -117,7 +117,7 @@ cd frontend && npm ci && npm run lint && npm test && npm run build
 ```
 
 Unit tests for each part. Without `aiosqlite` the first one skips its service tests.
-[CI](.github/workflows/ci.yml) runs all of it on every push, then builds the images.
+[CI](.github/workflows/ci.yml) runs all of it on every pull request and every push to `main`, then builds the images.
 
 ## Voice
 
@@ -189,8 +189,8 @@ VPS with nothing installed.
 
 ### Sessions
 
-Signing in returns two credentials. The **access token** is a JWT in a cookie
-the page can read, because REST calls send it as a bearer header; it lasts
+Signing in returns two credentials. The **access token** is a JWT in an
+`httpOnly` cookie, so no script on the page can read it; it lasts
 `ACCESS_TOKEN_MINUTES` (60). The websocket authenticates with the same cookie,
 accepted only from an origin in `CORS_ALLOWED_ORIGINS`, because a browser lets
 any site open a socket and may attach the cookie. The **refresh token** is opaque, lives in an
@@ -201,7 +201,7 @@ twice means two parties hold one session and the whole family is revoked.
 
 | Setting | Default | What it means |
 |---------|---------|----------------|
-| `ACCESS_TOKEN_MINUTES` | 60 | How long a copied access token keeps working. It cannot be revoked, so this is the only limit on it |
+| `ACCESS_TOKEN_MINUTES` | 60 | How long an access token works without a renewal. Signing out ends it at once: ended sessions are on a list in Redis that every request is checked against |
 | `REFRESH_TOKEN_DAYS` | 30 | How long a sign-in lasts in total. A rotated token inherits its predecessor's expiry, so this is an absolute lifetime, not an idle timeout |
 | `REFRESH_REUSE_GRACE_SECONDS` | 15 | A token replayed this soon after being spent is treated as a duplicate request (two tabs, a retry) rather than as theft |
 

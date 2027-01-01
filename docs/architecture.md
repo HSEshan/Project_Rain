@@ -11,7 +11,7 @@ frontend/src/        One folder per feature: auth, friends, guild, messages, voi
   generated/         Types written from the API contract. Never edited by hand
 backend/
   rest_api/          HTTP: accounts, friends, servers, channels, history, uploads, call tokens. Owns the migrations
-    src/worker.py    The `worker` service: sends saved events, runs the hourly jobs. Same image as rest_api
+    src/worker.py    The `worker` service: sends saved events, runs the regular jobs. Same image as rest_api
   ws_gateway/        Websockets: takes messages in, saves them, delivers events
   libs/              Shared by all three: models, permissions, event format, Redis keys, rate limits
   tests/             End to end, load tests, and tests of the scripts in the root

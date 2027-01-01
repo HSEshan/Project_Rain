@@ -29,7 +29,9 @@ draft: true
 The text, in Markdown.
 ```
 
-`image` (the link preview's picture) and `draft` are optional. Other `.md` files in the folder are never published. HTML
+`image` (the link preview's picture) and `draft` are optional. Other `.md` files in the folder are never
+published, and anything that is not a picture or video stops the build. Photos are published as they are, with their hidden data (place,
+camera): remove it first. HTML
 works inside the text, so only build posts you trust.
 
 ## Build and preview

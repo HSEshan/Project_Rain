@@ -51,6 +51,22 @@ class BuildTest(unittest.TestCase):
         self.assertTrue((self.out / "first/dot.png").exists())
         self.assertEqual(list(self.out.rglob("*.md")), [])
 
+    def test_anything_else_next_to_a_post_stops_the_build(self):
+        blog.build(self.content, self.out)
+        for name in ("notes.txt", "cover.psd", "My Picture.png"):
+            with self.subTest(name):
+                extra = self.content / "first" / name
+                extra.write_bytes(b"x")
+                with self.assertRaisesRegex(blog.ContentError, name):
+                    blog.build(self.content, self.out)
+                self.assertTrue((self.out / "first/index.html").exists())
+                extra.unlink()
+
+    def test_the_preview_picture_must_match_to_the_letter(self):
+        self.add("second", POST.replace("---\n#", "image: Dot.png\n---\n#"))
+        with self.assertRaisesRegex(blog.ContentError, "there is no Dot.png"):
+            blog.build(self.content, self.out)
+
     def test_a_draft_is_left_out(self):
         self.add("later", POST.replace("---\n#", "draft: true\n---\n#").replace("Fish", "Secret"))
         blog.build(self.content, self.out)
