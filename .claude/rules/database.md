@@ -26,7 +26,8 @@ Every message and every change to one takes the next number of its channel (`cha
 - A new message takes one number: `seq`, with `change_seq` equal to it. Every edit and delete takes the next into `change_seq`. So `seq` alone
   has holes where edits were; both together do not.
 - Numbers are never reused. The demo reset carries on from the last one.
-- **Lock order: message, then channels in sorted order.** The gateway takes only channels. Two batches then cannot deadlock.
+- **Lock order: server, then channels by id, then messages.** The gateway takes no servers. `test_lock_order_postgres.py` forces the known
+  conflicts; with `RAIN_STRESS=1` it also runs everything at once for 20 seconds. Joining inserts memberships in channel order for the same reason.
 - `channel_members.last_read_seq` is a number too. See `.claude/rules/messages.md`.
 
 ## Deleted things
