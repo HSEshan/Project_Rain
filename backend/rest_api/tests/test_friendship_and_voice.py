@@ -580,3 +580,27 @@ def test_old_connection_cannot_remove_replacement(departure, side_effects, monke
             assert not members and sessions[owner.id] == b"1001:!PA_new"
 
     run(scenario())
+
+
+def test_profile_never_loses_the_relationship_during_acceptance(side_effects, monkeypatch):
+    from src.user.schemas import FriendState
+    from src.user.service import UserService
+
+    async def scenario():
+        async with world() as w:
+            a, b = [await w.user(n) for n in ("alice", "bob")]
+            request = await requested(w, a, b)
+            async with w.session() as db:
+                execute = db.execute
+
+                async def accept_after_read(statement, *args, **kwargs):
+                    result = await execute(statement, *args, **kwargs)
+                    monkeypatch.setattr(db, "execute", execute)
+                    await w.call(FriendshipService, "accept_friend_request", b, request.id)
+                    return result
+
+                monkeypatch.setattr(db, "execute", accept_after_read)
+                state = await UserService(db)._friend_state(a.id, b.id)
+                assert state in (FriendState.REQUEST_SENT, FriendState.FRIENDS)
+
+    run(scenario())
