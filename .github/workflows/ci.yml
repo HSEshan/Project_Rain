@@ -203,7 +203,7 @@ jobs:
 
   images:
     name: Build and store the production images
-    # Building on the VPS left it 150 MB of memory with 250 people online.
+    # Building on the VPS left it 150 MB of memory during a 250-user load test.
     needs: [checks, frontend, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

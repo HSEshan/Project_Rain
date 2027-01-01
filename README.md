@@ -15,7 +15,7 @@ channels, video calls and screen sharing. It is live, and it runs on one small s
   channels it holds.
 - **Voice is a real SFU.** Calls go through a self-hosted [LiveKit](https://livekit.io), with optional noise reduction
   that runs in the browser, for your own microphone or for one noisy person.
-- **It is measured.** Load tests, 200 to 250 simulated people chatting on the live site for days, and gateways killed
+- **It is measured.** Load tests with up to 2,000 simulated users, one of them 57 hours long, and gateways killed
   on purpose. The results are below.
 
 ## Architecture
@@ -56,11 +56,11 @@ The `worker` runs `rest_api`'s code in its own container: it publishes the saved
 | 2,000 people, 10,000 deliveries a second | half arrive within 26 ms, 95% within 48 ms, none lost or doubled | Local Kubernetes cluster, 6 gateways |
 | 800 people arriving at once | 2 gateways become 6 in about 25 s, nobody dropped | Local Kubernetes cluster |
 | A gateway killed while 400 people chat | 0 of 5,854 messages lost | Local Kubernetes cluster |
-| 250 simulated people chatting for 57 hours | 3.3 million deliveries, none missing, 2 arrived twice; half within 72 ms, 95% within 101 ms | Live server, over the internet |
-| The nightly reboot with 194 simulated people online | everyone back within 92 s | Live server |
+| A 57-hour load test with 250 simulated users | 3.3 million deliveries, none missing, 2 arrived twice; half within 72 ms, 95% within 101 ms | One small server, over the internet |
+| A server reboot during a load test with 194 simulated users | everyone back within 92 s | One small server, over the internet |
 | A release during a real voice call | the call went on without a gap | Live server |
 
-The live server has 1 vCPU and 2 GB of memory, shared with another project. Some of what the measurements led to:
+The small server has 1 vCPU and 2 GB of memory, shared with another project. Some of what the measurements led to:
 
 | Change | Before | After |
 |---|---|---|

@@ -14,7 +14,7 @@ Nine files:
 | `mem_bench.py` | any Linux box | server memory per idle socket, uvicorn + Starlette vs the `websockets` server |
 | `limits_bench.py` | inside the ws_gateway or rest_api container | messages/s Postgres saves, and events/s one relay sends, without any sockets |
 
-## Running it against production
+## Running it against a deployed server
 
 ```sh
 # on the droplet: back up first, then

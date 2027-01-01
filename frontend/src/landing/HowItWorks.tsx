@@ -12,8 +12,8 @@ const STEPS = [
 
 /** Measured results only. */
 const RESULTS = [
-  { figure: "72 ms", label: "for a message to arrive, usually, on the live site" },
-  { figure: "3.3 million", label: "deliveries in a 57-hour test with 250 simulated people, none missing" },
+  { figure: "72 ms", label: "for a message to arrive, usually, in a load test over the internet" },
+  { figure: "3.3 million", label: "deliveries in a 57-hour load test, none missing" },
   { figure: "2,000", label: "people online at once in a load test" },
 ];
 
