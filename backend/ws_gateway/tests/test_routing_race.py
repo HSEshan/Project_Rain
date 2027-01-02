@@ -41,6 +41,9 @@ class FakeRedis:
         await self._hop()
         return list(self.channels)
 
+    async def query_channels_for_users(self, user_ids):
+        return {user_id: await self.get_user_channel_ids(user_id) for user_id in user_ids}
+
     async def delete_user_channels(self, *user_ids):
         await self._hop()
 

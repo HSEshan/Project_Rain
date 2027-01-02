@@ -160,10 +160,6 @@ class FanoutBus:
                     topics=len(self._wanted),
                 )
             lost = True
-            self.epoch += 1
-            for topic in self._wanted:
-                self._wanted[topic].clear()
-            self._start_over()
             await asyncio.sleep(self.retry_after)
 
     async def _serve(self, announce: bool) -> None:
@@ -174,6 +170,11 @@ class FanoutBus:
                 group.create_task(self._write(pubsub))
                 group.create_task(self._read(pubsub, announce))
         finally:
+            # Closing the transport may itself block. Invalidate first.
+            self.epoch += 1
+            for topic in self._wanted:
+                self._wanted[topic].clear()
+            self._start_over()
             await pubsub.aclose()
 
     async def _write(self, pubsub: PubSub) -> None:

@@ -100,6 +100,30 @@ class Bus(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(waiting, 1)
         self.assertEqual(self.server.live[0].channels, {b"u:1"})
 
+    async def test_confirmations_expire_before_slow_disconnect(self):
+        bus = self.new_bus()
+        closing = asyncio.Event()
+        release = asyncio.Event()
+        pubsub = bus.client.pubsub()
+        close = pubsub.aclose
+
+        async def slow_close():
+            closing.set()
+            await release.wait()
+            await close()
+
+        pubsub.aclose = slow_close
+        bus.client.pubsub = lambda: pubsub
+        task = self.start(bus)
+        try:
+            await self.join("u:1", bus=bus)
+            self.server.drop_all()
+            await asyncio.wait_for(closing.wait(), 1)
+            self.assertFalse(bus._wanted["u:1"].is_set())
+        finally:
+            release.set()
+            await self.stop(task)
+
     async def test_a_silent_peer_is_replaced(self):
         await self.join("ch:1")
         self.server.silent = True

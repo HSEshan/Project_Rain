@@ -98,6 +98,20 @@ def test_someone_whose_joining_was_lost_is_added(compare, side_effects):
     run(scenario())
 
 
+def test_missed_reconnect_replaces_the_old_connection_without_announcing(compare, side_effects):
+    async def scenario():
+        async with world() as w:
+            room, (ann,) = await call_with(w, "ann")
+            side_effects.events.clear()
+            roster, check = compare(w, {room: {ann.id: ("PA_1", 1)}}, {room: {ann.id: ("PA_2", 2)}})
+            await check
+            await roster.apply_change(room, ann.id, joined=False, sid="PA_1", joined_at_ms=1)
+            assert roster.rooms[room] == {ann.id: ("PA_2", 2)}
+            assert voice_events(side_effects) == []
+
+    run(scenario())
+
+
 def test_a_roster_that_is_right_is_left_alone(compare, side_effects):
     async def scenario():
         async with world() as w:

@@ -68,7 +68,7 @@ async def resumed_frame(user_id: str, frame: dict) -> str:
 async def _read(user_id: str, cursors: dict[str, int]) -> dict[str, str]:
     """The encoded feed for each channel there is room for."""
     feeds: dict[str, str] = {}
-    room = MAX_ANSWER_BYTES
+    room = MAX_ANSWER_BYTES - len(orjson.dumps({"event_type": RESUMED, "channels": {}}))
     async with AsyncSessionLocal() as db:
         # One view, so a head read here still holds for the rows read after it
         await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -80,7 +80,8 @@ async def _read(user_id: str, cursors: dict[str, int]) -> dict[str, str]:
             else:
                 feed = await read_changes(db, channel_id, after, MAX_CHANGES_PER_CHANNEL)
             encoded = feed.model_dump_json()
-            room -= len(encoded.encode())
+            # Canonical UUID keys are ASCII. Count quotes, colon and any comma.
+            room -= len(channel_id) + 3 + bool(feeds) + len(encoded.encode())
             if room < 0:
                 break
             feeds[channel_id] = encoded
