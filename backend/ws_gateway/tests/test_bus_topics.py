@@ -59,6 +59,22 @@ class Topics(unittest.IsolatedAsyncioTestCase):
         await self.manager.remove_client("ann", ann)
         self.assertEqual(self.bus.topics, {"u:bob", "ch:c1"})
 
+    async def test_second_tab_removes_a_missed_kick(self):
+        await self.connect("ann")
+        await self.connect("bob")
+        self.redis.of["ann"] = []
+        await self.connect("ann")
+        self.assertEqual(set(self.manager.user_mapping.get_channel_user_ids("c1")), {"bob"})
+        self.assertNotIn("ch:c2", self.bus.topics)
+
+    async def test_second_tab_cannot_undo_recheck_with_stale_cache(self):
+        await self.connect("ann")
+        self.redis.of["ann"] = ["new"]
+        await self.manager.recheck_memberships()
+        with mock.patch.object(self.redis, "get_user_channel_ids", return_value=["c1"]):
+            await self.connect("ann")
+        self.assertEqual(self.bus.topics, {"u:ann", "ch:new"})
+
     async def test_a_second_tab_keeps_them(self):
         first = await self.connect("ann")
         await self.connect("ann")

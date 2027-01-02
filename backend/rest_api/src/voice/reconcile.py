@@ -102,6 +102,23 @@ async def reconcile_rosters(sessionmaker: async_sessionmaker[AsyncSession]) -> i
     for room, present in calls.items():
         members = listed.get(room, {})
         # Each with the connection it is about, so a newer one always wins
+        # A missed reconnect changes the connection, not who is in the call.
+        # Update the SID silently so a late leave for the old one loses.
+        if denied is not None:
+            for user_id in members.keys() & present.keys():
+                sid, started = present[user_id]
+                old_sid, old_started = members[user_id]
+                if (
+                    sid != old_sid
+                    and started > old_started
+                    and _rain_id(user_id)
+                    and (room, user_id) not in denied
+                ):
+                    await voice_roster.apply_change(
+                        room, user_id, joined=True, sid=sid, joined_at_ms=started
+                    )
+                    wrong += 1
+
         changes = [
             (user_id, False, *connection)
             for user_id, connection in members.items()

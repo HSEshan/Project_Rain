@@ -356,12 +356,15 @@ class WebsocketManager:
         # A loss from here on can invalidate this read before the channel
         # subscriptions are confirmed. Include this socket in catch_up.
         self._epochs[websocket] = self.bus.epoch
-        channel_ids = await self.redis_manager.get_user_channel_ids(current_user.id)
+        if len(sockets) > 1:
+            # The cache may predate a recheck that corrected the other tabs.
+            channels = await self.redis_manager.query_channels_for_users([current_user.id])
+            channel_ids = channels[current_user.id]
+        else:
+            channel_ids = await self.redis_manager.get_user_channel_ids(current_user.id)
 
-        for channel_id in channel_ids:
-            self.user_mapping.add_mapping(current_user.id, channel_id)
+        self._sync_channels(current_user.id, channel_ids)
         topics = list(map(channel_topic, channel_ids))
-        self._join_topics(topics)
         # The caller reads the snapshot next. Whatever is sent after that read
         # has to find this gateway subscribed, or it is lost without a trace.
         await self._topics_ready([personal, *topics])
@@ -475,7 +478,7 @@ class WebsocketManager:
         channel_ids = await self.redis_manager.get_user_channel_ids(user_id)
         await self._apply_channels(user_id, channel_ids)
 
-    async def _apply_channels(self, user_id: str, channel_ids: list[str], periodic: bool = False):
+    def _sync_channels(self, user_id: str, channel_ids: list[str]) -> tuple[list[str], set[str]]:
         """Make this user's mapping and topics match `channel_ids`."""
         known_channel_ids = set(self.user_mapping.get_user_channel_ids(user_id))
 
@@ -492,8 +495,12 @@ class WebsocketManager:
             if self.user_mapping.remove_mapping(user_id, channel_id)
         ]
         self._leave_topics([channel_topic(c) for c in emptied_channel_ids])
+        return added_channel_ids, removed_channel_ids
+
+    async def _apply_channels(self, user_id: str, channel_ids: list[str], periodic: bool = False):
+        added_channel_ids, removed_channel_ids = self._sync_channels(user_id, channel_ids)
         # Before the client hears of the change and opens the new channel
-        await self._topics_ready(added_topics)
+        await self._topics_ready(list(map(channel_topic, added_channel_ids)))
 
         if not periodic:
             logger.info(f"Refreshed channels for {user_id}: {channel_ids}")

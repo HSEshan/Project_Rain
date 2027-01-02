@@ -85,6 +85,13 @@ class WhatIsAnswered(unittest.IsolatedAsyncioTestCase):
         with Database({}).installed():
             self.assertEqual(await answer({str(uuid4()): 0}), {})
 
+    async def test_limit_includes_channel_ids_and_envelope(self):
+        heads = {str(uuid4()): 5 for _ in range(10)}
+        with Database(heads).installed(), mock.patch.object(resume, "MAX_ANSWER_BYTES", 500):
+            frame = await resume.resumed_frame(USER, {"cursors": heads})
+            self.assertLessEqual(len(frame.encode()), 500)
+            self.assertTrue(json.loads(frame)["channels"])
+
     async def test_the_answer_is_bounded(self):
         heads = {str(uuid4()): 5 for _ in range(10)}
         with Database(heads, size=resume.MAX_ANSWER_BYTES // 4).installed():
