@@ -62,6 +62,16 @@ class BuildTest(unittest.TestCase):
                 self.assertTrue((self.out / "first/index.html").exists())
                 extra.unlink()
 
+    def test_a_capital_ending_gets_its_own_message(self):
+        (self.content / "first" / "photo.JPG").write_bytes(b"x")
+        with self.assertRaisesRegex(blog.ContentError, "small letters"):
+            blog.build(self.content, self.out)
+
+    def test_the_preview_picture_must_be_one_that_is_published(self):
+        self.add("second", POST.replace("---\n#", "image: post.md\n---\n#"))
+        with self.assertRaisesRegex(blog.ContentError, "there is no post.md"):
+            blog.build(self.content, self.out)
+
     def test_the_preview_picture_must_match_to_the_letter(self):
         self.add("second", POST.replace("---\n#", "image: Dot.png\n---\n#"))
         with self.assertRaisesRegex(blog.ContentError, "there is no Dot.png"):

@@ -82,7 +82,8 @@ def read_post(folder: Path) -> Post:
         raise ContentError(f"{where}: draft is true or false")
     image = settings.get("image")
     # By name, not is_file(): Windows finds Picture.PNG as picture.png, the server does not
-    if image and image not in {path.name for path in folder.iterdir()}:
+    published = {path.name for path in folder.iterdir() if path.suffix in MEDIA}
+    if image and (image not in published or image.startswith(".")):
         raise ContentError(f"{where}: there is no {image}")
     return Post(
         slug=folder.name,
@@ -103,6 +104,8 @@ def media(folder: Path) -> list[Path]:
         if path.suffix.lower() == ".md" or path.name.startswith("."):
             continue
         where = f"{folder.name}/{path.name}"
+        if path.suffix not in MEDIA and path.suffix.lower() in MEDIA:
+            raise ContentError(f"{where}: write the ending in small letters")
         if path.is_symlink() or not path.is_file() or path.suffix not in MEDIA:
             raise ContentError(f"{where}: only pictures and videos may lie next to a post")
         if not FILE.fullmatch(path.name):

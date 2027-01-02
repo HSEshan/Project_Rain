@@ -117,7 +117,7 @@ cd frontend && npm ci && npm run lint && npm test && npm run build
 ```
 
 Unit tests for each part. Without `aiosqlite` the first one skips its service tests.
-[CI](.github/workflows/ci.yml) runs all of it on every pull request and every push to `main`, then builds the images.
+[CI](.github/workflows/ci.yml) runs all of it on every pull request and every push to `main`. A push to `main` then builds the images.
 
 ## Voice
 
@@ -201,7 +201,7 @@ twice means two parties hold one session and the whole family is revoked.
 
 | Setting | Default | What it means |
 |---------|---------|----------------|
-| `ACCESS_TOKEN_MINUTES` | 60 | How long an access token works without a renewal. Signing out ends it at once: ended sessions are on a list in Redis that every request is checked against |
+| `ACCESS_TOKEN_MINUTES` | 60 | How long an access token works without a renewal. Signing out ends it at once: ended sessions are on a list in Redis that every request is checked against. While Redis is down, that check is skipped |
 | `REFRESH_TOKEN_DAYS` | 30 | How long a sign-in lasts in total. A rotated token inherits its predecessor's expiry, so this is an absolute lifetime, not an idle timeout |
 | `REFRESH_REUSE_GRACE_SECONDS` | 15 | A token replayed this soon after being spent is treated as a duplicate request (two tabs, a retry) rather than as theft |
 
