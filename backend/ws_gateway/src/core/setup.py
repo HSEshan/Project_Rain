@@ -20,7 +20,7 @@ from src.core.config import settings
 from src.core.metrics import serve_metrics
 from src.database.core import engine
 from src.event.dispatcher import event_dispatcher
-from src.event.queue import event_queue
+from src.event.queue import DRAIN_SECONDS, event_queue
 from src.redis.manager import RedisManager
 from src.websocket.manager import websocket_manager
 
@@ -33,6 +33,10 @@ MEMBERSHIP_RECHECK_INTERVAL_SECONDS = 60
 # Events handed to the sockets at once. Bounds what one batch adds to a socket's
 # queue before other work gets a turn.
 DELIVERY_BATCH = 200
+
+# Docker allows 10s: 0.5s for 1013 closes + 1s Uvicorn + 6s lifespan (5s drain) = 7.5s.
+CLOSE_SECONDS = 0.5
+SHUTDOWN_SECONDS = DRAIN_SECONDS + 1
 
 
 async def recheck_loop(interval: float = MEMBERSHIP_RECHECK_INTERVAL_SECONDS) -> None:
@@ -92,14 +96,18 @@ async def watch_delivery(*tasks: asyncio.Task) -> None:
         )
     websocket_manager.delivery_available = False
     # Clients reconnect, to another gateway or to this one once it is back.
-    await asyncio.gather(
-        *(
-            socket.close(code=1013)
-            for sockets in websocket_manager.clients.values()
-            for socket in sockets
-        ),
-        return_exceptions=True,
-    )
+    closing = [
+        asyncio.create_task(socket.close(code=1013))
+        for sockets in websocket_manager.clients.values()
+        for socket in sockets
+    ]
+    if closing:
+        # Don't wait for cancellation on a transport that can't flush.
+        for task in closing:
+            task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        _, pending = await asyncio.wait(closing, timeout=CLOSE_SECONDS)
+        for task in pending:
+            task.cancel()
     # Nothing restarts a container for being unhealthy, only for exiting. Uvicorn
     # takes this as a normal stop, so accepted messages are still drained.
     signal.raise_signal(signal.SIGTERM)
@@ -147,7 +155,7 @@ async def lifespan(app: FastAPI):
             metrics.close()
         websocket_manager.delivery_available = False
         # ASGI has stopped reading sockets. Keep Redis up through the drain.
-        deadline = asyncio.get_running_loop().time() + 8
+        deadline = asyncio.get_running_loop().time() + SHUTDOWN_SECONDS
         try:
             async with asyncio.timeout_at(deadline):
                 try:

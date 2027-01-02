@@ -31,4 +31,4 @@ EXPOSE 8000
 # --ws-per-message-deflate false: compressing every outbound frame for every
 # recipient cost ~11% of the gateway's CPU in the 2026-11-28 load test, to
 # shrink chat frames of a few hundred bytes. backend/tests/load/README.md.
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws-max-size", "65536", "--ws-per-message-deflate", "false"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "1", "--ws-max-size", "65536", "--ws-per-message-deflate", "false"]
