@@ -34,7 +34,8 @@ MEMBERSHIP_RECHECK_INTERVAL_SECONDS = 60
 # queue before other work gets a turn.
 DELIVERY_BATCH = 200
 
-# Docker allows 10s: 0.5s for 1013 closes + 1s Uvicorn + 6s lifespan (5s drain) = 7.5s.
+# Docker allows 10s: 1s Uvicorn + 6s lifespan (5s drain), plus the time Uvicorn takes to log each
+# task it cancels (250 on a slow CPU: about 3s). Raise stop_grace_period before raising these.
 CLOSE_SECONDS = 0.5
 SHUTDOWN_SECONDS = DRAIN_SECONDS + 1
 
